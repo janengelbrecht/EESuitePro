@@ -1,0 +1,38 @@
+{ ============================================================================
+  EE-Suite Pro: Hardware, Analog, RF & PCB Engineering Suite
+  Hovedprogram. Åbn EESuitePro.lpi i Lazarus og tryk F9.
+  ============================================================================ }
+program EESuitePro;
+
+{$mode objfpc}{$H+}
+
+uses
+  {$IFDEF UNIX}
+  cthreads,
+  {$ENDIF}
+  Interfaces, // LCL widgetset
+  Forms, Math,
+  uCore_UnitParser, uCore_ESeries, uCore_DSP, uCore_Export,
+  uEngine_Mod1_FilterOpAmp,
+  uEngine_Mod2_FieldSolver, uEngine_Mod2_PCBSI, uEngine_Mod2_Thermal,
+  uEngine_Mod3_PDN, uEngine_Mod3_SMPS, uEngine_Mod3_Power,
+  uEngine_Mod4_EMC, uEngine_Mod4_ESD, uEngine_Mod5_HV,
+  uEngine_Mod6_Match, uEngine_Mod6_Link,
+  uUI_ModuleBase, uUI_Mod1_FilterOpAmp, uUI_Mod2_PCBSI, uUI_Mod3_PDNSMPS, uUI_Mod4_EMC, uUI_Mod5_HV, uUI_Mod6_RF, uUI_Tools,
+  uMainForm;
+
+{$R *.res}
+
+begin
+  RequireDerivedFormResource := False;  // formularer bygges i kode, ingen .lfm
+  Application.Scaled := True;
+  Application.Title := 'EE-Suite Pro';
+  Application.Initialize;
+  { Samme FPU-opførsel på Windows som på Linux/GTK: en ugyldig indtastning
+    giver NaN/uendelig, som vises som '—' eller '∞', i stedet for en
+    "Division by zero"-fejldialog. }
+  SetExceptionMask([exInvalidOp, exDenormalized, exZeroDivide, exOverflow,
+    exUnderflow, exPrecision]);
+  Application.CreateForm(TMainForm, MainForm);
+  Application.Run;
+end.

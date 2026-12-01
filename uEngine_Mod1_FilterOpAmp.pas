@@ -1,0 +1,3359 @@
+{ ============================================================================
+  EE-Suite Pro  -  uEngine_Mod1_FilterOpAmp.pas
+  Modul 1 (motor): Aktiv filtersyntese og op-amp applikationsbibliotek.
+
+  Ingen afhængighed af LCL – kan bruges fra konsolprogrammer og tests.
+
+  FILTERSYNTESE
+  -------------
+  1. Normaliseret lavpas-prototype (wc = 1 rad/s):
+       Butterworth, Chebyshev I, Bessel (rødder af omvendt Bessel-polynomium,
+       -3 dB-normaliseret), Inverse Chebyshev (Chebyshev II, -3 dB-norm.),
+       Elliptic/Cauer (Orfanidis' Landen-metode med Jacobi-funktioner).
+  2. Frekvenstransformation  LP->LP, LP->HP, LP->BP, LP->BS (analog).
+  3. Opdeling i 1./2.-ordens sektioner (pol/nul-parring), valgfri Q-sortering.
+  4. Forstærkningsfordeling (lige i dB) så samlet gain i referencepunktet
+     svarer til ønsket gain.
+  5. Komponentsyntese pr. trin i valgt topologi:
+       Sallen-Key (LP1/HP1/LP2/HP2, gain via Rf/Rg, gain<1 via indgangsdeler)
+       MFB (LP1/HP1/LP2/HP2/BP2, Deliyannis-Friend BP)
+       State-Variable KHN (LP2/HP2/BP2/Notch med udgangssummer)
+       Tow-Thomas (LP2/BP2 direkte, HP2/Notch via udgangssummer)
+       Twin-T notch med bootstrap-Q (BS-sektioner hvor wz = w0)
+  6. Analyse af det realiserede kredsløb via kompleks MNA (Modified Nodal
+     Analysis) – med ideelle eller E-serie værdier, ideel eller GBW-begrænset
+     op-amp. Samme netliste bruges til SPICE-eksport og BOM.
+  7. Monte Carlo toleranceanalyse (uniform eller Gauss 3-sigma).
+
+  OP-AMP BIBLIOTEK
+  ----------------
+  13 applikationer med fysiske formler (se OAAppCompute).
+  ============================================================================ }
+unit uEngine_Mod1_FilterOpAmp;
+
+{$mode objfpc}{$H+}
+
+interface
+
+uses
+  Classes, SysUtils, Math, Types, uComplex, fpjson,
+  uCore_UnitParser, uCore_ESeries, uCore_DSP, uCore_Export;
+
+type
+  TFilterResponse = (frLowPass, frHighPass, frBandPass, frBandStop);
+  TFilterApprox = (faButterworth, faChebyshev, faBessel, faInvChebyshev, faElliptic);
+  TFilterTopology = (ftSallenKey, ftMFB, ftStateVariable, ftTowThomas);
+  TNotchRealization = (nrTwinT, nrBiquad);
+  TLockMode = (lmLockC, lmLockR);
+
+  TSectionType = (stLP1, stHP1, stLP2, stHP2, stBP2, stNotch);
+
+  TCircuitKind = (ckSK_LP1, ckSK_HP1, ckSK_LP2, ckSK_HP2,
+    ckINV_LP1, ckINV_HP1, ckMFB_LP2, ckMFB_HP2, ckMFB_BP2,
+    ckKHN, ckTowThomas, ckTwinT);
+
+  TPartKind = (pkR, pkC, pkOpAmp);
+
+  { En komponent i et trins netliste. Noder er heltal: 0 = GND,
+    1 = trinindgang, 2 = trinudgang, >2 interne. }
+  TPart = record
+    Name: string;       { lokalt navn, fx 'R1' }
+    Kind: TPartKind;
+    N1, N2, N3: Integer; { R/C: N1-N2.  Op-amp: N1=+in, N2=-in, N3=out }
+    Ideal: Double;      { eksakt beregnet værdi }
+    Value: Double;      { realiseret (E-serie) værdi }
+    Role: string;       { funktion, fx 'f0-bestemmende' }
+  end;
+  TPartArray = array of TPart;
+
+  TFilterSection = record
+    SType: TSectionType;
+    W0: Double;         { pol-vinkelfrekvens [rad/s] }
+    Q: Double;          { pol-Q (1.-orden: -1) }
+    Wz: Double;         { nul-vinkelfrekvens for notch [rad/s] }
+    K: Double;          { naturlig forstærkning (se SectionIdealSOS) }
+    Circuit: TCircuitKind;
+    Parts: TPartArray;
+    NodeCount: Integer; { antal noder inkl. GND }
+    NodeNames: array of string;
+    OpAmps: Integer;
+    Sign: Integer;      { +1 / -1 polaritet af realiseret kredsløb }
+    Ideal: TSOSection;  { ideel overføringsfunktion inkl. polaritet }
+    Realized: TSOSection; { tilpasset fra MNA med E-serie værdier }
+    SynthErrDB: Double; { max |ideel netliste - ideel TF| i dB (selvtest) }
+    PeakGainDB: Double; { kumuleret maks. gain ved trinets udgang }
+    GBWRequired: Double;{ anbefalet min. GBW [Hz] }
+    Notes: string;
+  end;
+  TFilterSectionArray = array of TFilterSection;
+
+  TFilterSpec = record
+    Response: TFilterResponse;
+    Approx: TFilterApprox;
+    Order: Integer;          { samlet orden (BP/BS: lige, 2..10) }
+    Fc: Double;              { LP/HP: knækfrekvens [Hz] }
+    F0: Double;              { BP/BS: centerfrekvens [Hz] }
+    BW: Double;              { BP/BS: båndbredde [Hz] }
+    RippleDB: Double;        { Chebyshev / Elliptic pasbånd-ripple }
+    StopAttenDB: Double;     { Inv. Chebyshev / Elliptic stopbånd-dæmpning }
+    GainDB: Double;          { ønsket pasbåndsforstærkning }
+    Topology: TFilterTopology;
+    NotchReal: TNotchRealization;
+    LockMode: TLockMode;
+    CBase: Double;           { låst C-værdi [F] }
+    RBase: Double;           { låst R-værdi / gain-R [ohm] }
+    RSeries: TESeries;
+    CSeries: TESeries;
+    RTolPct: Double;
+    CTolPct: Double;
+    QSort: Boolean;          { sortér trin efter stigende Q }
+    GBW: Double;             { op-amp GBW [Hz] }
+    AolDB: Double;           { op-amp DC open-loop gain [dB] }
+    SlewRate: Double;        { [V/s] }
+    SignalVpk: Double;       { forventet signalamplitude til SR-tjek [V] }
+    UseGBW: Boolean;         { medtag GBW i realiseret kurve }
+    MCIterations: Integer;
+    MCGaussian: Boolean;
+    FStart, FStop: Double;
+    NPoints: Integer;
+    SampleRate: Double;      { til digitale biquad-koefficienter i C-header }
+  end;
+
+  TMCStats = record
+    Count: Integer;
+    RefGainMean, RefGainStd, RefGainMin, RefGainMax: Double; { dB }
+    FcMean, FcStd, FcMin, FcMax: Double;                     { Hz (-3 dB / center) }
+  end;
+
+  TFilterDesign = record
+    Spec: TFilterSpec;
+    Valid: Boolean;
+    ErrorText: string;
+    Sections: TFilterSectionArray;
+    ProtoPoles: TComplexArray;   { normaliserede prototype-poler (Im>=0) }
+    ProtoZeros: TDoubleDynArray; { normaliserede nul-frekvenser (par ±j) }
+    Freq: TDoubleDynArray;
+    IdealResp: TFreqResponse;
+    RealResp: TFreqResponse;
+    StepT, StepIdeal, StepReal: TDoubleDynArray;
+    MCFreq: TDoubleDynArray;              { frekvensgitter for MC }
+    MCCurves: array of TDoubleDynArray;   { op til MCMaxCurves kurver }
+    MCMinDB, MCMaxDB: TDoubleDynArray;    { envelope }
+    MCStats: TMCStats;
+    Warnings: TStringDynArray;
+    TotalOpAmps: Integer;
+  end;
+
+const
+  MCMaxCurves = 60;
+  ResponseNames: array[TFilterResponse] of string =
+    ('Lavpas (LP)', 'Højpas (HP)', 'Båndpas (BP)', 'Båndstop / Notch (BS)');
+  ApproxNames: array[TFilterApprox] of string =
+    ('Butterworth', 'Chebyshev I', 'Bessel', 'Inverse Chebyshev', 'Elliptic (Cauer)');
+  TopologyNames: array[TFilterTopology] of string =
+    ('Sallen-Key', 'Multiple Feedback (MFB)', 'State Variable (KHN)', 'Tow-Thomas Biquad');
+  NotchRealNames: array[TNotchRealization] of string =
+    ('Twin-T (bootstrap-Q)', 'Biquad (SVF/Tow-Thomas summer)');
+  SectionTypeNames: array[TSectionType] of string =
+    ('LP 1.o', 'HP 1.o', 'LP 2.o', 'HP 2.o', 'BP 2.o', 'Notch 2.o');
+  CircuitNames: array[TCircuitKind] of string =
+    ('Sallen-Key LP1 (RC + ikke-inv.)', 'Sallen-Key HP1 (CR + ikke-inv.)',
+     'Sallen-Key LP2', 'Sallen-Key HP2',
+     'Inverterende LP1', 'Inverterende HP1',
+     'MFB LP2', 'MFB HP2', 'MFB BP2 (Deliyannis)',
+     'State Variable KHN + summer', 'Tow-Thomas', 'Twin-T notch m. bootstrap');
+  RippleChoices: array[0..4] of Double = (0.1, 0.5, 1.0, 2.0, 3.0);
+
+{ ---- Spec & design ---- }
+function DefaultFilterSpec: TFilterSpec;
+function ValidateSpec(const S: TFilterSpec; out Msg: string): Boolean;
+function DesignFilter(const Spec: TFilterSpec): TFilterDesign;
+{ Kører Monte Carlo på et eksisterende design (fylder MC-felterne). }
+procedure RunMonteCarlo(var D: TFilterDesign; Seed: LongInt = 12345);
+
+{ ---- Prototyper (eksponeret for test) ---- }
+procedure PrototypeLP(Approx: TFilterApprox; N: Integer; RippleDB, StopDB: Double;
+  out Poles: TComplexArray; out Zeros: TDoubleDynArray);
+
+{ ---- Analyse ---- }
+function SectionIdealSOS(const Sec: TFilterSection): TSOSection;
+function SectionEvalMNA(const Sec: TFilterSection; const Values: TDoubleDynArray;
+  const SV: Complex; const OpAmpGain: Complex): Complex;
+function OpAmpGainAt(const SV: Complex; const GBW, AolDB: Double; UseGBW: Boolean): Complex;
+function SectionPartValues(const Sec: TFilterSection; UseIdeal: Boolean): TDoubleDynArray;
+
+{ ---- Eksport ---- }
+{ Global komponentreference (R101, C203, U301 ...) og SPICE-nodenavn }
+function FilterPartRef(const D: TFilterDesign; SecIdx, PartIdx: Integer): string;
+function FilterNodeName(const D: TFilterDesign; SecIdx, Node: Integer): string;
+procedure FilterBuildBOM(const D: TFilterDesign; var L: TBOMList);
+procedure FilterBuildSpice(const D: TFilterDesign; N: TSpiceNetlist);
+procedure FilterBuildCHeader(const D: TFilterDesign; H: TCHeaderWriter);
+function FilterSummaryText(const D: TFilterDesign): string;
+
+{ ---- JSON ---- }
+procedure SpecToJSON(const S: TFilterSpec; Obj: TJSONObject);
+function SpecFromJSON(Obj: TJSONObject): TFilterSpec;
+
+{ ============================ OP-AMP BIBLIOTEK ============================ }
+type
+  TOAApp = (oaInverting, oaNonInverting, oaSumming, oaDifference, oaInAmp,
+    oaTIA, oaCurrentSense, oaHowland, oaRectifier, oaPeakDetector,
+    oaComparator, oaNoise, oaRiso);
+
+  TOAParam = record
+    Key: string;
+    Caption: string;
+    UnitStr: string;
+    Value: Double;
+  end;
+  TOAParamArray = array of TOAParam;
+
+  TOAResult = record
+    Caption: string;
+    Value: Double;
+    UnitStr: string;
+    Note: string;
+  end;
+  TOAResultArray = array of TOAResult;
+
+  TOAOutput = record
+    Results: TOAResultArray;
+    Notes: string;
+    CurveTitle: string;
+    CurveYLabel: string;
+    CurveF: TDoubleDynArray;   { Hz }
+    CurveY: TDoubleDynArray;   { dB eller anden enhed }
+    Curve2Title: string;
+    Curve2Y: TDoubleDynArray;
+  end;
+
+const
+  OAAppNames: array[TOAApp] of string = (
+    'Inverterende forstærker',
+    'Ikke-inverterende forstærker',
+    'Summationsforstærker (3 indgange)',
+    'Differensforstærker (CMRR ved tolerance)',
+    '3-op-amp instrumenteringsforstærker',
+    'Transimpedans (TIA) – fotodiode, Cf & fasemargin',
+    'Strømmåling – low-side / high-side',
+    'Howland strømpumpe',
+    'Præcisionsensretter (halv/hel-bølge)',
+    'Peak detector / Sample & Hold',
+    'Asymmetrisk komparator m. hysterese',
+    'Integreret støj (µV RMS)',
+    'Kapacitiv last – R_iso kompensation');
+
+function OAAppDefaultParams(App: TOAApp): TOAParamArray;
+function OAAppDescription(App: TOAApp): string;
+function OAAppCompute(App: TOAApp; const P: TOAParamArray; RSeries: TESeries): TOAOutput;
+function OAParam(const P: TOAParamArray; const Key: string; const Default: Double = 0): Double;
+
+implementation
+
+const
+  BoltzmannK = 1.380649e-23;
+  OpAmpIdealGain = 1e8;
+
+{ ======================================================================== }
+{                        Kompleks hjælp og elliptiske funktioner           }
+{ ======================================================================== }
+
+function CAsin(const Z: Complex): Complex;
+{ asin(z) = -j * ln( j z + sqrt(1 - z^2) ) }
+var
+  JZ: Complex;
+begin
+  JZ := cinit(-Z.im, Z.re);
+  Result := cln(JZ + csqrt(1.0 - Z * Z));
+  Result := cinit(Result.im, -Result.re);
+end;
+
+function LandenSeq(K: Double): TDoubleDynArray;
+{ Faldende Landen-sekvens: v(n) = ( k(n-1) / (1 + k_komplement(n-1)) )^2 }
+var
+  N: Integer;
+begin
+  Result := nil;
+  N := 0;
+  while (K > 1e-16) and (N < 20) do
+  begin
+    K := Sqr(K / (1.0 + Sqrt(1.0 - K * K)));
+    SetLength(Result, N + 1);
+    Result[N] := K;
+    Inc(N);
+  end;
+end;
+
+{ cd(u*K(k), k) med u i enheder af kvart-perioden }
+function CDE(const U: Complex; K: Double): Complex;
+var
+  V: TDoubleDynArray;
+  N: Integer;
+begin
+  V := LandenSeq(K);
+  Result := ccos(U * (Pi / 2));
+  for N := High(V) downto 0 do
+    Result := (1.0 + V[N]) * Result / (1.0 + V[N] * Result * Result);
+end;
+
+{ sn(u*K(k), k) }
+function SNE(const U: Complex; K: Double): Complex;
+var
+  V: TDoubleDynArray;
+  N: Integer;
+begin
+  V := LandenSeq(K);
+  Result := csin(U * (Pi / 2));
+  for N := High(V) downto 0 do
+    Result := (1.0 + V[N]) * Result / (1.0 + V[N] * Result * Result);
+end;
+
+{ invers af SNE: u så sne(u,k) = w }
+function ASNE(const W: Complex; K: Double): Complex;
+var
+  V: TDoubleDynArray;
+  N: Integer;
+  V1: Double;
+  X: Complex;
+begin
+  V := LandenSeq(K);
+  X := W;
+  for N := 0 to High(V) do
+  begin
+    if N = 0 then V1 := K else V1 := V[N - 1];
+    X := X / (1.0 + csqrt(1.0 - X * X * (V1 * V1))) * (2.0 / (1.0 + V[N]));
+  end;
+  Result := CAsin(X) * (2.0 / Pi);
+end;
+
+{ Løs gradligningen for elliptiske filtre: givet N og k1 = ep/es, find k. }
+function EllipDeg(N: Integer; K1: Double): Double;
+var
+  L, i: Integer;
+  K1p, Kp, Prod, Ui: Double;
+begin
+  L := N div 2;
+  K1p := Sqrt(1.0 - K1 * K1);
+  Prod := 1.0;
+  for i := 1 to L do
+  begin
+    Ui := (2.0 * i - 1.0) / N;
+    Prod := Prod * SNE(cinit(Ui, 0), K1p).re;
+  end;
+  Kp := IntPower(K1p, N) * IntPower(Prod, 4);
+  Result := Sqrt(1.0 - Kp * Kp);
+end;
+
+{ ======================================================================== }
+{                              Prototyper                                   }
+{ ======================================================================== }
+
+procedure AddPole(var P: TComplexArray; const Z: Complex);
+var
+  N: Integer;
+  Q: Complex;
+begin
+  Q := Z;
+  if Q.im < 0 then Q := cong(Q);
+  if Abs(Q.im) < 1e-12 * Max(1.0, cmod(Q)) then Q.im := 0;
+  N := Length(P);
+  SetLength(P, N + 1);
+  P[N] := Q;
+end;
+
+procedure AddZero(var Z: TDoubleDynArray; W: Double);
+var
+  N: Integer;
+begin
+  N := Length(Z);
+  SetLength(Z, N + 1);
+  Z[N] := Abs(W);
+end;
+
+{ |H(jw)|^2 for normaliseret LP-prototype (DC-gain 1) }
+function ProtoMag2(const Poles: TComplexArray; const Zeros: TDoubleDynArray; W: Double): Double;
+var
+  i: Integer;
+  H: Complex;
+  S: Complex;
+begin
+  S := cinit(0, W);
+  H := 1.0;
+  for i := 0 to High(Poles) do
+  begin
+    if Poles[i].im = 0 then
+      H := H * ((-Poles[i].re) / (S - Poles[i]))
+    else
+      H := H * ((Poles[i] * cong(Poles[i])) / ((S - Poles[i]) * (S - cong(Poles[i]))));
+  end;
+  for i := 0 to High(Zeros) do
+    H := H * ((S * S + Zeros[i] * Zeros[i]) / (Zeros[i] * Zeros[i]));
+  Result := Sqr(cmod(H));
+end;
+
+{ Skalerer prototype så |H| = -3.0103 dB ved w = 1 }
+procedure NormalizeTo3dB(var Poles: TComplexArray; var Zeros: TDoubleDynArray);
+var
+  Lo, Hi, Mid: Double;
+  i, It: Integer;
+begin
+  Lo := 1e-3;
+  Hi := 1e-3;
+  { find første w med |H|^2 < 0.5 }
+  while (ProtoMag2(Poles, Zeros, Hi) > 0.5) and (Hi < 1e4) do
+  begin
+    Lo := Hi;
+    Hi := Hi * 1.05;
+  end;
+  for It := 1 to 200 do
+  begin
+    Mid := Sqrt(Lo * Hi);
+    if ProtoMag2(Poles, Zeros, Mid) > 0.5 then Lo := Mid else Hi := Mid;
+  end;
+  Mid := Sqrt(Lo * Hi);
+  for i := 0 to High(Poles) do Poles[i] := Poles[i] / Mid;
+  for i := 0 to High(Zeros) do Zeros[i] := Zeros[i] / Mid;
+end;
+
+procedure PrototypeLP(Approx: TFilterApprox; N: Integer; RippleDB, StopDB: Double;
+  out Poles: TComplexArray; out Zeros: TDoubleDynArray);
+var
+  k, L, i: Integer;
+  Theta, Eps, A, EpsP, EpsS, K1, KK, Ui: Double;
+  P: Complex;
+  BP: TPoly;
+  R: TComplexArray;
+  V0, Zeta: Complex;
+  Fact: Double;
+begin
+  Poles := nil;
+  Zeros := nil;
+  case Approx of
+    faButterworth:
+      for k := 1 to N do
+      begin
+        Theta := Pi * (2 * k + N - 1) / (2 * N);
+        P := cinit(Cos(Theta), Sin(Theta));
+        if P.im >= -1e-12 then AddPole(Poles, P);
+      end;
+
+    faChebyshev:
+      begin
+        Eps := Sqrt(Power(10, RippleDB / 10) - 1);
+        A := ArcSinH(1 / Eps) / N;
+        for k := 1 to N do
+        begin
+          Theta := Pi * (2 * k - 1) / (2 * N);
+          P := cinit(-Sinh(A) * Sin(Theta), Cosh(A) * Cos(Theta));
+          if P.im >= -1e-12 then AddPole(Poles, P);
+        end;
+      end;
+
+    faBessel:
+      begin
+        { Omvendt Bessel-polynomium: a_k = (2N-k)! / (2^(N-k) k! (N-k)!) }
+        SetLength(BP, N + 1);
+        for k := 0 to N do
+        begin
+          Fact := 1.0;
+          for i := N - k + 1 to 2 * N - k do Fact := Fact * i;   { (2N-k)!/(N-k)! }
+          for i := 2 to k do Fact := Fact / i;                    { /k! }
+          BP[k] := Fact / IntPower(2, N - k);
+        end;
+        R := PolyRoots(BP);
+        for i := 0 to High(R) do
+          if R[i].im >= -1e-9 then AddPole(Poles, R[i]);
+        NormalizeTo3dB(Poles, Zeros);
+      end;
+
+    faInvChebyshev:
+      begin
+        Eps := 1.0 / Sqrt(Power(10, StopDB / 10) - 1);
+        A := ArcSinH(1 / Eps) / N;
+        for k := 1 to N do
+        begin
+          Theta := Pi * (2 * k - 1) / (2 * N);
+          P := cinit(-Sinh(A) * Sin(Theta), Cosh(A) * Cos(Theta));
+          if P.im >= -1e-12 then
+            AddPole(Poles, 1.0 / P);
+          if (P.im > 1e-12) and (Abs(Cos(Theta)) > 1e-12) then
+            AddZero(Zeros, 1.0 / Cos(Theta));
+        end;
+        NormalizeTo3dB(Poles, Zeros);
+      end;
+
+    faElliptic:
+      begin
+        EpsP := Sqrt(Power(10, RippleDB / 10) - 1);
+        EpsS := Sqrt(Power(10, StopDB / 10) - 1);
+        K1 := EpsP / EpsS;
+        KK := EllipDeg(N, K1);
+        L := N div 2;
+        { v0 = -j * asne(j/ep, k1) / N  (reel værdi) }
+        V0 := ASNE(cinit(0, 1 / EpsP), K1);
+        V0 := cinit(V0.im, -V0.re) / N;
+        for i := 1 to L do
+        begin
+          Ui := (2.0 * i - 1.0) / N;
+          Zeta := CDE(cinit(Ui, 0), KK);
+          AddZero(Zeros, 1.0 / (KK * Zeta.re));
+          { p = j * cde(ui - j v0, k) }
+          P := CDE(cinit(Ui, 0) - cinit(-V0.im, V0.re), KK);
+          P := cinit(-P.im, P.re);
+          if P.re > 0 then P := -cong(P);
+          AddPole(Poles, P);
+        end;
+        if Odd(N) then
+        begin
+          { p0 = j * sne(j v0, k) }
+          P := SNE(cinit(-V0.im, V0.re), KK);
+          P := cinit(-P.im, P.re);
+          P.im := 0;
+          if P.re > 0 then P.re := -P.re;
+          AddPole(Poles, P);
+        end;
+      end;
+  end;
+end;
+
+{ ======================================================================== }
+{                       Transformation og sektionering                      }
+{ ======================================================================== }
+
+type
+  TRawSection = record
+    SType: TSectionType;
+    W0, Q, Wz: Double;
+  end;
+  TRawSectionArray = array of TRawSection;
+
+procedure AddRaw(var A: TRawSectionArray; ST: TSectionType; W0, Q, Wz: Double);
+var
+  N: Integer;
+begin
+  N := Length(A);
+  SetLength(A, N + 1);
+  A[N].SType := ST;
+  A[N].W0 := W0;
+  A[N].Q := Q;
+  A[N].Wz := Wz;
+end;
+
+function PairW0Q(const P: Complex; out W0, Q: Double): Boolean;
+begin
+  W0 := cmod(P);
+  if P.re < 0 then Q := W0 / (-2.0 * P.re) else Q := 1e6;
+  Result := True;
+end;
+
+{ Fordeler nul-frekvenser på pol-par: hvert nul tildeles det resterende
+  pol-par med nærmeste w0 (log-afstand), startende med højeste Q-pol. }
+procedure AssignZeros(var Secs: TRawSectionArray; const ZList: TDoubleDynArray);
+var
+  Used: array of Boolean;
+  Order: array of Integer;
+  i, j, Best, Tmp: Integer;
+  BestD, Dd: Double;
+  ZUsed: array of Boolean;
+begin
+  SetLength(Used, Length(Secs));
+  SetLength(ZUsed, Length(ZList));
+  for i := 0 to High(Used) do Used[i] := False;
+  for i := 0 to High(ZUsed) do ZUsed[i] := False;
+  { sorter sektioner efter faldende Q }
+  SetLength(Order, Length(Secs));
+  for i := 0 to High(Order) do Order[i] := i;
+  for i := 0 to High(Order) - 1 do
+    for j := i + 1 to High(Order) do
+      if Secs[Order[j]].Q > Secs[Order[i]].Q then
+      begin
+        Tmp := Order[i]; Order[i] := Order[j]; Order[j] := Tmp;
+      end;
+  for i := 0 to High(Order) do
+  begin
+    if Secs[Order[i]].SType in [stLP1, stHP1] then Continue;
+    Best := -1;
+    BestD := MaxDouble;
+    for j := 0 to High(ZList) do
+      if not ZUsed[j] then
+      begin
+        Dd := Abs(Ln(ZList[j] / Secs[Order[i]].W0));
+        if Dd < BestD then
+        begin
+          BestD := Dd;
+          Best := j;
+        end;
+      end;
+    if Best >= 0 then
+    begin
+      ZUsed[Best] := True;
+      Secs[Order[i]].SType := stNotch;
+      Secs[Order[i]].Wz := ZList[Best];
+    end;
+  end;
+end;
+
+function BuildRawSections(const Spec: TFilterSpec; const Poles: TComplexArray;
+  const Zeros: TDoubleDynArray): TRawSectionArray;
+var
+  Wc, W0c, B, W0, Q: Double;
+  i: Integer;
+  P, Disc, R1, R2: Complex;
+  ZList: TDoubleDynArray;
+  RealPend: array of Double;
+  Za, Zb, Dz: Double;
+
+  procedure AddRealPole(const RP: Double);
+  begin
+    SetLength(RealPend, Length(RealPend) + 1);
+    RealPend[High(RealPend)] := RP;
+  end;
+
+  procedure FlushRealPoles(ST1, ST2: TSectionType);
+  { Reelle poler: parvis til 2.-ordens sektion (Q<0.5), rest som 1.-orden }
+  var
+    j: Integer;
+    a, b: Double;
+  begin
+    j := 0;
+    while j + 1 <= High(RealPend) do
+    begin
+      a := -RealPend[j];
+      b := -RealPend[j + 1];
+      AddRaw(Result, ST2, Sqrt(a * b), Sqrt(a * b) / (a + b), 0);
+      Inc(j, 2);
+    end;
+    if j = High(RealPend) then
+      AddRaw(Result, ST1, -RealPend[j], -1, 0);
+    RealPend := nil;
+  end;
+
+begin
+  Result := nil;
+  RealPend := nil;
+  ZList := nil;
+  case Spec.Response of
+    frLowPass:
+      begin
+        Wc := TwoPi * Spec.Fc;
+        for i := 0 to High(Poles) do
+          if Poles[i].im = 0 then
+            AddRaw(Result, stLP1, -Poles[i].re * Wc, -1, 0)
+          else
+          begin
+            PairW0Q(Poles[i], W0, Q);
+            AddRaw(Result, stLP2, W0 * Wc, Q, 0);
+          end;
+        SetLength(ZList, Length(Zeros));
+        for i := 0 to High(Zeros) do ZList[i] := Zeros[i] * Wc;
+        AssignZeros(Result, ZList);
+      end;
+
+    frHighPass:
+      begin
+        Wc := TwoPi * Spec.Fc;
+        for i := 0 to High(Poles) do
+          if Poles[i].im = 0 then
+            AddRaw(Result, stHP1, Wc / (-Poles[i].re), -1, 0)
+          else
+          begin
+            P := Wc / Poles[i];
+            PairW0Q(P, W0, Q);
+            AddRaw(Result, stHP2, W0, Q, 0);
+          end;
+        SetLength(ZList, Length(Zeros));
+        for i := 0 to High(Zeros) do ZList[i] := Wc / Zeros[i];
+        AssignZeros(Result, ZList);
+      end;
+
+    frBandPass:
+      begin
+        W0c := TwoPi * Spec.F0;
+        B := TwoPi * Spec.BW;
+        for i := 0 to High(Poles) do
+        begin
+          P := Poles[i];
+          Disc := csqrt(P * P * (B * B) - 4.0 * W0c * W0c);
+          R1 := (P * B + Disc) / 2.0;
+          R2 := (P * B - Disc) / 2.0;
+          if P.im = 0 then
+          begin
+            if Abs(R1.im) > 1e-9 * cmod(R1) then
+            begin
+              PairW0Q(R1, W0, Q);
+              AddRaw(Result, stBP2, W0, Q, 0);
+            end
+            else
+            begin
+              AddRealPole(R1.re);
+              AddRealPole(R2.re);
+            end;
+          end
+          else
+          begin
+            PairW0Q(R1, W0, Q);
+            AddRaw(Result, stBP2, W0, Q, 0);
+            PairW0Q(R2, W0, Q);
+            AddRaw(Result, stBP2, W0, Q, 0);
+          end;
+        end;
+        FlushRealPoles(stLP1, stBP2);
+        for i := 0 to High(Zeros) do
+        begin
+          Dz := Sqrt(Sqr(Zeros[i] * B) + 4 * W0c * W0c);
+          Za := (Zeros[i] * B + Dz) / 2;
+          Zb := (Dz - Zeros[i] * B) / 2;
+          SetLength(ZList, Length(ZList) + 2);
+          ZList[High(ZList) - 1] := Za;
+          ZList[High(ZList)] := Zb;
+        end;
+        AssignZeros(Result, ZList);
+      end;
+
+    frBandStop:
+      begin
+        W0c := TwoPi * Spec.F0;
+        B := TwoPi * Spec.BW;
+        for i := 0 to High(Poles) do
+        begin
+          P := Poles[i];
+          Disc := csqrt(B * B - 4.0 * P * P * (W0c * W0c));
+          R1 := (B + Disc) / (2.0 * P);
+          R2 := (B - Disc) / (2.0 * P);
+          if P.im = 0 then
+          begin
+            if Abs(R1.im) > 1e-9 * cmod(R1) then
+            begin
+              PairW0Q(R1, W0, Q);
+              AddRaw(Result, stNotch, W0, Q, W0c);
+            end
+            else
+            begin
+              AddRealPole(R1.re);
+              AddRealPole(R2.re);
+            end;
+          end
+          else
+          begin
+            PairW0Q(R1, W0, Q);
+            AddRaw(Result, stNotch, W0, Q, W0c);
+            PairW0Q(R2, W0, Q);
+            AddRaw(Result, stNotch, W0, Q, W0c);
+          end;
+        end;
+        FlushRealPoles(stLP1, stNotch);
+        for i := 0 to High(Result) do
+          if (Result[i].SType = stNotch) and (Result[i].Wz = 0) then
+            Result[i].Wz := W0c;
+        { Sektioner er allerede notch med wz = w0c. Prototype-nuller
+          (InvCheb/Elliptic) giver nye par, som erstatter w0c-nuller. }
+        if Length(Zeros) > 0 then
+        begin
+          for i := 0 to High(Zeros) do
+          begin
+            Dz := Sqrt(B * B + 4 * Sqr(Zeros[i] * W0c));
+            Za := (Dz + B) / (2 * Zeros[i]);
+            Zb := (Dz - B) / (2 * Zeros[i]);
+            SetLength(ZList, Length(ZList) + 2);
+            ZList[High(ZList) - 1] := Za;
+            ZList[High(ZList)] := Zb;
+          end;
+          { Resterende (N - 2L) nul-par ligger ved w0c }
+          while Length(ZList) < Length(Result) do
+          begin
+            SetLength(ZList, Length(ZList) + 1);
+            ZList[High(ZList)] := W0c;
+          end;
+          for i := 0 to High(Result) do
+            Result[i].SType := stBP2;  { midlertidigt: tildel nuller igen }
+          AssignZeros(Result, ZList);
+        end;
+      end;
+  end;
+end;
+
+{ ======================================================================== }
+{                       Ideelle sektions-overføringsfunktioner              }
+{ ======================================================================== }
+
+function NotchNorm(const Sec: TFilterSection): Double;
+begin
+  if (Sec.Wz > 0) and (Sec.Wz >= Sec.W0) then
+    Result := Sqr(Sec.W0 / Sec.Wz)
+  else
+    Result := 1.0;
+end;
+
+function UnsignedSOS(const Sec: TFilterSection): TSOSection;
+var
+  W0, Q, K, Nf: Double;
+begin
+  W0 := Sec.W0;
+  Q := Sec.Q;
+  K := Sec.K;
+  case Sec.SType of
+    stLP1: Result := MakeSOS(0, 0, K * W0, 0, 1, W0);
+    stHP1: Result := MakeSOS(0, K, 0, 0, 1, W0);
+    stLP2: Result := MakeSOS(0, 0, K * W0 * W0, 1, W0 / Q, W0 * W0);
+    stHP2: Result := MakeSOS(K, 0, 0, 1, W0 / Q, W0 * W0);
+    stBP2: Result := MakeSOS(0, K * W0 / Q, 0, 1, W0 / Q, W0 * W0);
+    stNotch:
+      begin
+        Nf := NotchNorm(Sec);
+        Result := MakeSOS(K * Nf, 0, K * Nf * Sec.Wz * Sec.Wz, 1, W0 / Q, W0 * W0);
+      end;
+  end;
+end;
+
+function SectionIdealSOS(const Sec: TFilterSection): TSOSection;
+begin
+  Result := UnsignedSOS(Sec);
+  if Sec.Sign < 0 then
+  begin
+    Result.b0 := -Result.b0;
+    Result.b1 := -Result.b1;
+    Result.b2 := -Result.b2;
+  end;
+end;
+
+function SOSGainDC(const S: TSOSection): Double;
+begin
+  if S.a0 <> 0 then Result := S.b0 / S.a0 else Result := 0;
+end;
+
+function SOSGainInf(const S: TSOSection): Double;
+begin
+  if S.a2 <> 0 then Result := S.b2 / S.a2
+  else if S.a1 <> 0 then Result := S.b1 / S.a1
+  else Result := 0;
+end;
+
+{ Samlet |H| i filterets referencepunkt }
+function ReferenceGain(const Spec: TFilterSpec; const Sec: TSOSArray): Double;
+var
+  i: Integer;
+begin
+  Result := 1.0;
+  case Spec.Response of
+    frLowPass, frBandStop:
+      for i := 0 to High(Sec) do Result := Result * SOSGainDC(Sec[i]);
+    frHighPass:
+      for i := 0 to High(Sec) do Result := Result * SOSGainInf(Sec[i]);
+    frBandPass:
+      Result := cmod(CascadeEvalF(Sec, Spec.F0));
+  end;
+  Result := Abs(Result);
+end;
+
+function ReferenceFreq(const Spec: TFilterSpec): Double;
+begin
+  case Spec.Response of
+    frLowPass: Result := Spec.Fc * 1e-3;
+    frHighPass: Result := Spec.Fc * 1e3;
+    frBandPass: Result := Spec.F0;
+    frBandStop: Result := Spec.F0 * 1e-3;
+  end;
+end;
+
+{ ======================================================================== }
+{                                   MNA                                     }
+{ ======================================================================== }
+
+type
+  TCMatrix = array of array of Complex;
+  TCVector = array of Complex;
+
+function SolveComplex(var A: TCMatrix; var B: TCVector; N: Integer): Boolean;
+{ Gauss-elimination med delvis pivotering. Løsning i B. }
+var
+  i, j, k, P: Integer;
+  MaxV, V: Double;
+  F, T: Complex;
+  RowT: array of Complex;
+begin
+  Result := False;
+  for k := 0 to N - 1 do
+  begin
+    P := k;
+    MaxV := cmod(A[k][k]);
+    for i := k + 1 to N - 1 do
+    begin
+      V := cmod(A[i][k]);
+      if V > MaxV then
+      begin
+        MaxV := V;
+        P := i;
+      end;
+    end;
+    if MaxV < 1e-300 then Exit;
+    if P <> k then
+    begin
+      RowT := A[k]; A[k] := A[P]; A[P] := RowT;
+      T := B[k]; B[k] := B[P]; B[P] := T;
+    end;
+    for i := k + 1 to N - 1 do
+    begin
+      if (A[i][k].re = 0) and (A[i][k].im = 0) then Continue;
+      F := A[i][k] / A[k][k];
+      for j := k + 1 to N - 1 do
+        if (A[k][j].re <> 0) or (A[k][j].im <> 0) then
+          A[i][j] := A[i][j] - F * A[k][j];
+      A[i][k] := 0.0;
+      B[i] := B[i] - F * B[k];
+    end;
+  end;
+  for i := N - 1 downto 0 do
+  begin
+    T := B[i];
+    for j := i + 1 to N - 1 do
+      T := T - A[i][j] * B[j];
+    B[i] := T / A[i][i];
+  end;
+  Result := True;
+end;
+
+function OpAmpGainAt(const SV: Complex; const GBW, AolDB: Double; UseGBW: Boolean): Complex;
+var
+  A0, Wp: Double;
+begin
+  if not UseGBW then
+    Exit(cinit(OpAmpIdealGain, 0));
+  A0 := Power(10, AolDB / 20);
+  Wp := TwoPi * GBW / A0;
+  Result := A0 / (1.0 + SV / Wp);
+end;
+
+function SectionPartValues(const Sec: TFilterSection; UseIdeal: Boolean): TDoubleDynArray;
+var
+  i: Integer;
+begin
+  Result := nil;
+  SetLength(Result, Length(Sec.Parts));
+  for i := 0 to High(Sec.Parts) do
+    if UseIdeal then Result[i] := Sec.Parts[i].Ideal else Result[i] := Sec.Parts[i].Value;
+end;
+
+function SectionEvalMNA(const Sec: TFilterSection; const Values: TDoubleDynArray;
+  const SV: Complex; const OpAmpGain: Complex): Complex;
+var
+  NN, N, i, j, OAIdx, VinRow: Integer;
+  A: TCMatrix;
+  B: TCVector;
+  a1, a2, a3: Integer;
+
+  procedure StampY(n1, n2: Integer; const Yv: Complex);
+  begin
+    { noder 1.. -> indeks n-1; 0 = GND }
+    if n1 > 0 then A[n1 - 1][n1 - 1] := A[n1 - 1][n1 - 1] + Yv;
+    if n2 > 0 then A[n2 - 1][n2 - 1] := A[n2 - 1][n2 - 1] + Yv;
+    if (n1 > 0) and (n2 > 0) then
+    begin
+      A[n1 - 1][n2 - 1] := A[n1 - 1][n2 - 1] - Yv;
+      A[n2 - 1][n1 - 1] := A[n2 - 1][n1 - 1] - Yv;
+    end;
+  end;
+
+begin
+  NN := Sec.NodeCount - 1;
+  N := NN + 1 + Sec.OpAmps;
+  SetLength(A, N);
+  for i := 0 to N - 1 do
+  begin
+    SetLength(A[i], N);
+    for j := 0 to N - 1 do A[i][j] := 0.0;
+  end;
+  SetLength(B, N);
+  for i := 0 to N - 1 do B[i] := 0.0;
+
+  for i := 0 to High(Sec.Parts) do
+    case Sec.Parts[i].Kind of
+      pkR:
+        if Values[i] > 0 then
+          StampY(Sec.Parts[i].N1, Sec.Parts[i].N2, cinit(1.0 / Values[i], 0));
+      pkC:
+        StampY(Sec.Parts[i].N1, Sec.Parts[i].N2, SV * Values[i]);
+    end;
+
+  { Indgangsspændingskilde på node 1 (= 'in'), strøm-variabel NN }
+  VinRow := NN;
+  A[0][VinRow] := A[0][VinRow] + 1.0;
+  A[VinRow][0] := 1.0;
+  B[VinRow] := 1.0;
+
+  OAIdx := NN + 1;
+  for i := 0 to High(Sec.Parts) do
+    if Sec.Parts[i].Kind = pkOpAmp then
+    begin
+      a1 := Sec.Parts[i].N1; a2 := Sec.Parts[i].N2; a3 := Sec.Parts[i].N3;
+      { strøm ud af op-amp ind i udgangsnoden }
+      if a3 > 0 then A[a3 - 1][OAIdx] := A[a3 - 1][OAIdx] - 1.0;
+      { V(out) - A (V+ - V-) = 0 }
+      if a3 > 0 then A[OAIdx][a3 - 1] := A[OAIdx][a3 - 1] + 1.0;
+      if a1 > 0 then A[OAIdx][a1 - 1] := A[OAIdx][a1 - 1] - OpAmpGain;
+      if a2 > 0 then A[OAIdx][a2 - 1] := A[OAIdx][a2 - 1] + OpAmpGain;
+      Inc(OAIdx);
+    end;
+
+  if SolveComplex(A, B, N) then
+    Result := B[1]   { node 2 = 'out' -> indeks 1 }
+  else
+    Result := 0.0;
+end;
+
+{ Løser lineært mindste-kvadraters problem M x = r (Rows x Cols) via
+  normalligninger og Gauss. }
+function SolveLSQ(const M: array of TDoubleDynArray; const R: TDoubleDynArray;
+  Cols: Integer; out X: TDoubleDynArray): Boolean;
+var
+  NtN: TCMatrix;
+  NtR: TCVector;
+  i, j, k: Integer;
+  Sum: Double;
+begin
+  X := nil;
+  SetLength(NtN, Cols);
+  SetLength(NtR, Cols);
+  for i := 0 to Cols - 1 do
+  begin
+    SetLength(NtN[i], Cols);
+    for j := 0 to Cols - 1 do
+    begin
+      Sum := 0;
+      for k := 0 to High(R) do Sum := Sum + M[k][i] * M[k][j];
+      NtN[i][j] := Sum;
+    end;
+    Sum := 0;
+    for k := 0 to High(R) do Sum := Sum + M[k][i] * R[k];
+    NtR[i] := Sum;
+  end;
+  Result := SolveComplex(NtN, NtR, Cols);
+  if Result then
+  begin
+    SetLength(X, Cols);
+    for i := 0 to Cols - 1 do X[i] := NtR[i].re;
+  end;
+end;
+
+{ Tilpasser en 1./2.-ordens SOS til MNA-responsen (ideel op-amp). }
+function FitSectionSOS(const Sec: TFilterSection; const Values: TDoubleDynArray): TSOSection;
+const
+  PtsW: array[0..4] of Double = (0.21, 0.63, 1.07, 1.9, 4.3);
+var
+  i, Row: Integer;
+  M: array of TDoubleDynArray;
+  R, X: TDoubleDynArray;
+  P, H, Hp, HP2: Complex;
+  W0: Double;
+  Gain: Complex;
+begin
+  W0 := Sec.W0;
+  Gain := cinit(OpAmpIdealGain, 0);
+  if Sec.SType in [stLP1, stHP1] then
+  begin
+    { (b1 p + b0) / (p + a0):  b1 p + b0 - H a0 = H p }
+    SetLength(M, 2 * Length(PtsW));
+    SetLength(R, 2 * Length(PtsW));
+    Row := 0;
+    for i := 0 to High(PtsW) do
+    begin
+      P := cinit(0, PtsW[i]);
+      H := SectionEvalMNA(Sec, Values, P * W0, Gain);
+      Hp := H * P;
+      SetLength(M[Row], 3); SetLength(M[Row + 1], 3);
+      M[Row][0] := P.re;  M[Row + 1][0] := P.im;
+      M[Row][1] := 1;     M[Row + 1][1] := 0;
+      M[Row][2] := -H.re; M[Row + 1][2] := -H.im;
+      R[Row] := Hp.re;    R[Row + 1] := Hp.im;
+      Inc(Row, 2);
+    end;
+    if SolveLSQ(M, R, 3, X) then
+      Result := MakeSOS(0, X[0], X[1] * W0, 0, 1, X[2] * W0)
+    else
+      Result := UnsignedSOS(Sec);
+  end
+  else
+  begin
+    { (b2 p^2 + b1 p + b0) / (p^2 + a1 p + a0) }
+    SetLength(M, 2 * Length(PtsW));
+    SetLength(R, 2 * Length(PtsW));
+    Row := 0;
+    for i := 0 to High(PtsW) do
+    begin
+      P := cinit(0, PtsW[i]);
+      H := SectionEvalMNA(Sec, Values, P * W0, Gain);
+      HP2 := H * P * P;
+      Hp := H * P;
+      SetLength(M[Row], 5); SetLength(M[Row + 1], 5);
+      M[Row][0] := (P * P).re; M[Row + 1][0] := (P * P).im;
+      M[Row][1] := P.re;       M[Row + 1][1] := P.im;
+      M[Row][2] := 1;          M[Row + 1][2] := 0;
+      M[Row][3] := -Hp.re;     M[Row + 1][3] := -Hp.im;
+      M[Row][4] := -H.re;      M[Row + 1][4] := -H.im;
+      R[Row] := HP2.re;        R[Row + 1] := HP2.im;
+      Inc(Row, 2);
+    end;
+    if SolveLSQ(M, R, 5, X) then
+      Result := MakeSOS(X[0], X[1] * W0, X[2] * W0 * W0, 1, X[3] * W0, X[4] * W0 * W0)
+    else
+      Result := UnsignedSOS(Sec);
+  end;
+end;
+
+{ ======================================================================== }
+{                          Kredsløbssyntese pr. trin                        }
+{ ======================================================================== }
+
+function NewNode(var Sec: TFilterSection; const Name: string): Integer;
+begin
+  Result := Length(Sec.NodeNames);
+  SetLength(Sec.NodeNames, Result + 1);
+  Sec.NodeNames[Result] := Name;
+  Sec.NodeCount := Result + 1;
+end;
+
+procedure AddPart(var Sec: TFilterSection; Kind: TPartKind; const Name: string;
+  N1, N2, N3: Integer; const Value: Double; const Role: string);
+var
+  i: Integer;
+begin
+  i := Length(Sec.Parts);
+  SetLength(Sec.Parts, i + 1);
+  Sec.Parts[i].Name := Name;
+  Sec.Parts[i].Kind := Kind;
+  Sec.Parts[i].N1 := N1;
+  Sec.Parts[i].N2 := N2;
+  Sec.Parts[i].N3 := N3;
+  Sec.Parts[i].Ideal := Value;
+  Sec.Parts[i].Value := Value;
+  Sec.Parts[i].Role := Role;
+  if Kind = pkOpAmp then Inc(Sec.OpAmps);
+end;
+
+procedure AddR(var Sec: TFilterSection; const Name: string; N1, N2: Integer;
+  const V: Double; const Role: string);
+begin
+  AddPart(Sec, pkR, Name, N1, N2, -1, V, Role);
+end;
+
+procedure AddC(var Sec: TFilterSection; const Name: string; N1, N2: Integer;
+  const V: Double; const Role: string);
+begin
+  AddPart(Sec, pkC, Name, N1, N2, -1, V, Role);
+end;
+
+procedure AddOA(var Sec: TFilterSection; const Name: string; NP, NN, NO: Integer);
+begin
+  AddPart(Sec, pkOpAmp, Name, NP, NN, NO, 0, 'op-amp');
+end;
+
+procedure InitCircuit(var Sec: TFilterSection; CK: TCircuitKind);
+begin
+  Sec.Circuit := CK;
+  Sec.Parts := nil;
+  Sec.OpAmps := 0;
+  SetLength(Sec.NodeNames, 3);
+  Sec.NodeNames[0] := '0';
+  Sec.NodeNames[1] := 'in';
+  Sec.NodeNames[2] := 'out';
+  Sec.NodeCount := 3;
+end;
+
+{ Ikke-inverterende forstærker U fra node NP til OUT=2 med gain K (>=1). }
+procedure AddNonInvGain(var Sec: TFilterSection; const OAName: string; NP: Integer;
+  const K, RB: Double; const Suffix: string);
+var
+  M: Integer;
+begin
+  if K > 1.000001 then
+  begin
+    M := NewNode(Sec, 'fb' + Suffix);
+    AddOA(Sec, OAName, NP, M, 2);
+    AddR(Sec, 'Rg' + Suffix, M, 0, RB, 'gain');
+    AddR(Sec, 'Rf' + Suffix, 2, M, (K - 1) * RB, 'gain');
+  end
+  else
+    AddOA(Sec, OAName, NP, 2, 2);
+end;
+
+procedure SynthSK_LP1(var Sec: TFilterSection; const C, RB: Double);
+var
+  B: Integer;
+  R, K: Double;
+begin
+  InitCircuit(Sec, ckSK_LP1);
+  K := Sec.K;
+  R := 1.0 / (Sec.W0 * C);
+  B := NewNode(Sec, 'b');
+  if K >= 0.999999 then
+    AddR(Sec, 'R1', 1, B, R, 'f')
+  else
+  begin
+    AddR(Sec, 'R1a', 1, B, R / K, 'f');
+    AddR(Sec, 'R1b', B, 0, R / (1 - K), 'f');
+  end;
+  AddC(Sec, 'C1', B, 0, C, 'f');
+  AddNonInvGain(Sec, 'U1', B, Max(K, 1.0), RB, '');
+end;
+
+procedure SynthSK_HP1(var Sec: TFilterSection; const C, RB: Double);
+var
+  B: Integer;
+  R, K: Double;
+begin
+  InitCircuit(Sec, ckSK_HP1);
+  K := Sec.K;
+  R := 1.0 / (Sec.W0 * C);
+  B := NewNode(Sec, 'b');
+  if K >= 0.999999 then
+    AddC(Sec, 'C1', 1, B, C, 'f')
+  else
+  begin
+    AddC(Sec, 'C1a', 1, B, C * K, 'f');
+    AddC(Sec, 'C1b', B, 0, C * (1 - K), 'f');
+  end;
+  AddR(Sec, 'R1', B, 0, R, 'f');
+  AddNonInvGain(Sec, 'U1', B, Max(K, 1.0), RB, '');
+end;
+
+procedure SynthSK_LP2(var Sec: TFilterSection; const C, RB: Double; CSer: TESeries);
+var
+  NA, NB: Integer;
+  K, Keff, W0, Q, NMin, C1, C2, A, Disc, X, R1, R2: Double;
+begin
+  InitCircuit(Sec, ckSK_LP2);
+  W0 := Sec.W0; Q := Sec.Q; K := Sec.K;
+  Keff := Max(K, 1.0);
+  C2 := C;
+  NMin := 4 * Q * Q / (1 + 4 * Q * Q * (Keff - 1));
+  if NMin <= 1.0 then C1 := C2
+  else
+  begin
+    C1 := NMin * C2 * 1.0001;
+    if CSer <> esExact then C1 := ENextUp(C1, CSer);
+  end;
+  A := C2 + C1 * (1 - Keff);
+  if Abs(A) < 1e-30 then
+    X := Q / (W0 * C1)
+  else
+  begin
+    Disc := Sqr(1 / (W0 * Q)) - 4 * A / (W0 * W0 * C1);
+    if Disc < 0 then Disc := 0;
+    if A > 0 then
+      X := (1 / (W0 * Q) + Sqrt(Disc)) / (2 * A)
+    else
+      X := (1 / (W0 * Q) - Sqrt(Disc)) / (2 * A);
+  end;
+  R1 := X;
+  R2 := 1 / (W0 * W0 * C1 * C2 * R1);
+  NA := NewNode(Sec, 'a');
+  NB := NewNode(Sec, 'b');
+  if K >= 0.999999 then
+    AddR(Sec, 'R1', 1, NA, R1, 'f')
+  else
+  begin
+    AddR(Sec, 'R1a', 1, NA, R1 / K, 'f');
+    AddR(Sec, 'R1b', NA, 0, R1 / (1 - K), 'f');
+  end;
+  AddR(Sec, 'R2', NA, NB, R2, 'f');
+  AddC(Sec, 'C1', NA, 2, C1, 'f');
+  AddC(Sec, 'C2', NB, 0, C2, 'f');
+  AddNonInvGain(Sec, 'U1', NB, Keff, RB, '');
+end;
+
+procedure SynthSK_HP2(var Sec: TFilterSection; const C, RB: Double);
+var
+  NA, NB: Integer;
+  K, Keff, W0, Q, R1, R2, Disc: Double;
+begin
+  InitCircuit(Sec, ckSK_HP2);
+  W0 := Sec.W0; Q := Sec.Q; K := Sec.K;
+  Keff := Max(K, 1.0);
+  Disc := Sqr(W0 * C / Q) - 8 * W0 * W0 * C * C * (1 - Keff);
+  if Disc < 0 then Disc := 0;
+  R1 := (W0 * C / Q + Sqrt(Disc)) / (4 * W0 * W0 * C * C);
+  R2 := 1 / (W0 * W0 * C * C * R1);
+  NA := NewNode(Sec, 'a');
+  NB := NewNode(Sec, 'b');
+  if K >= 0.999999 then
+    AddC(Sec, 'C1', 1, NA, C, 'f')
+  else
+  begin
+    AddC(Sec, 'C1a', 1, NA, C * K, 'f');
+    AddC(Sec, 'C1b', NA, 0, C * (1 - K), 'f');
+  end;
+  AddC(Sec, 'C2', NA, NB, C, 'f');
+  AddR(Sec, 'R1', NA, 2, R1, 'f');
+  AddR(Sec, 'R2', NB, 0, R2, 'f');
+  AddNonInvGain(Sec, 'U1', NB, Keff, RB, '');
+end;
+
+procedure SynthINV_LP1(var Sec: TFilterSection; const C: Double);
+var
+  N: Integer;
+  R2: Double;
+begin
+  InitCircuit(Sec, ckINV_LP1);
+  R2 := 1 / (Sec.W0 * C);
+  N := NewNode(Sec, 'n');
+  AddR(Sec, 'R1', 1, N, R2 / Sec.K, 'f');
+  AddR(Sec, 'R2', N, 2, R2, 'f');
+  AddC(Sec, 'C1', N, 2, C, 'f');
+  AddOA(Sec, 'U1', 0, N, 2);
+end;
+
+procedure SynthINV_HP1(var Sec: TFilterSection; const C: Double);
+var
+  N, M: Integer;
+  R1: Double;
+begin
+  InitCircuit(Sec, ckINV_HP1);
+  R1 := 1 / (Sec.W0 * C);
+  M := NewNode(Sec, 'm');
+  N := NewNode(Sec, 'n');
+  AddC(Sec, 'C1', 1, M, C, 'f');
+  AddR(Sec, 'R1', M, N, R1, 'f');
+  AddR(Sec, 'R2', N, 2, R1 * Sec.K, 'f');
+  AddOA(Sec, 'U1', 0, N, 2);
+end;
+
+procedure SynthMFB_LP2(var Sec: TFilterSection; const C: Double; CSer: TESeries);
+var
+  N1, N2: Integer;
+  W0, Q, K, C1, C2, A, B, Disc, R1, R2, R3: Double;
+begin
+  InitCircuit(Sec, ckMFB_LP2);
+  W0 := Sec.W0; Q := Sec.Q; K := Sec.K;
+  C2 := C;
+  C1 := 4 * Q * Q * (1 + K) * C2 * 1.0001;
+  if CSer <> esExact then C1 := ENextUp(C1, CSer);
+  A := 1 / (W0 * Q);
+  B := 1 / (W0 * W0);
+  Disc := A * A - 4 * C2 * (1 + K) * B / C1;
+  if Disc < 0 then Disc := 0;
+  R2 := (A - Sqrt(Disc)) / (2 * C2);
+  if R2 <= 0 then R2 := A / (2 * C2);
+  R3 := B / (C1 * C2 * R2);
+  R1 := R2 / K;
+  N1 := NewNode(Sec, 'n1');
+  N2 := NewNode(Sec, 'n2');
+  AddR(Sec, 'R1', 1, N1, R1, 'f');
+  AddR(Sec, 'R2', N1, 2, R2, 'f');
+  AddR(Sec, 'R3', N1, N2, R3, 'f');
+  AddC(Sec, 'C1', N1, 0, C1, 'f');
+  AddC(Sec, 'C2', N2, 2, C2, 'f');
+  AddOA(Sec, 'U1', 0, N2, 2);
+end;
+
+procedure SynthMFB_HP2(var Sec: TFilterSection; const C: Double);
+var
+  N1, N2: Integer;
+  W0, Q, K, R1, R2: Double;
+begin
+  InitCircuit(Sec, ckMFB_HP2);
+  W0 := Sec.W0; Q := Sec.Q; K := Sec.K;
+  R2 := Q * (2 + K) / (W0 * C);
+  R1 := 1 / (W0 * C * Q * (2 + K));
+  N1 := NewNode(Sec, 'n1');
+  N2 := NewNode(Sec, 'n2');
+  AddC(Sec, 'C1', 1, N1, K * C, 'f');
+  AddC(Sec, 'C2', N1, N2, C, 'f');
+  AddC(Sec, 'C3', N1, 2, C, 'f');
+  AddR(Sec, 'R1', N1, 0, R1, 'f');
+  AddR(Sec, 'R2', N2, 2, R2, 'f');
+  AddOA(Sec, 'U1', 0, N2, 2);
+end;
+
+procedure SynthMFB_BP2(var Sec: TFilterSection; const C: Double);
+var
+  N1, N2: Integer;
+  W0, Q, K, R1, R2, R3, G3: Double;
+begin
+  InitCircuit(Sec, ckMFB_BP2);
+  W0 := Sec.W0; Q := Sec.Q; K := Sec.K;
+  if K >= 2 * Q * Q * 0.98 then
+  begin
+    Sec.Notes := Sec.Notes + Format('MFB-BP: gain %.3g > 2Q² (%.3g) kan ikke realiseres – trin-gain sat til Q² = %.3g. ',
+      [K, 2 * Q * Q, Q * Q], DotFormat);
+    K := Q * Q;
+    Sec.K := K;
+  end;
+  R2 := 2 * Q / (W0 * C);
+  R1 := Q / (W0 * C * K);
+  G3 := W0 * C * (2 * Q - K / Q);
+  R3 := 1 / G3;
+  N1 := NewNode(Sec, 'n1');
+  N2 := NewNode(Sec, 'n2');
+  AddR(Sec, 'R1', 1, N1, R1, 'f');
+  AddR(Sec, 'R3', N1, 0, R3, 'f');
+  AddC(Sec, 'C1', N1, N2, C, 'f');
+  AddC(Sec, 'C2', N1, 2, C, 'f');
+  AddR(Sec, 'R2', N2, 2, R2, 'f');
+  AddOA(Sec, 'U1', 0, N2, 2);
+end;
+
+procedure SynthKHN(var Sec: TFilterSection; const C, RB: Double);
+var
+  NP, NM, NHP, NBP, NLP, NI1, NI2, NS: Integer;
+  W0, Q, K, Ri, G0, Nf: Double;
+begin
+  InitCircuit(Sec, ckKHN);
+  W0 := Sec.W0; Q := Sec.Q; K := Sec.K;
+  Ri := 1 / (W0 * C);
+  G0 := 2 - 1 / Q;
+  NP := NewNode(Sec, 'p');
+  NM := NewNode(Sec, 'm');
+  NHP := NewNode(Sec, 'hp');
+  NI1 := NewNode(Sec, 'i1');
+  NBP := NewNode(Sec, 'bp');
+  NI2 := NewNode(Sec, 'i2');
+  NLP := NewNode(Sec, 'lp');
+  NS := NewNode(Sec, 's');
+  { U1: differens-summer }
+  AddR(Sec, 'R1', 1, NP, RB, 'g');
+  AddR(Sec, 'R2', NBP, NP, (2 * Q - 1) * RB, 'g');
+  AddR(Sec, 'R3', NLP, NM, RB, 'g');
+  AddR(Sec, 'R4', NHP, NM, RB, 'g');
+  AddOA(Sec, 'U1', NP, NM, NHP);
+  { U2, U3: integratorer }
+  AddR(Sec, 'R5', NHP, NI1, Ri, 'f');
+  AddC(Sec, 'C1', NI1, NBP, C, 'f');
+  AddOA(Sec, 'U2', 0, NI1, NBP);
+  AddR(Sec, 'R6', NBP, NI2, Ri, 'f');
+  AddC(Sec, 'C2', NI2, NLP, C, 'f');
+  AddOA(Sec, 'U3', 0, NI2, NLP);
+  { U4: udgangssummer }
+  AddR(Sec, 'R7', NS, 2, RB, 'g');
+  case Sec.SType of
+    stLP2: AddR(Sec, 'R8', NLP, NS, RB * G0 / K, 'g');
+    stHP2: AddR(Sec, 'R8', NHP, NS, RB * G0 / K, 'g');
+    stBP2: AddR(Sec, 'R8', NBP, NS, RB * Q * G0 / K, 'g');
+    stNotch:
+      begin
+        Nf := NotchNorm(Sec);
+        AddR(Sec, 'R8', NHP, NS, RB * G0 / (K * Nf), 'g');
+        AddR(Sec, 'R9', NLP, NS, RB * G0 * W0 * W0 / (K * Nf * Sec.Wz * Sec.Wz), 'g');
+      end;
+  end;
+  AddOA(Sec, 'U4', 0, NS, 2);
+end;
+
+procedure SynthTowThomas(var Sec: TFilterSection; const C, RB: Double);
+var
+  NA, NV1, NB, NV2, NC, NV3, NS: Integer;
+  W0, Q, K, Rw, Rq, Nf, Cc: Double;
+  OutV1, OutV2: Boolean;
+begin
+  InitCircuit(Sec, ckTowThomas);
+  W0 := Sec.W0; Q := Sec.Q; K := Sec.K;
+  Rw := 1 / (W0 * C);
+  Rq := Q * Rw;
+  OutV1 := Sec.SType = stBP2;
+  OutV2 := Sec.SType = stLP2;
+  NA := NewNode(Sec, 'a');
+  if OutV1 then NV1 := 2 else NV1 := NewNode(Sec, 'v1');
+  NB := NewNode(Sec, 'b');
+  if OutV2 then NV2 := 2 else NV2 := NewNode(Sec, 'v2');
+  NC := NewNode(Sec, 'c');
+  NV3 := NewNode(Sec, 'v3');
+  case Sec.SType of
+    stLP2: AddR(Sec, 'R1', 1, NA, Rw / K, 'f');
+    stBP2: AddR(Sec, 'R1', 1, NA, Rq / K, 'f');
+  else
+    AddR(Sec, 'R1', 1, NA, Rq, 'f');
+  end;
+  AddR(Sec, 'Rq', NA, NV1, Rq, 'f');
+  AddC(Sec, 'C1', NA, NV1, C, 'f');
+  AddR(Sec, 'R2', NV3, NA, Rw, 'f');
+  AddOA(Sec, 'U1', 0, NA, NV1);
+  AddR(Sec, 'R3', NV1, NB, Rw, 'f');
+  AddC(Sec, 'C2', NB, NV2, C, 'f');
+  AddOA(Sec, 'U2', 0, NB, NV2);
+  AddR(Sec, 'R4', NV2, NC, RB, 'g');
+  AddR(Sec, 'R5', NC, NV3, RB, 'g');
+  AddOA(Sec, 'U3', 0, NC, NV3);
+  if Sec.SType in [stHP2, stNotch] then
+  begin
+    if Sec.SType = stNotch then Nf := NotchNorm(Sec) else Nf := 1;
+    NS := NewNode(Sec, 's');
+    AddR(Sec, 'R6', 1, NS, RB / (K * Nf), 'g');
+    AddR(Sec, 'R7', NV1, NS, RB / (K * Nf), 'g');
+    if Sec.SType = stHP2 then
+      Cc := Q * K * Nf
+    else
+      Cc := Q * Abs(Sqr(Sec.Wz / W0) - 1) * K * Nf;
+    if Cc > 1e-9 then
+    begin
+      if (Sec.SType = stNotch) and (Sec.Wz > W0) then
+        AddR(Sec, 'R8', NV2, NS, RB / Cc, 'g')
+      else
+        AddR(Sec, 'R8', NV3, NS, RB / Cc, 'g');
+    end;
+    AddR(Sec, 'R9', NS, 2, RB, 'g');
+    AddOA(Sec, 'U4', 0, NS, 2);
+  end;
+end;
+
+procedure SynthTwinT(var Sec: TFilterSection; const C, RB: Double);
+var
+  T1, T2, X, G, D: Integer;
+  R, Q, K, Keff, Kp, Rt: Double;
+begin
+  InitCircuit(Sec, ckTwinT);
+  Q := Sec.Q;
+  K := Sec.K;
+  R := 1 / (Sec.W0 * C);
+  if Q < 0.25 then
+  begin
+    Sec.Notes := Sec.Notes + 'Twin-T: Q < 0.25 er ikke mulig – Q = 0.25 (passiv). ';
+    Q := 0.25;
+  end;
+  Keff := 1 - 1 / (4 * Q);
+  T1 := NewNode(Sec, 't1');
+  T2 := NewNode(Sec, 't2');
+  X := NewNode(Sec, 'x');
+  G := NewNode(Sec, 'g');
+  AddR(Sec, 'R1', 1, T1, R, 'f');
+  AddR(Sec, 'R2', T1, X, R, 'f');
+  AddC(Sec, 'C3', T1, G, 2 * C, 'f');
+  AddC(Sec, 'C1', 1, T2, C, 'f');
+  AddC(Sec, 'C2', T2, X, C, 'f');
+  AddR(Sec, 'R3', T2, G, R / 2, 'f');
+  AddNonInvGain(Sec, 'U1', X, Max(K, 1.0), RB, '');
+  Kp := Keff / Max(K, 1.0);
+  if Kp > 1e-6 then
+  begin
+    Rt := 2 * RB;
+    D := NewNode(Sec, 'd');
+    AddR(Sec, 'R4', 2, D, (1 - Kp) * Rt, 'g');
+    AddR(Sec, 'R5', D, 0, Kp * Rt, 'g');
+    AddOA(Sec, 'U2', D, G, G);
+  end
+  else
+    AddR(Sec, 'R4', G, 0, 1e-3, 'g');
+end;
+
+{ ======================================================================== }
+{                                Design-flow                                }
+{ ======================================================================== }
+
+function DefaultFilterSpec: TFilterSpec;
+begin
+  Result := Default(TFilterSpec);
+  Result.Response := frLowPass;
+  Result.Approx := faButterworth;
+  Result.Order := 4;
+  Result.Fc := 1000;
+  Result.F0 := 1000;
+  Result.BW := 200;
+  Result.RippleDB := 1.0;
+  Result.StopAttenDB := 40;
+  Result.GainDB := 0;
+  Result.Topology := ftSallenKey;
+  Result.NotchReal := nrTwinT;
+  Result.LockMode := lmLockC;
+  Result.CBase := 10e-9;
+  Result.RBase := 10e3;
+  Result.RSeries := esE96;
+  Result.CSeries := esE12;
+  Result.RTolPct := 1.0;
+  Result.CTolPct := 5.0;
+  Result.QSort := True;
+  Result.GBW := 10e6;
+  Result.AolDB := 110;
+  Result.SlewRate := 10e6;
+  Result.SignalVpk := 1.0;
+  Result.UseGBW := False;
+  Result.MCIterations := 200;
+  Result.MCGaussian := False;
+  Result.FStart := 10;
+  Result.FStop := 100e3;
+  Result.NPoints := 400;
+  Result.SampleRate := 48000;
+end;
+
+function ValidateSpec(const S: TFilterSpec; out Msg: string): Boolean;
+begin
+  Result := False;
+  Msg := '';
+  if S.Response in [frLowPass, frHighPass] then
+  begin
+    if (S.Order < 1) or (S.Order > 10) then
+    begin
+      Msg := 'Orden skal være 1..10';
+      Exit;
+    end;
+    if S.Fc <= 0 then
+    begin
+      Msg := 'Knækfrekvens skal være > 0';
+      Exit;
+    end;
+  end
+  else
+  begin
+    if (S.Order < 2) or (S.Order > 10) or Odd(S.Order) then
+    begin
+      Msg := 'BP/BS: orden skal være lige (2, 4, 6, 8, 10)';
+      Exit;
+    end;
+    if (S.F0 <= 0) or (S.BW <= 0) then
+    begin
+      Msg := 'Centerfrekvens og båndbredde skal være > 0';
+      Exit;
+    end;
+  end;
+  if (S.Approx in [faChebyshev, faElliptic]) and ((S.RippleDB <= 0) or (S.RippleDB > 10)) then
+  begin
+    Msg := 'Ripple skal være mellem 0 og 10 dB';
+    Exit;
+  end;
+  if (S.Approx in [faInvChebyshev, faElliptic]) and (S.StopAttenDB <= S.RippleDB + 1) then
+  begin
+    Msg := 'Stopbåndsdæmpning skal være større end ripple';
+    Exit;
+  end;
+  if (S.CBase <= 0) or (S.RBase <= 0) then
+  begin
+    Msg := 'Basisværdier for R og C skal være > 0';
+    Exit;
+  end;
+  if (S.FStart <= 0) or (S.FStop <= S.FStart) then
+  begin
+    Msg := 'Ugyldigt frekvensområde for plot';
+    Exit;
+  end;
+  if (S.GBW <= 0) then
+  begin
+    Msg := 'GBW skal være > 0';
+    Exit;
+  end;
+  Result := True;
+end;
+
+procedure AddWarning(var D: TFilterDesign; const S: string);
+begin
+  SetLength(D.Warnings, Length(D.Warnings) + 1);
+  D.Warnings[High(D.Warnings)] := S;
+end;
+
+function ChooseCircuit(const Spec: TFilterSpec; var Sec: TFilterSection): TCircuitKind;
+var
+  IsBSNotch: Boolean;
+begin
+  IsBSNotch := (Sec.SType = stNotch) and (Abs(Sec.Wz / Sec.W0 - 1) < 1e-6);
+  case Sec.SType of
+    stLP1:
+      if Spec.Topology = ftSallenKey then Result := ckSK_LP1 else Result := ckINV_LP1;
+    stHP1:
+      if Spec.Topology = ftSallenKey then Result := ckSK_HP1 else Result := ckINV_HP1;
+    stLP2, stHP2:
+      case Spec.Topology of
+        ftSallenKey: if Sec.SType = stLP2 then Result := ckSK_LP2 else Result := ckSK_HP2;
+        ftMFB: if Sec.SType = stLP2 then Result := ckMFB_LP2 else Result := ckMFB_HP2;
+        ftStateVariable: Result := ckKHN;
+        ftTowThomas: Result := ckTowThomas;
+      end;
+    stBP2:
+      case Spec.Topology of
+        ftSallenKey:
+          begin
+            Result := ckMFB_BP2;
+            Sec.Notes := Sec.Notes + 'Sallen-Key BP ikke valgt (Q-følsom) – MFB BP anvendt. ';
+          end;
+        ftMFB: Result := ckMFB_BP2;
+        ftStateVariable: Result := ckKHN;
+        ftTowThomas: Result := ckTowThomas;
+      end;
+    stNotch:
+      begin
+        if IsBSNotch and (Spec.NotchReal = nrTwinT) and (Sec.K >= 0.999999) then
+          Result := ckTwinT
+        else
+        begin
+          if IsBSNotch and (Spec.NotchReal = nrTwinT) then
+            Sec.Notes := Sec.Notes + 'Twin-T kræver trin-gain >= 1 – biquad-notch anvendt. ';
+          if Spec.Topology = ftStateVariable then Result := ckKHN else Result := ckTowThomas;
+          if not (Spec.Topology in [ftStateVariable, ftTowThomas]) then
+            Sec.Notes := Sec.Notes + 'Notch med wz<>w0 realiseres som Tow-Thomas + summer. ';
+        end;
+      end;
+  end;
+  if (Result = ckKHN) and (Sec.Q < 0.5) then
+  begin
+    Result := ckTowThomas;
+    Sec.Notes := Sec.Notes + 'KHN kræver Q >= 0.5 – Tow-Thomas anvendt. ';
+  end;
+end;
+
+procedure SynthesizeSection(const Spec: TFilterSpec; var Sec: TFilterSection);
+var
+  CK: TCircuitKind;
+  C, Alpha, RRef: Double;
+  i: Integer;
+  Ser: TESeries;
+begin
+  CK := ChooseCircuit(Spec, Sec);
+  if Spec.LockMode = lmLockC then
+    C := Spec.CBase
+  else
+    C := 1.0 / (Sec.W0 * Spec.RBase);
+  case CK of
+    ckSK_LP1: SynthSK_LP1(Sec, C, Spec.RBase);
+    ckSK_HP1: SynthSK_HP1(Sec, C, Spec.RBase);
+    ckSK_LP2:
+      if Spec.LockMode = lmLockC then SynthSK_LP2(Sec, C, Spec.RBase, Spec.CSeries)
+      else SynthSK_LP2(Sec, C, Spec.RBase, esExact);
+    ckSK_HP2: SynthSK_HP2(Sec, C, Spec.RBase);
+    ckINV_LP1: SynthINV_LP1(Sec, C);
+    ckINV_HP1: SynthINV_HP1(Sec, C);
+    ckMFB_LP2:
+      if Spec.LockMode = lmLockC then SynthMFB_LP2(Sec, C, Spec.CSeries)
+      else SynthMFB_LP2(Sec, C, esExact);
+    ckMFB_HP2: SynthMFB_HP2(Sec, C);
+    ckMFB_BP2: SynthMFB_BP2(Sec, C);
+    ckKHN: SynthKHN(Sec, C, Spec.RBase);
+    ckTowThomas: SynthTowThomas(Sec, C, Spec.RBase);
+    ckTwinT: SynthTwinT(Sec, C, Spec.RBase);
+  end;
+
+  { Lås R: impedansskalering så første frekvensbestemmende R = RBase }
+  if Spec.LockMode = lmLockR then
+  begin
+    RRef := 0;
+    for i := 0 to High(Sec.Parts) do
+      if (Sec.Parts[i].Kind = pkR) and (Sec.Parts[i].Role = 'f') then
+      begin
+        RRef := Sec.Parts[i].Ideal;
+        Break;
+      end;
+    if RRef > 0 then
+    begin
+      Alpha := Spec.RBase / RRef;
+      for i := 0 to High(Sec.Parts) do
+        if Sec.Parts[i].Role = 'f' then
+          case Sec.Parts[i].Kind of
+            pkR: Sec.Parts[i].Ideal := Sec.Parts[i].Ideal * Alpha;
+            pkC: Sec.Parts[i].Ideal := Sec.Parts[i].Ideal / Alpha;
+          end;
+    end;
+  end;
+
+  { E-serie afrunding }
+  for i := 0 to High(Sec.Parts) do
+  begin
+    case Sec.Parts[i].Kind of
+      pkR: Ser := Spec.RSeries;
+      pkC: Ser := Spec.CSeries;
+    else
+      Ser := esExact;
+    end;
+    if Sec.Parts[i].Kind = pkOpAmp then
+      Sec.Parts[i].Value := 0
+    else
+      Sec.Parts[i].Value := ENearest(Sec.Parts[i].Ideal, Ser);
+  end;
+end;
+
+{ Polaritet: sammenlign MNA (ideelle værdier) med usigneret ideel TF }
+function DetermineSign(const Sec: TFilterSection): Integer;
+var
+  SV: Complex;
+  Hm, Hi: Complex;
+  V: TDoubleDynArray;
+  W: Double;
+begin
+  case Sec.SType of
+    stLP1, stLP2: W := Sec.W0 * 0.01;
+    stHP1, stHP2: W := Sec.W0 * 100;
+    stBP2: W := Sec.W0;
+  else
+    if Sec.Wz >= Sec.W0 then W := Sec.W0 * 0.01 else W := Sec.W0 * 100;
+  end;
+  SV := cinit(0, W);
+  V := SectionPartValues(Sec, True);
+  Hm := SectionEvalMNA(Sec, V, SV, cinit(OpAmpIdealGain, 0));
+  Hi := SOSEval(UnsignedSOS(Sec), SV);
+  if (Hm / Hi).re >= 0 then Result := 1 else Result := -1;
+end;
+
+{ Max afvigelse (dB) mellem netliste med ideelle værdier og ideel TF }
+function SynthesisError(const Sec: TFilterSection): Double;
+var
+  i: Integer;
+  W, E: Double;
+  V: TDoubleDynArray;
+  Hm, Hi: Complex;
+  S: TSOSection;
+begin
+  Result := 0;
+  V := SectionPartValues(Sec, True);
+  S := SectionIdealSOS(Sec);
+  for i := 0 to 40 do
+  begin
+    W := Sec.W0 * Power(10, -2 + 4 * i / 40);
+    Hm := SectionEvalMNA(Sec, V, cinit(0, W), cinit(OpAmpIdealGain, 0));
+    Hi := SOSEval(S, cinit(0, W));
+    { kun hvor responsen er over -80 dB (notch-dyk er numerisk følsomme) }
+    if CMagDB(Hi) > -80 then
+    begin
+      E := Abs(CMagDB(Hm) - CMagDB(Hi));
+      if E > Result then Result := E;
+    end;
+  end;
+end;
+
+function DesignFilter(const Spec: TFilterSpec): TFilterDesign;
+var
+  Msg: string;
+  N, i, j, NS: Integer;
+  Raw: TRawSectionArray;
+  Tmp: TRawSection;
+  SOSu, SOSi, SOSr: TSOSArray;
+  G, Gref, Corr, PerSec, Tend, CumPeak, Pk, F0s, Need: Double;
+  H: TComplexArray;
+  V: TDoubleDynArray;
+  SV, OAG: Complex;
+  QKey: array of Double;
+  Partial: TSOSArray;
+begin
+  Result := Default(TFilterDesign);
+  Result.Spec := Spec;
+  Result.Valid := False;
+  if not ValidateSpec(Spec, Msg) then
+  begin
+    Result.ErrorText := Msg;
+    Exit;
+  end;
+  if Spec.Response in [frLowPass, frHighPass] then N := Spec.Order else N := Spec.Order div 2;
+  if (Spec.Response in [frBandPass, frBandStop]) and (Spec.BW >= 2 * Spec.F0 * 0.999) then
+    AddWarning(Result, 'Meget bred båndbredde i forhold til f0 – overvej separate LP + HP.');
+
+  PrototypeLP(Spec.Approx, N, Spec.RippleDB, Spec.StopAttenDB, Result.ProtoPoles, Result.ProtoZeros);
+  Raw := BuildRawSections(Spec, Result.ProtoPoles, Result.ProtoZeros);
+  NS := Length(Raw);
+  if NS = 0 then
+  begin
+    Result.ErrorText := 'Ingen sektioner genereret';
+    Exit;
+  end;
+
+  { Q-sortering: 1.-ordens først, derefter stigende Q (minimerer klipning) }
+  if Spec.QSort then
+  begin
+    SetLength(QKey, NS);
+    for i := 0 to NS - 1 do
+      if Raw[i].SType in [stLP1, stHP1] then QKey[i] := -1 else QKey[i] := Raw[i].Q;
+    for i := 0 to NS - 2 do
+      for j := i + 1 to NS - 1 do
+        if QKey[j] < QKey[i] then
+        begin
+          Tmp := Raw[i]; Raw[i] := Raw[j]; Raw[j] := Tmp;
+          G := QKey[i]; QKey[i] := QKey[j]; QKey[j] := G;
+        end;
+  end;
+
+  SetLength(Result.Sections, NS);
+  SetLength(SOSu, NS);
+  for i := 0 to NS - 1 do
+  begin
+    Result.Sections[i] := Default(TFilterSection);
+    Result.Sections[i].SType := Raw[i].SType;
+    Result.Sections[i].W0 := Raw[i].W0;
+    Result.Sections[i].Q := Raw[i].Q;
+    Result.Sections[i].Wz := Raw[i].Wz;
+    Result.Sections[i].K := 1.0;
+    Result.Sections[i].Sign := 1;
+    SOSu[i] := UnsignedSOS(Result.Sections[i]);
+  end;
+
+  { Gain-fordeling (lige i dB over alle trin) }
+  Gref := ReferenceGain(Spec, SOSu);
+  G := Power(10, Spec.GainDB / 20);
+  if Gref > 0 then Corr := G / Gref else Corr := 1;
+  PerSec := Power(Corr, 1.0 / NS);
+  for i := 0 to NS - 1 do
+    Result.Sections[i].K := PerSec;
+
+  { Syntese }
+  SetLength(SOSi, NS);
+  SetLength(SOSr, NS);
+  Result.TotalOpAmps := 0;
+  for i := 0 to NS - 1 do
+  begin
+    SynthesizeSection(Spec, Result.Sections[i]);
+    Result.Sections[i].Sign := DetermineSign(Result.Sections[i]);
+    Result.Sections[i].Ideal := SectionIdealSOS(Result.Sections[i]);
+    Result.Sections[i].SynthErrDB := SynthesisError(Result.Sections[i]);
+    Result.Sections[i].Realized := FitSectionSOS(Result.Sections[i],
+      SectionPartValues(Result.Sections[i], False));
+    SOSi[i] := Result.Sections[i].Ideal;
+    SOSr[i] := Result.Sections[i].Realized;
+    Inc(Result.TotalOpAmps, Result.Sections[i].OpAmps);
+    if Result.Sections[i].SynthErrDB > 0.05 then
+      AddWarning(Result, Format('Trin %d: syntese-afvigelse %.3f dB (kontrollér grænsetilfælde)',
+        [i + 1, Result.Sections[i].SynthErrDB], DotFormat));
+  end;
+  { MFB-BP kan have ændret K – genberegn ideel kaskade }
+  for i := 0 to NS - 1 do SOSi[i] := Result.Sections[i].Ideal;
+
+  { Frekvensrespons }
+  Result.Freq := LogSpace(Spec.FStart, Spec.FStop, Max(50, Spec.NPoints));
+  Result.IdealResp := SweepCascade(SOSi, Result.Freq);
+  SetLength(H, Length(Result.Freq));
+  for j := 0 to High(Result.Freq) do H[j] := 1.0;
+  for i := 0 to NS - 1 do
+  begin
+    V := SectionPartValues(Result.Sections[i], False);
+    for j := 0 to High(Result.Freq) do
+    begin
+      SV := cinit(0, TwoPi * Result.Freq[j]);
+      OAG := OpAmpGainAt(SV, Spec.GBW, Spec.AolDB, Spec.UseGBW);
+      H[j] := H[j] * SectionEvalMNA(Result.Sections[i], V, SV, OAG);
+    end;
+  end;
+  Result.RealResp := SweepComplex(Result.Freq, H);
+
+  { Step-respons }
+  Tend := SuggestStepTime(SOSi);
+  StepResponse(SOSi, Tend, 600, Result.StepT, Result.StepIdeal);
+  StepResponse(SOSr, Tend, 600, V, Result.StepReal);
+
+  { Kumuleret peak-gain og GBW/SR-krav pr. trin }
+  Partial := nil;
+  for i := 0 to NS - 1 do
+  begin
+    SetLength(Partial, i + 1);
+    Partial[i] := SOSi[i];
+    CumPeak := -1e9;
+    for j := 0 to High(Result.Freq) do
+    begin
+      Pk := CMagDB(CascadeEvalF(Partial, Result.Freq[j]));
+      if Pk > CumPeak then CumPeak := Pk;
+    end;
+    Result.Sections[i].PeakGainDB := CumPeak;
+    F0s := Result.Sections[i].W0 / TwoPi;
+    if Result.Sections[i].Q > 0 then
+      Need := 100 * Max(Abs(Result.Sections[i].K), 1.0) * Max(Result.Sections[i].Q, 0.5) * F0s
+    else
+      Need := 100 * Max(Abs(Result.Sections[i].K), 1.0) * F0s;
+    if Result.Sections[i].Circuit in [ckKHN, ckTowThomas] then
+      Need := Need * 0.5;   { integrator-baserede: mindre GBW-følsomme }
+    Result.Sections[i].GBWRequired := Need;
+    if Spec.GBW < Need then
+      AddWarning(Result, Format('Trin %d: GBW %s < anbefalet %s (100·K·Q·f0)',
+        [i + 1, FormatEng(Spec.GBW, 'Hz'), FormatEng(Need, 'Hz')]));
+    Need := TwoPi * F0s * Spec.SignalVpk * Power(10, CumPeak / 20);
+    if Spec.SlewRate < Need then
+      AddWarning(Result, Format('Trin %d: slew rate %s < krævet %s ved %s Vpk',
+        [i + 1, FormatEng(Spec.SlewRate, 'V/s'), FormatEng(Need, 'V/s'),
+         FloatToStrDot(Spec.SignalVpk, 3)]));
+  end;
+  Result.Valid := True;
+end;
+
+{ ---------------------------------------------------------- Monte Carlo -- }
+
+function GaussRand: Double;
+var
+  U1, U2: Double;
+begin
+  repeat
+    U1 := Random;
+  until U1 > 1e-12;
+  U2 := Random;
+  Result := Sqrt(-2 * Ln(U1)) * Cos(TwoPi * U2);
+end;
+
+function MeasureCutoff(const Spec: TFilterSpec; const F, M: TDoubleDynArray; const RefDB: Double): Double;
+var
+  i, iExt: Integer;
+  Ext, FL, FH: Double;
+begin
+  Result := NaN;
+  case Spec.Response of
+    frLowPass:
+      Result := FindLevelCrossing(F, M, RefDB - 3.0103, 0, 1);
+    frHighPass:
+      Result := FindLevelCrossing(F, M, RefDB - 3.0103, High(F), -1);
+    frBandPass, frBandStop:
+      begin
+        iExt := 0;
+        Ext := M[0];
+        for i := 1 to High(M) do
+          if ((Spec.Response = frBandPass) and (M[i] > Ext)) or
+             ((Spec.Response = frBandStop) and (M[i] < Ext)) then
+          begin
+            Ext := M[i];
+            iExt := i;
+          end;
+        if Spec.Response = frBandPass then
+        begin
+          FL := FindLevelCrossing(F, M, Ext - 3.0103, iExt, -1);
+          FH := FindLevelCrossing(F, M, Ext - 3.0103, iExt, 1);
+        end
+        else
+        begin
+          FL := FindLevelCrossing(F, M, RefDB - 3.0103, iExt, -1);
+          FH := FindLevelCrossing(F, M, RefDB - 3.0103, iExt, 1);
+        end;
+        if not (IsNan(FL) or IsNan(FH)) then
+          Result := Sqrt(FL * FH)
+        else
+          Result := F[iExt];
+      end;
+  end;
+end;
+
+procedure RunMonteCarlo(var D: TFilterDesign; Seed: LongInt);
+var
+  Spec: TFilterSpec;
+  NF, Step, i, j, k, It, Cnt: Integer;
+  Vals: array of TDoubleDynArray;
+  Pert: TDoubleDynArray;
+  H: TComplexArray;
+  M: TDoubleDynArray;
+  Tol, RefF, RefDB, Fc: Double;
+  SumG, SumG2, SumF, SumF2: Double;
+  NFc: Integer;
+  SV, OAG: Complex;
+  OAGs: TComplexArray;
+begin
+  if not D.Valid then Exit;
+  Spec := D.Spec;
+  RandSeed := Seed;
+  { MC-gitter: maks ~200 punkter }
+  Step := Max(1, Length(D.Freq) div 200);
+  NF := (Length(D.Freq) + Step - 1) div Step;
+  SetLength(D.MCFreq, NF);
+  for i := 0 to NF - 1 do D.MCFreq[i] := D.Freq[Min(i * Step, High(D.Freq))];
+  SetLength(D.MCMinDB, NF);
+  SetLength(D.MCMaxDB, NF);
+  for i := 0 to NF - 1 do
+  begin
+    D.MCMinDB[i] := 1e9;
+    D.MCMaxDB[i] := -1e9;
+  end;
+  D.MCCurves := nil;
+  SetLength(Vals, Length(D.Sections));
+  for k := 0 to High(D.Sections) do
+    Vals[k] := SectionPartValues(D.Sections[k], False);
+  SetLength(OAGs, NF);
+  for j := 0 to NF - 1 do
+    OAGs[j] := OpAmpGainAt(cinit(0, TwoPi * D.MCFreq[j]), Spec.GBW, Spec.AolDB, Spec.UseGBW);
+  SetLength(H, NF);
+  SetLength(M, NF);
+  RefF := ReferenceFreq(Spec);
+  SumG := 0; SumG2 := 0; SumF := 0; SumF2 := 0; NFc := 0;
+  D.MCStats := Default(TMCStats);
+  D.MCStats.RefGainMin := 1e9; D.MCStats.RefGainMax := -1e9;
+  D.MCStats.FcMin := 1e30; D.MCStats.FcMax := -1e30;
+  Cnt := Max(1, Spec.MCIterations);
+  for It := 1 to Cnt do
+  begin
+    for j := 0 to NF - 1 do H[j] := 1.0;
+    RefDB := 0;
+    SV := 1.0;
+    for k := 0 to High(D.Sections) do
+    begin
+      Pert := Copy(Vals[k]);
+      for i := 0 to High(Pert) do
+      begin
+        case D.Sections[k].Parts[i].Kind of
+          pkR: Tol := Spec.RTolPct / 100;
+          pkC: Tol := Spec.CTolPct / 100;
+        else
+          Tol := 0;
+        end;
+        if Tol > 0 then
+        begin
+          if Spec.MCGaussian then
+            Pert[i] := Pert[i] * (1 + EnsureRange(GaussRand / 3, -1, 1) * Tol)
+          else
+            Pert[i] := Pert[i] * (1 + (2 * Random - 1) * Tol);
+        end;
+      end;
+      for j := 0 to NF - 1 do
+        H[j] := H[j] * SectionEvalMNA(D.Sections[k], Pert, cinit(0, TwoPi * D.MCFreq[j]), OAGs[j]);
+      OAG := OpAmpGainAt(cinit(0, TwoPi * RefF), Spec.GBW, Spec.AolDB, Spec.UseGBW);
+      SV := SV * SectionEvalMNA(D.Sections[k], Pert, cinit(0, TwoPi * RefF), OAG);
+    end;
+    RefDB := CMagDB(SV);
+    for j := 0 to NF - 1 do
+    begin
+      M[j] := CMagDB(H[j]);
+      if M[j] < D.MCMinDB[j] then D.MCMinDB[j] := M[j];
+      if M[j] > D.MCMaxDB[j] then D.MCMaxDB[j] := M[j];
+    end;
+    if Length(D.MCCurves) < MCMaxCurves then
+    begin
+      SetLength(D.MCCurves, Length(D.MCCurves) + 1);
+      D.MCCurves[High(D.MCCurves)] := Copy(M);
+    end;
+    SumG := SumG + RefDB;
+    SumG2 := SumG2 + RefDB * RefDB;
+    D.MCStats.RefGainMin := Min(D.MCStats.RefGainMin, RefDB);
+    D.MCStats.RefGainMax := Max(D.MCStats.RefGainMax, RefDB);
+    Fc := MeasureCutoff(Spec, D.MCFreq, M, RefDB);
+    if not IsNan(Fc) then
+    begin
+      Inc(NFc);
+      SumF := SumF + Fc;
+      SumF2 := SumF2 + Fc * Fc;
+      D.MCStats.FcMin := Min(D.MCStats.FcMin, Fc);
+      D.MCStats.FcMax := Max(D.MCStats.FcMax, Fc);
+    end;
+  end;
+  D.MCStats.Count := Cnt;
+  D.MCStats.RefGainMean := SumG / Cnt;
+  D.MCStats.RefGainStd := Sqrt(Max(0, SumG2 / Cnt - Sqr(SumG / Cnt)));
+  if NFc > 0 then
+  begin
+    D.MCStats.FcMean := SumF / NFc;
+    D.MCStats.FcStd := Sqrt(Max(0, SumF2 / NFc - Sqr(SumF / NFc)));
+  end
+  else
+  begin
+    D.MCStats.FcMean := NaN;
+    D.MCStats.FcStd := NaN;
+    D.MCStats.FcMin := NaN;
+    D.MCStats.FcMax := NaN;
+  end;
+end;
+
+{ ======================================================================== }
+{                                  Eksport                                  }
+{ ======================================================================== }
+
+function PartPrefix(K: TPartKind): string;
+begin
+  case K of
+    pkR: Result := 'R';
+    pkC: Result := 'C';
+    pkOpAmp: Result := 'U';
+  end;
+end;
+
+{ Global reference: R101, R102 ... for trin 1, R201 ... for trin 2 }
+function GlobalRef(const D: TFilterDesign; SecIdx, PartIdx: Integer): string;
+var
+  i, n: Integer;
+  K: TPartKind;
+begin
+  K := D.Sections[SecIdx].Parts[PartIdx].Kind;
+  n := 0;
+  for i := 0 to PartIdx do
+    if D.Sections[SecIdx].Parts[i].Kind = K then Inc(n);
+  Result := Format('%s%d%.2d', [PartPrefix(K), SecIdx + 1, n]);
+end;
+
+function RoleText(const R: string): string;
+begin
+  if R = 'f' then Result := 'frekvens/Q-bestemmende'
+  else if R = 'g' then Result := 'gain/summering'
+  else if R = 'gain' then Result := 'gain-indstilling'
+  else Result := R;
+end;
+
+procedure FilterBuildBOM(const D: TFilterDesign; var L: TBOMList);
+var
+  i, j: Integer;
+  P: TPart;
+  Grp, Tol: string;
+begin
+  if not D.Valid then Exit;
+  for i := 0 to High(D.Sections) do
+  begin
+    Grp := Format('Filter trin %d (%s)', [i + 1, CircuitNames[D.Sections[i].Circuit]]);
+    for j := 0 to High(D.Sections[i].Parts) do
+    begin
+      P := D.Sections[i].Parts[j];
+      case P.Kind of
+        pkR:
+          begin
+            Tol := FloatToStrDot(D.Spec.RTolPct, 3) + '% ' + ESeriesNames[D.Spec.RSeries];
+            BOMAdd(L, GlobalRef(D, i, j), 'Modstand', FormatEng(P.Value, #$CE#$A9, 4), P.Value,
+              Tol, '0603', 'Tyndfilm, ' + RoleText(P.Role) + ' (ideel ' +
+              FormatEng(P.Ideal, #$CE#$A9, 5) + ')', Grp);
+          end;
+        pkC:
+          begin
+            Tol := FloatToStrDot(D.Spec.CTolPct, 3) + '% ' + ESeriesNames[D.Spec.CSeries];
+            BOMAdd(L, GlobalRef(D, i, j), 'Kondensator', FormatEng(P.Value, 'F', 4), P.Value,
+              Tol, '0805', 'C0G/NP0, ' + RoleText(P.Role) + ' (ideel ' +
+              FormatEng(P.Ideal, 'F', 5) + ')', Grp);
+          end;
+        pkOpAmp:
+          BOMAdd(L, GlobalRef(D, i, j), 'Op-amp', 'GBW >= ' +
+            FormatEng(D.Sections[i].GBWRequired, 'Hz', 3), 0, '-', 'SOIC-8/SOT-23-5',
+            'Op-amp, GBW valgt ' + FormatEng(D.Spec.GBW, 'Hz') + ', SR ' +
+            FormatEng(D.Spec.SlewRate, 'V/s'), Grp);
+      end;
+    end;
+  end;
+end;
+
+function SpiceNode(const D: TFilterDesign; SecIdx, Node: Integer): string;
+begin
+  case Node of
+    0: Result := '0';
+    1: if SecIdx = 0 then Result := 'in' else Result := 'n' + IntToStr(SecIdx);
+    2: if SecIdx = High(D.Sections) then Result := 'out' else Result := 'n' + IntToStr(SecIdx + 1);
+  else
+    Result := 's' + IntToStr(SecIdx + 1) + '_' + D.Sections[SecIdx].NodeNames[Node];
+  end;
+end;
+
+function FilterPartRef(const D: TFilterDesign; SecIdx, PartIdx: Integer): string;
+begin
+  Result := GlobalRef(D, SecIdx, PartIdx);
+end;
+
+function FilterNodeName(const D: TFilterDesign; SecIdx, Node: Integer): string;
+begin
+  Result := SpiceNode(D, SecIdx, Node);
+end;
+
+procedure FilterBuildSpice(const D: TFilterDesign; N: TSpiceNetlist);
+var
+  i, j: Integer;
+  P: TPart;
+  S: TFilterSection;
+  Ref: string;
+begin
+  if not D.Valid then Exit;
+  N.Comment(Format('Aktivt filter: %s %s, orden %d, %d trin, %d op-amps',
+    [ApproxNames[D.Spec.Approx], ResponseNames[D.Spec.Response], D.Spec.Order,
+     Length(D.Sections), D.TotalOpAmps]));
+  if D.Spec.Response in [frLowPass, frHighPass] then
+    N.Comment('fc = ' + FormatSpice(D.Spec.Fc) + 'Hz')
+  else
+    N.Comment('f0 = ' + FormatSpice(D.Spec.F0) + 'Hz, BW = ' + FormatSpice(D.Spec.BW) + 'Hz');
+  N.Comment('Komponentværdier: E-serie (R ' + ESeriesNames[D.Spec.RSeries] + ', C ' +
+    ESeriesNames[D.Spec.CSeries] + ')');
+  N.Blank;
+  N.InputSource('VIN', 'in', '0', 0, D.StepT[High(D.StepT)]);
+  for i := 0 to High(D.Sections) do
+  begin
+    S := D.Sections[i];
+    N.Blank;
+    N.Comment(Format('Trin %d: %s, %s, f0=%sHz, Q=%s, K=%s',
+      [i + 1, SectionTypeNames[S.SType], CircuitNames[S.Circuit], FormatSpice(S.W0 / TwoPi),
+       FloatToStrDot(S.Q, 5), FloatToStrDot(S.K * S.Sign, 5)]));
+    for j := 0 to High(S.Parts) do
+    begin
+      P := S.Parts[j];
+      Ref := GlobalRef(D, i, j);
+      case P.Kind of
+        pkR: N.Resistor(Ref, SpiceNode(D, i, P.N1), SpiceNode(D, i, P.N2), P.Value);
+        pkC: N.Capacitor(Ref, SpiceNode(D, i, P.N1), SpiceNode(D, i, P.N2), P.Value);
+        pkOpAmp: N.OpAmp(Ref, SpiceNode(D, i, P.N1), SpiceNode(D, i, P.N2),
+          SpiceNode(D, i, P.N3), 'OPAMP_EE');
+      end;
+    end;
+  end;
+  N.Blank;
+  N.DefineOpAmpModel('OPAMP_EE', Power(10, D.Spec.AolDB / 20), D.Spec.GBW, 10);
+  N.ACAnalysis(100, D.Spec.FStart, D.Spec.FStop);
+  N.TranAnalysisCommented(D.StepT[High(D.StepT)] / 2000, D.StepT[High(D.StepT)]);
+end;
+
+procedure FilterBuildCHeader(const D: TFilterDesign; H: TCHeaderWriter);
+var
+  i, j, NS: Integer;
+  S: TFilterSection;
+  P: TPart;
+  Pre: string;
+  FMax, FWarp: Double;
+  Dg: TDigitalBiquad;
+  Arr, ArrC: array of Double;
+  AnalogArr: array of Double;
+begin
+  if not D.Valid then Exit;
+  NS := Length(D.Sections);
+  H.Section('Modul 1: Aktivt filter – overordnede parametre');
+  H.DefineStr('FILTER_APPROX', ApproxNames[D.Spec.Approx]);
+  H.DefineStr('FILTER_RESPONSE', ResponseNames[D.Spec.Response]);
+  H.DefineInt('FILTER_ORDER', D.Spec.Order);
+  H.DefineInt('FILTER_NUM_STAGES', NS);
+  if D.Spec.Response in [frLowPass, frHighPass] then
+    H.DefineFloat('FILTER_FC_HZ', D.Spec.Fc, 'knækfrekvens')
+  else
+  begin
+    H.DefineFloat('FILTER_F0_HZ', D.Spec.F0, 'centerfrekvens');
+    H.DefineFloat('FILTER_BW_HZ', D.Spec.BW, 'båndbredde');
+  end;
+  H.DefineFloat('FILTER_GAIN_DB', D.Spec.GainDB);
+  if D.Spec.Approx in [faChebyshev, faElliptic] then
+    H.DefineFloat('FILTER_RIPPLE_DB', D.Spec.RippleDB);
+  if D.Spec.Approx in [faInvChebyshev, faElliptic] then
+    H.DefineFloat('FILTER_STOPBAND_DB', D.Spec.StopAttenDB);
+
+  SetLength(AnalogArr, NS * 6);
+  for i := 0 to NS - 1 do
+  begin
+    S := D.Sections[i];
+    Pre := Format('FILTER_STAGE%d_', [i + 1]);
+    H.Section(Format('Trin %d: %s – %s', [i + 1, SectionTypeNames[S.SType], CircuitNames[S.Circuit]]));
+    H.DefineFloat(Pre + 'F0_HZ', S.W0 / TwoPi, 'pol-frekvens');
+    if S.Q > 0 then H.DefineFloat(Pre + 'Q', S.Q);
+    if S.SType = stNotch then H.DefineFloat(Pre + 'FZ_HZ', S.Wz / TwoPi, 'nul-frekvens');
+    H.DefineFloat(Pre + 'GAIN', S.K * S.Sign, 'naturlig forstærkning inkl. polaritet');
+    for j := 0 to High(S.Parts) do
+    begin
+      P := S.Parts[j];
+      case P.Kind of
+        pkR: H.DefineFloat(Pre + GlobalRef(D, i, j) + '_OHM', P.Value, 'ideel ' + FloatToStrDot(P.Ideal, 6));
+        pkC: H.DefineFloat(Pre + GlobalRef(D, i, j) + '_F', P.Value, 'ideel ' + FloatToStrDot(P.Ideal, 6));
+      end;
+    end;
+    AnalogArr[i * 6 + 0] := S.Ideal.b2;
+    AnalogArr[i * 6 + 1] := S.Ideal.b1;
+    AnalogArr[i * 6 + 2] := S.Ideal.b0;
+    AnalogArr[i * 6 + 3] := S.Ideal.a2;
+    AnalogArr[i * 6 + 4] := S.Ideal.a1;
+    AnalogArr[i * 6 + 5] := S.Ideal.a0;
+  end;
+  H.Section('Analoge sektioner H(s) = (b2 s^2 + b1 s + b0)/(a2 s^2 + a1 s + a0)');
+  H.FloatArray('FILTER_ANALOG_SOS', AnalogArr,
+    'Pr. trin: {b2, b1, b0, a2, a1, a0}  (s i rad/s)', 6);
+
+  { Digitale biquads via bilineær transformation med prewarp }
+  FMax := 0;
+  for i := 0 to NS - 1 do
+    FMax := Max(FMax, Max(D.Sections[i].W0, D.Sections[i].Wz) / TwoPi);
+  if D.Spec.Response in [frLowPass, frHighPass] then FWarp := D.Spec.Fc else FWarp := D.Spec.F0;
+  H.Section('Digital tvilling (bilineær transformation, prewarp ved ' +
+    FormatEng(FWarp, 'Hz') + ')');
+  H.DefineFloat('FILTER_SAMPLE_RATE_HZ', D.Spec.SampleRate);
+  if (D.Spec.SampleRate > 2 * FMax) and (D.Spec.SampleRate > 2 * FWarp) then
+  begin
+    SetLength(Arr, NS * 5);
+    SetLength(ArrC, NS * 5);
+    for i := 0 to NS - 1 do
+    begin
+      Dg := BilinearSOS(D.Sections[i].Ideal, D.Spec.SampleRate, FWarp);
+      Arr[i * 5 + 0] := Dg.b0; Arr[i * 5 + 1] := Dg.b1; Arr[i * 5 + 2] := Dg.b2;
+      Arr[i * 5 + 3] := Dg.a1; Arr[i * 5 + 4] := Dg.a2;
+      ArrC[i * 5 + 0] := Dg.b0; ArrC[i * 5 + 1] := Dg.b1; ArrC[i * 5 + 2] := Dg.b2;
+      ArrC[i * 5 + 3] := -Dg.a1; ArrC[i * 5 + 4] := -Dg.a2;
+    end;
+    H.FloatArray('FILTER_SOS', Arr,
+      'Direkte form I: y = b0 x + b1 x1 + b2 x2 - a1 y1 - a2 y2. Pr. trin {b0,b1,b2,a1,a2}', 5);
+    H.FloatArray('FILTER_SOS_CMSIS', ArrC,
+      'CMSIS-DSP arm_biquad_cascade_df1 format {b0,b1,b2,-a1,-a2}', 5);
+  end
+  else
+    H.RawLine('/* Samplerate for lav i forhold til filterets poler/nuller (fs <= 2*fmax) – ' +
+      'digitale koefficienter udeladt. Hæv FILTER_SAMPLE_RATE_HZ i modulet. */');
+end;
+
+function MCDistName(G: Boolean): string;
+begin
+  if G then Result := 'Gauss 3σ' else Result := 'uniform';
+end;
+
+function FilterSummaryText(const D: TFilterDesign): string;
+var
+  SL: TStringList;
+  i, j: Integer;
+  S: TFilterSection;
+  Line: string;
+begin
+  SL := TStringList.Create;
+  try
+    if not D.Valid then
+    begin
+      SL.Add('FEJL: ' + D.ErrorText);
+      Exit(SL.Text);
+    end;
+    SL.Add(Format('%s %s, orden %d – %d trin, %d op-amps i alt',
+      [ApproxNames[D.Spec.Approx], ResponseNames[D.Spec.Response], D.Spec.Order,
+       Length(D.Sections), D.TotalOpAmps]));
+    SL.Add('');
+    for i := 0 to High(D.Sections) do
+    begin
+      S := D.Sections[i];
+      Line := Format('Trin %d: %s | %s | f0 = %s | Q = %s | K = %s',
+        [i + 1, SectionTypeNames[S.SType], CircuitNames[S.Circuit],
+         FormatEng(S.W0 / TwoPi, 'Hz', 5), FloatToStrDot(S.Q, 4), FloatToStrDot(S.K * S.Sign, 4)]);
+      if S.SType = stNotch then
+        Line := Line + ' | fz = ' + FormatEng(S.Wz / TwoPi, 'Hz', 5);
+      SL.Add(Line);
+      SL.Add(Format('   Peak (kumuleret) %s dB, GBW-krav %s, syntese-selvtest %s dB',
+        [FloatToFixDot(S.PeakGainDB, 2), FormatEng(S.GBWRequired, 'Hz', 3),
+         FloatToStrDot(S.SynthErrDB, 2)]));
+      Line := '   ';
+      for j := 0 to High(S.Parts) do
+        if S.Parts[j].Kind = pkR then
+          Line := Line + GlobalRef(D, i, j) + '=' + FormatEng(S.Parts[j].Value, #$CE#$A9, 4) + '  '
+        else if S.Parts[j].Kind = pkC then
+          Line := Line + GlobalRef(D, i, j) + '=' + FormatEng(S.Parts[j].Value, 'F', 4) + '  ';
+      SL.Add(Line);
+      if S.Notes <> '' then SL.Add('   Note: ' + S.Notes);
+    end;
+    if Length(D.Warnings) > 0 then
+    begin
+      SL.Add('');
+      SL.Add('ADVARSLER:');
+      for i := 0 to High(D.Warnings) do SL.Add(' • ' + D.Warnings[i]);
+    end;
+    if D.MCStats.Count > 0 then
+    begin
+      SL.Add('');
+      SL.Add(Format('MONTE CARLO (%d iterationer, R %s%%, C %s%%, %s):',
+        [D.MCStats.Count, FloatToStrDot(D.Spec.RTolPct, 3), FloatToStrDot(D.Spec.CTolPct, 3),
+         MCDistName(D.Spec.MCGaussian)]));
+      SL.Add(Format('  Ref.-gain: middel %s dB, σ %s dB, min %s, max %s dB',
+        [FloatToFixDot(D.MCStats.RefGainMean, 3), FloatToFixDot(D.MCStats.RefGainStd, 3),
+         FloatToFixDot(D.MCStats.RefGainMin, 3), FloatToFixDot(D.MCStats.RefGainMax, 3)]));
+      if not IsNan(D.MCStats.FcMean) then
+        SL.Add(Format('  fc/f0: middel %s, σ %s (%s %%), min %s, max %s',
+          [FormatEng(D.MCStats.FcMean, 'Hz', 5), FormatEng(D.MCStats.FcStd, 'Hz', 3),
+           FloatToStrDot(100 * D.MCStats.FcStd / D.MCStats.FcMean, 3),
+           FormatEng(D.MCStats.FcMin, 'Hz', 5), FormatEng(D.MCStats.FcMax, 'Hz', 5)]));
+    end;
+    Result := SL.Text;
+  finally
+    SL.Free;
+  end;
+end;
+
+{ ======================================================================== }
+{                                   JSON                                    }
+{ ======================================================================== }
+
+procedure SpecToJSON(const S: TFilterSpec; Obj: TJSONObject);
+begin
+  Obj.Add('response', Ord(S.Response));
+  Obj.Add('approx', Ord(S.Approx));
+  Obj.Add('order', S.Order);
+  Obj.Add('fc', S.Fc);
+  Obj.Add('f0', S.F0);
+  Obj.Add('bw', S.BW);
+  Obj.Add('rippleDB', S.RippleDB);
+  Obj.Add('stopDB', S.StopAttenDB);
+  Obj.Add('gainDB', S.GainDB);
+  Obj.Add('topology', Ord(S.Topology));
+  Obj.Add('notchReal', Ord(S.NotchReal));
+  Obj.Add('lockMode', Ord(S.LockMode));
+  Obj.Add('cBase', S.CBase);
+  Obj.Add('rBase', S.RBase);
+  Obj.Add('rSeries', ESeriesNames[S.RSeries]);
+  Obj.Add('cSeries', ESeriesNames[S.CSeries]);
+  Obj.Add('rTolPct', S.RTolPct);
+  Obj.Add('cTolPct', S.CTolPct);
+  Obj.Add('qSort', S.QSort);
+  Obj.Add('gbw', S.GBW);
+  Obj.Add('aolDB', S.AolDB);
+  Obj.Add('slewRate', S.SlewRate);
+  Obj.Add('signalVpk', S.SignalVpk);
+  Obj.Add('useGBW', S.UseGBW);
+  Obj.Add('mcIterations', S.MCIterations);
+  Obj.Add('mcGaussian', S.MCGaussian);
+  Obj.Add('fStart', S.FStart);
+  Obj.Add('fStop', S.FStop);
+  Obj.Add('nPoints', S.NPoints);
+  Obj.Add('sampleRate', S.SampleRate);
+end;
+
+function SpecFromJSON(Obj: TJSONObject): TFilterSpec;
+var
+  D: TFilterSpec;
+begin
+  D := DefaultFilterSpec;
+  Result := D;
+  if Obj = nil then Exit;
+  Result.Response := TFilterResponse(EnsureRange(JSONGetInt(Obj, 'response', Ord(D.Response)), 0, Ord(High(TFilterResponse))));
+  Result.Approx := TFilterApprox(EnsureRange(JSONGetInt(Obj, 'approx', Ord(D.Approx)), 0, Ord(High(TFilterApprox))));
+  Result.Order := JSONGetInt(Obj, 'order', D.Order);
+  Result.Fc := JSONGetFloat(Obj, 'fc', D.Fc);
+  Result.F0 := JSONGetFloat(Obj, 'f0', D.F0);
+  Result.BW := JSONGetFloat(Obj, 'bw', D.BW);
+  Result.RippleDB := JSONGetFloat(Obj, 'rippleDB', D.RippleDB);
+  Result.StopAttenDB := JSONGetFloat(Obj, 'stopDB', D.StopAttenDB);
+  Result.GainDB := JSONGetFloat(Obj, 'gainDB', D.GainDB);
+  Result.Topology := TFilterTopology(EnsureRange(JSONGetInt(Obj, 'topology', Ord(D.Topology)), 0, Ord(High(TFilterTopology))));
+  Result.NotchReal := TNotchRealization(EnsureRange(JSONGetInt(Obj, 'notchReal', Ord(D.NotchReal)), 0, Ord(High(TNotchRealization))));
+  Result.LockMode := TLockMode(EnsureRange(JSONGetInt(Obj, 'lockMode', Ord(D.LockMode)), 0, Ord(High(TLockMode))));
+  Result.CBase := JSONGetFloat(Obj, 'cBase', D.CBase);
+  Result.RBase := JSONGetFloat(Obj, 'rBase', D.RBase);
+  Result.RSeries := ESeriesFromName(JSONGetStr(Obj, 'rSeries', ''), D.RSeries);
+  Result.CSeries := ESeriesFromName(JSONGetStr(Obj, 'cSeries', ''), D.CSeries);
+  Result.RTolPct := JSONGetFloat(Obj, 'rTolPct', D.RTolPct);
+  Result.CTolPct := JSONGetFloat(Obj, 'cTolPct', D.CTolPct);
+  Result.QSort := JSONGetBool(Obj, 'qSort', D.QSort);
+  Result.GBW := JSONGetFloat(Obj, 'gbw', D.GBW);
+  Result.AolDB := JSONGetFloat(Obj, 'aolDB', D.AolDB);
+  Result.SlewRate := JSONGetFloat(Obj, 'slewRate', D.SlewRate);
+  Result.SignalVpk := JSONGetFloat(Obj, 'signalVpk', D.SignalVpk);
+  Result.UseGBW := JSONGetBool(Obj, 'useGBW', D.UseGBW);
+  Result.MCIterations := JSONGetInt(Obj, 'mcIterations', D.MCIterations);
+  Result.MCGaussian := JSONGetBool(Obj, 'mcGaussian', D.MCGaussian);
+  Result.FStart := JSONGetFloat(Obj, 'fStart', D.FStart);
+  Result.FStop := JSONGetFloat(Obj, 'fStop', D.FStop);
+  Result.NPoints := JSONGetInt(Obj, 'nPoints', D.NPoints);
+  Result.SampleRate := JSONGetFloat(Obj, 'sampleRate', D.SampleRate);
+end;
+
+{ ======================================================================== }
+{                          OP-AMP APPLIKATIONSBIBLIOTEK                     }
+{ ======================================================================== }
+
+procedure PAdd(var A: TOAParamArray; const Key, Caption, UnitStr: string; const V: Double);
+var
+  N: Integer;
+begin
+  N := Length(A);
+  SetLength(A, N + 1);
+  A[N].Key := Key;
+  A[N].Caption := Caption;
+  A[N].UnitStr := UnitStr;
+  A[N].Value := V;
+end;
+
+procedure RAdd(var O: TOAOutput; const Caption: string; const V: Double; const UnitStr: string;
+  const Note: string = '');
+var
+  N: Integer;
+begin
+  N := Length(O.Results);
+  SetLength(O.Results, N + 1);
+  O.Results[N].Caption := Caption;
+  O.Results[N].Value := V;
+  O.Results[N].UnitStr := UnitStr;
+  O.Results[N].Note := Note;
+end;
+
+function OAParam(const P: TOAParamArray; const Key: string; const Default: Double): Double;
+var
+  i: Integer;
+begin
+  for i := 0 to High(P) do
+    if SameText(P[i].Key, Key) then Exit(P[i].Value);
+  Result := Default;
+end;
+
+procedure AddOpAmpParams(var A: TOAParamArray);
+begin
+  PAdd(A, 'GBW', 'Op-amp GBW', 'Hz', 10e6);
+  PAdd(A, 'SR', 'Slew rate', 'V/s', 10e6);
+  PAdd(A, 'AOL', 'Open-loop gain (DC)', 'dB', 110);
+  PAdd(A, 'VOS', 'Offsetspænding V_os', 'V', 100e-6);
+  PAdd(A, 'IB', 'Bias-strøm I_b', 'A', 10e-12);
+  PAdd(A, 'EN', 'Spændingsstøj e_n', 'V/√Hz', 10e-9);
+  PAdd(A, 'IN', 'Strømstøj i_n', 'A/√Hz', 1e-15);
+end;
+
+function OAAppDefaultParams(App: TOAApp): TOAParamArray;
+begin
+  Result := nil;
+  case App of
+    oaInverting:
+      begin
+        PAdd(Result, 'RIN', 'R_in', 'Ω', 10e3);
+        PAdd(Result, 'RF', 'R_f', 'Ω', 100e3);
+        PAdd(Result, 'VIN', 'Indgangsamplitude (peak)', 'V', 0.1);
+        PAdd(Result, 'T', 'Temperatur', '°C', 25);
+        AddOpAmpParams(Result);
+      end;
+    oaNonInverting:
+      begin
+        PAdd(Result, 'RG', 'R_g (til GND)', 'Ω', 1e3);
+        PAdd(Result, 'RF', 'R_f', 'Ω', 9e3);
+        PAdd(Result, 'VIN', 'Indgangsamplitude (peak)', 'V', 0.1);
+        PAdd(Result, 'T', 'Temperatur', '°C', 25);
+        AddOpAmpParams(Result);
+      end;
+    oaSumming:
+      begin
+        PAdd(Result, 'R1', 'R1', 'Ω', 10e3);
+        PAdd(Result, 'R2', 'R2', 'Ω', 20e3);
+        PAdd(Result, 'R3', 'R3', 'Ω', 40e3);
+        PAdd(Result, 'RF', 'R_f', 'Ω', 10e3);
+        PAdd(Result, 'V1', 'V1', 'V', 1);
+        PAdd(Result, 'V2', 'V2', 'V', 1);
+        PAdd(Result, 'V3', 'V3', 'V', 1);
+        AddOpAmpParams(Result);
+      end;
+    oaDifference:
+      begin
+        PAdd(Result, 'R1', 'R1 (V1 -> inv. indgang)', 'Ω', 10e3);
+        PAdd(Result, 'R2', 'R2 (feedback)', 'Ω', 100e3);
+        PAdd(Result, 'R3', 'R3 (V2 -> ikke-inv.)', 'Ω', 10e3);
+        PAdd(Result, 'R4', 'R4 (ikke-inv. -> GND)', 'Ω', 100e3);
+        PAdd(Result, 'V1', 'V1', 'V', 1.00);
+        PAdd(Result, 'V2', 'V2', 'V', 1.01);
+        PAdd(Result, 'VCM', 'Common-mode spænding', 'V', 10);
+        PAdd(Result, 'TOL', 'Modstandstolerance', '%', 0.1);
+        AddOpAmpParams(Result);
+      end;
+    oaInAmp:
+      begin
+        PAdd(Result, 'RG', 'R_G (gain-modstand)', 'Ω', 2.2e3);
+        PAdd(Result, 'R', 'R (feedback, indgangstrin, 2 stk.)', 'Ω', 24.9e3);
+        PAdd(Result, 'R1', 'R1 (differenstrin)', 'Ω', 10e3);
+        PAdd(Result, 'R2', 'R2 (differenstrin)', 'Ω', 10e3);
+        PAdd(Result, 'TOL', 'Modstandstolerance', '%', 0.1);
+        PAdd(Result, 'VCM', 'Common-mode spænding', 'V', 5);
+        PAdd(Result, 'VD', 'Differensindgang', 'V', 10e-3);
+        PAdd(Result, 'GTARGET', 'Ønsket samlet gain (til R_G-design)', 'V/V', 100);
+        AddOpAmpParams(Result);
+      end;
+    oaTIA:
+      begin
+        PAdd(Result, 'RF', 'R_f (transimpedans)', 'Ω', 100e3);
+        PAdd(Result, 'CD', 'Fotodiode-kapacitans', 'F', 20e-12);
+        PAdd(Result, 'CCM', 'Op-amp indgangskapacitans (CM+diff)', 'F', 5e-12);
+        PAdd(Result, 'QT', 'Mål-Q (0.707 = Butterworth)', '', 0.7071);
+        PAdd(Result, 'IPH', 'Fotostrøm (fuld skala)', 'A', 10e-6);
+        PAdd(Result, 'T', 'Temperatur', '°C', 25);
+        AddOpAmpParams(Result);
+      end;
+    oaCurrentSense:
+      begin
+        PAdd(Result, 'MODE', 'Tilstand (0 = low-side, 1 = high-side)', '', 1);
+        PAdd(Result, 'RSH', 'Shunt-modstand', 'Ω', 10e-3);
+        PAdd(Result, 'IMAX', 'Maks. strøm', 'A', 5);
+        PAdd(Result, 'G', 'Differensforstærkning R2/R1', 'V/V', 50);
+        PAdd(Result, 'R1', 'R1 (indgangsmodstande)', 'Ω', 1e3);
+        PAdd(Result, 'TOL', 'Modstandstolerance', '%', 0.1);
+        PAdd(Result, 'VCM', 'Common-mode (high-side skinne)', 'V', 12);
+        PAdd(Result, 'CMRR', 'Op-amp CMRR', 'dB', 100);
+        PAdd(Result, 'VFS', 'ADC fuld skala', 'V', 3.3);
+        AddOpAmpParams(Result);
+      end;
+    oaHowland:
+      begin
+        PAdd(Result, 'VIN', 'Styrespænding', 'V', 1);
+        PAdd(Result, 'R1', 'R1 (inv. -> GND)', 'Ω', 10e3);
+        PAdd(Result, 'R2', 'R2 (inv. -> udgang)', 'Ω', 10e3);
+        PAdd(Result, 'R3', 'R3 (V_in -> last-node)', 'Ω', 1e3);
+        PAdd(Result, 'R4', 'R4 (udgang -> last-node)', 'Ω', 1e3);
+        PAdd(Result, 'RL', 'Lastmodstand', 'Ω', 1e3);
+        PAdd(Result, 'TOL', 'Modstandstolerance', '%', 0.1);
+        PAdd(Result, 'VSAT', 'Maks. udgangssving', 'V', 13);
+        AddOpAmpParams(Result);
+      end;
+    oaRectifier:
+      begin
+        PAdd(Result, 'VIN', 'Indgangsamplitude (peak)', 'V', 1);
+        PAdd(Result, 'F', 'Signalfrekvens', 'Hz', 10e3);
+        PAdd(Result, 'VD', 'Diode-spændingsfald', 'V', 0.6);
+        PAdd(Result, 'R', 'Modstande (alle ens)', 'Ω', 10e3);
+        AddOpAmpParams(Result);
+      end;
+    oaPeakDetector:
+      begin
+        PAdd(Result, 'CH', 'Holdekondensator', 'F', 10e-9);
+        PAdd(Result, 'ILEAK', 'Lækstrøm (diode/switch)', 'A', 100e-12);
+        PAdd(Result, 'IOMAX', 'Op-amp maks. udgangsstrøm', 'A', 20e-3);
+        PAdd(Result, 'RON', 'Switch/diode modstand', 'Ω', 50);
+        PAdd(Result, 'QINJ', 'Ladningsinjektion', 'C', 5e-12);
+        PAdd(Result, 'DV', 'Maks. spændingsspring', 'V', 5);
+        PAdd(Result, 'NBITS', 'ADC-opløsning', 'bit', 12);
+        PAdd(Result, 'VFS', 'ADC fuld skala', 'V', 5);
+        PAdd(Result, 'THOLD', 'Holdetid', 's', 1e-3);
+        AddOpAmpParams(Result);
+      end;
+    oaComparator:
+      begin
+        PAdd(Result, 'VREF', 'Referencespænding', 'V', 2.5);
+        PAdd(Result, 'R1', 'R1 (V_ref -> +)', 'Ω', 10e3);
+        PAdd(Result, 'R2', 'R2 (udgang -> +)', 'Ω', 100e3);
+        PAdd(Result, 'VOH', 'Udgang høj', 'V', 5);
+        PAdd(Result, 'VOL', 'Udgang lav', 'V', 0);
+        PAdd(Result, 'VTHT', 'Design: øvre tærskel', 'V', 3.0);
+        PAdd(Result, 'VTLT', 'Design: nedre tærskel', 'V', 2.6);
+      end;
+    oaNoise:
+      begin
+        PAdd(Result, 'RS', 'Kildemodstand R_s', 'Ω', 1e3);
+        PAdd(Result, 'RG', 'R_g', 'Ω', 1e3);
+        PAdd(Result, 'RF', 'R_f', 'Ω', 99e3);
+        PAdd(Result, 'FCE', '1/f-hjørne for e_n', 'Hz', 10);
+        PAdd(Result, 'FCI', '1/f-hjørne for i_n', 'Hz', 100);
+        PAdd(Result, 'FL', 'Nedre integrationsgrænse', 'Hz', 0.1);
+        PAdd(Result, 'FH', 'Øvre integrationsgrænse', 'Hz', 20e3);
+        PAdd(Result, 'VSIG', 'Signal (RMS, indgang)', 'V', 10e-3);
+        PAdd(Result, 'T', 'Temperatur', '°C', 25);
+        PAdd(Result, 'GBW', 'Op-amp GBW', 'Hz', 10e6);
+        PAdd(Result, 'EN', 'Spændingsstøj e_n (hvid)', 'V/√Hz', 5e-9);
+        PAdd(Result, 'IN', 'Strømstøj i_n (hvid)', 'A/√Hz', 1e-12);
+      end;
+    oaRiso:
+      begin
+        PAdd(Result, 'CL', 'Kapacitiv last', 'F', 1e-9);
+        PAdd(Result, 'RO', 'Op-amp open-loop udgangsmodstand', 'Ω', 50);
+        PAdd(Result, 'NG', 'Noise gain (1/β)', 'V/V', 1);
+        PAdd(Result, 'PMT', 'Mål-fasemargin', '°', 60);
+        PAdd(Result, 'GBW', 'Op-amp GBW', 'Hz', 10e6);
+        PAdd(Result, 'AOL', 'Open-loop gain (DC)', 'dB', 110);
+      end;
+  end;
+end;
+
+function OAAppDescription(App: TOAApp): string;
+begin
+  case App of
+    oaInverting: Result := 'V_out = -(R_f/R_in)·V_in. Noise gain 1+R_f/R_in bestemmer båndbredde (GBW/NG), offset og støj.';
+    oaNonInverting: Result := 'V_out = (1+R_f/R_g)·V_in. Høj indgangsimpedans; NG = signal-gain.';
+    oaSumming: Result := 'V_out = -R_f·(V1/R1 + V2/R2 + V3/R3). NG = 1 + R_f/(R1||R2||R3).';
+    oaDifference: Result := 'V_out = V2·R4/(R3+R4)·(1+R2/R1) - V1·R2/R1. CMRR begrænses af modstandsmatch: CMRR_wc ≈ (1+G)/(4t).';
+    oaInAmp: Result := '3-op-amp in-amp: G = (1+2R/R_G)·(R2/R1). Indgangstrinets gain forbedrer CMRR med faktor G1.';
+    oaTIA: Result := 'Transimpedans: V_out = -I_ph·R_f. C_f dimensioneres så lukket-sløjfe Q = mål-Q (2. ordens model med A(s) = ω_t/s).';
+    oaCurrentSense: Result := 'Differensforstærker over shunt. High-side: CM-fejl fra modstandsmatch og op-amp CMRR.';
+    oaHowland: Result := 'Basis-Howland: R3: V_in->P, R4: udgang->P, last P->GND, R1: inv->GND, R2: inv->udgang. I_L = V_in/R3 når R2/R1 = R4/R3.';
+    oaRectifier: Result := 'Præcisionsensretter: dioder i feedback eliminerer V_D. Begrænsning: slew gennem 2·V_D ved nulgennemgang.';
+    oaPeakDetector: Result := 'Peak detector / S&H: droop = (I_b+I_leak)/C_H, akkvisition = slew + RC-indsvingning til ½ LSB, pedestal = Q_inj/C_H.';
+    oaComparator: Result := 'Inverterende Schmitt-trigger med reference: V+ = (V_ref·R2 + V_out·R1)/(R1+R2). Asymmetriske tærskler via V_ref.';
+    oaNoise: Result := 'Ikke-inverterende trin: e_n (1/f), i_n (1/f) i R_s og R_f||R_g, termisk støj 4kTR – integreret over [f_L, f_H] med lukket-sløjfe båndbredde.';
+    oaRiso: Result := 'Kapacitiv last: R_iso uden for sløjfen indfører nul f_z = 1/(2π R_iso C_L), som genvinder fasemargin.';
+  end;
+end;
+
+function Par(const A, B: Double): Double;
+begin
+  if (A <= 0) or (B <= 0) then Result := 0 else Result := A * B / (A + B);
+end;
+
+function DBv(const X: Double): Double;
+begin
+  if Abs(X) < 1e-300 then Result := -6000 else Result := 20 * Log10(Abs(X));
+end;
+
+{ Fælles analyse for spændingsforstærkere }
+procedure GainStageAnalysis(var O: TOAOutput; const P: TOAParamArray;
+  const SigGain, NG, Rf, RBiasDC, VinPk: Double; const ThermalOut2: Double);
+var
+  GBW, SR, Aol, F3, VoPk, FPBW, Vos, Ib, En, InN, Dens, NoiseRMS, GainErr: Double;
+  i: Integer;
+  F: Double;
+  A0, Fa: Double;
+  H, A: Complex;
+begin
+  GBW := OAParam(P, 'GBW', 10e6);
+  SR := OAParam(P, 'SR', 10e6);
+  Aol := OAParam(P, 'AOL', 110);
+  Vos := OAParam(P, 'VOS', 0);
+  Ib := OAParam(P, 'IB', 0);
+  En := OAParam(P, 'EN', 0);
+  InN := OAParam(P, 'IN', 0);
+  F3 := GBW / NG;
+  VoPk := Abs(SigGain) * VinPk;
+  if VoPk > 0 then FPBW := SR / (TwoPi * VoPk) else FPBW := Infinity;
+  A0 := Power(10, Aol / 20);
+  GainErr := 100 * NG / (A0 + NG);
+  RAdd(O, 'Signalforstærkning', SigGain, 'V/V');
+  RAdd(O, 'Signalforstærkning', DBv(SigGain), 'dB');
+  RAdd(O, 'Noise gain (1/β)', NG, 'V/V');
+  RAdd(O, 'Lukket-sløjfe båndbredde f_-3dB', F3, 'Hz', 'GBW / NG');
+  RAdd(O, 'Udgangsamplitude', VoPk, 'V');
+  RAdd(O, 'Full-power båndbredde', FPBW, 'Hz', 'SR / (2π V_out,pk)');
+  RAdd(O, 'Maks. anvendelig frekvens', Min(F3, FPBW), 'Hz');
+  RAdd(O, 'DC-gainfejl fra endelig A_OL', GainErr, '%');
+  RAdd(O, 'Udgangsoffset fra V_os', Vos * NG, 'V', 'V_os · NG');
+  RAdd(O, 'Udgangsoffset fra I_b (ukompenseret)', Ib * Rf, 'V', 'I_b · R_f');
+  RAdd(O, 'Anbefalet bias-kompensation R_+', RBiasDC, 'Ω', 'R_f || R_in');
+  Dens := Sqrt(Sqr(En * NG) + Sqr(InN * Rf) + ThermalOut2);
+  NoiseRMS := Dens * Sqrt(Pi / 2 * F3);
+  RAdd(O, 'Udgangsstøjtæthed (hvid)', Dens, 'V/√Hz');
+  RAdd(O, 'Integreret udgangsstøj (NBW = π/2·f_-3dB)', NoiseRMS * 1e6, 'µV RMS');
+  RAdd(O, 'Ækvivalent indgangsstøj', NoiseRMS / Max(Abs(SigGain), 1e-12) * 1e6, 'µV RMS');
+  { Kurver: lukket-sløjfe og open-loop }
+  Fa := GBW / A0;
+  O.CurveTitle := 'Lukket-sløjfe gain';
+  O.Curve2Title := 'Open-loop gain A_OL';
+  O.CurveYLabel := 'Gain [dB]';
+  O.CurveF := LogSpace(1, GBW * 10, 300);
+  SetLength(O.CurveY, Length(O.CurveF));
+  SetLength(O.Curve2Y, Length(O.CurveF));
+  for i := 0 to High(O.CurveF) do
+  begin
+    F := O.CurveF[i];
+    A := A0 / cinit(1, F / Fa);
+    { lukket sløjfe: G_ideal · T/(1+T), T = A/NG }
+    H := SigGain * (A / NG) / (1.0 + A / NG);
+    O.CurveY[i] := CMagDB(H);
+    O.Curve2Y[i] := CMagDB(A);
+  end;
+end;
+
+function KT(const TempC: Double): Double;
+begin
+  Result := BoltzmannK * (TempC + 273.15);
+end;
+
+procedure CalcInverting(var O: TOAOutput; const P: TOAParamArray);
+var
+  Rin, Rf, T, NG, Th: Double;
+begin
+  Rin := OAParam(P, 'RIN', 10e3);
+  Rf := OAParam(P, 'RF', 100e3);
+  T := OAParam(P, 'T', 25);
+  NG := 1 + Rf / Rin;
+  Th := 4 * KT(T) * Rf + 4 * KT(T) * Rin * Sqr(Rf / Rin);
+  GainStageAnalysis(O, P, -Rf / Rin, NG, Rf, Par(Rf, Rin), OAParam(P, 'VIN', 0.1), Th);
+  RAdd(O, 'Indgangsimpedans', Rin, 'Ω');
+end;
+
+procedure CalcNonInverting(var O: TOAOutput; const P: TOAParamArray);
+var
+  Rg, Rf, T, G, Th: Double;
+begin
+  Rg := OAParam(P, 'RG', 1e3);
+  Rf := OAParam(P, 'RF', 9e3);
+  T := OAParam(P, 'T', 25);
+  G := 1 + Rf / Rg;
+  Th := 4 * KT(T) * Rf + 4 * KT(T) * Rg * Sqr(Rf / Rg);
+  GainStageAnalysis(O, P, G, G, Rf, Par(Rf, Rg), OAParam(P, 'VIN', 0.1), Th);
+end;
+
+procedure CalcSumming(var O: TOAOutput; const P: TOAParamArray);
+var
+  R1, R2, R3, Rf, V1, V2, V3, Rp, NG, Vo, Th: Double;
+begin
+  R1 := OAParam(P, 'R1'); R2 := OAParam(P, 'R2'); R3 := OAParam(P, 'R3');
+  Rf := OAParam(P, 'RF');
+  V1 := OAParam(P, 'V1'); V2 := OAParam(P, 'V2'); V3 := OAParam(P, 'V3');
+  Rp := 1 / (1 / R1 + 1 / R2 + 1 / R3);
+  NG := 1 + Rf / Rp;
+  Vo := -Rf * (V1 / R1 + V2 / R2 + V3 / R3);
+  RAdd(O, 'V_out', Vo, 'V');
+  RAdd(O, 'Vægt V1 (-R_f/R1)', -Rf / R1, 'V/V');
+  RAdd(O, 'Vægt V2 (-R_f/R2)', -Rf / R2, 'V/V');
+  RAdd(O, 'Vægt V3 (-R_f/R3)', -Rf / R3, 'V/V');
+  Th := 4 * KT(25) * Rf + 4 * KT(25) * Rp * Sqr(Rf / Rp);
+  GainStageAnalysis(O, P, -Rf / R1, NG, Rf, Par(Rf, Rp), Max(Abs(V1), Max(Abs(V2), Abs(V3))), Th);
+end;
+
+procedure CalcDifference(var O: TOAOutput; const P: TOAParamArray);
+var
+  R1, R2, R3, R4, V1, V2, Vcm, T, Ad, Acm, Vo, CMRRa, CMRRw, G: Double;
+begin
+  R1 := OAParam(P, 'R1'); R2 := OAParam(P, 'R2'); R3 := OAParam(P, 'R3'); R4 := OAParam(P, 'R4');
+  V1 := OAParam(P, 'V1'); V2 := OAParam(P, 'V2'); Vcm := OAParam(P, 'VCM');
+  T := OAParam(P, 'TOL') / 100;
+  G := R2 / R1;
+  Vo := V2 * R4 / (R3 + R4) * (1 + G) - V1 * G;
+  Ad := (R4 / (R3 + R4) * (1 + G) + G) / 2;
+  Acm := R4 / (R3 + R4) * (1 + G) - G;
+  if Abs(Acm) > 1e-15 then CMRRa := DBv(Ad / Acm) else CMRRa := 300;
+  if T > 0 then CMRRw := DBv((1 + G) / (4 * T)) else CMRRw := 300;
+  RAdd(O, 'V_out', Vo, 'V');
+  RAdd(O, 'Differensgain A_d', Ad, 'V/V');
+  RAdd(O, 'Common-mode gain A_cm (aktuelle værdier)', Acm, 'V/V');
+  RAdd(O, 'CMRR (aktuelle værdier)', CMRRa, 'dB');
+  RAdd(O, 'CMRR worst-case ved tolerance', CMRRw, 'dB', '(1+R2/R1)/(4t)');
+  RAdd(O, 'Udgangsfejl fra V_CM (worst-case)', Vcm * Ad / Power(10, CMRRw / 20), 'V');
+  RAdd(O, 'Indgangsimpedans V1', R1, 'Ω');
+  RAdd(O, 'Indgangsimpedans V2', R3 + R4, 'Ω');
+  GainStageAnalysis(O, P, G, 1 + G, R2, Par(R1, R2), Abs(V2 - V1),
+    4 * KT(25) * (R2 + R1 * G * G) * 2);
+end;
+
+procedure CalcInAmp(var O: TOAOutput; const P: TOAParamArray);
+var
+  Rg, R, R1, R2, T, Vcm, Vd, Gt, G1, G2, G, CMRRw, GBW, RgNeed, Vos, En: Double;
+begin
+  Rg := OAParam(P, 'RG'); R := OAParam(P, 'R'); R1 := OAParam(P, 'R1'); R2 := OAParam(P, 'R2');
+  T := OAParam(P, 'TOL') / 100; Vcm := OAParam(P, 'VCM'); Vd := OAParam(P, 'VD');
+  Gt := OAParam(P, 'GTARGET');
+  GBW := OAParam(P, 'GBW'); Vos := OAParam(P, 'VOS'); En := OAParam(P, 'EN');
+  G1 := 1 + 2 * R / Rg;
+  G2 := R2 / R1;
+  G := G1 * G2;
+  if T > 0 then CMRRw := DBv(G1 * (1 + G2) / (4 * T)) else CMRRw := 300;
+  RAdd(O, 'Indgangstrin gain G1 = 1+2R/R_G', G1, 'V/V');
+  RAdd(O, 'Differenstrin gain G2 = R2/R1', G2, 'V/V');
+  RAdd(O, 'Samlet gain G', G, 'V/V');
+  RAdd(O, 'Samlet gain', DBv(G), 'dB');
+  RAdd(O, 'V_out', G * Vd, 'V');
+  RAdd(O, 'CMRR worst-case (modstandsmatch)', CMRRw, 'dB', 'G1·(1+G2)/(4t)');
+  RAdd(O, 'Udgangsfejl fra V_CM', Vcm * G / Power(10, CMRRw / 20), 'V');
+  RAdd(O, 'Båndbredde indgangstrin', GBW / G1, 'Hz');
+  RAdd(O, 'Båndbredde differenstrin', GBW / (1 + G2), 'Hz');
+  RAdd(O, 'Udgangsoffset (V_os, RTI √2)', Vos * Sqrt(2) * G, 'V');
+  RAdd(O, 'Udgangsstøjtæthed (e_n, 2 indgangs-op-amps)', En * Sqrt(2) * G, 'V/√Hz');
+  RAdd(O, 'Maks. CM ved udsving 13 V i indgangstrin', 13 - Vd * G1 / 2, 'V', 'V_CM + V_D·G1/2 < V_sat');
+  if (Gt > G2) and (G2 > 0) then
+  begin
+    RgNeed := 2 * R / (Gt / G2 - 1);
+    RAdd(O, 'R_G for ønsket gain (eksakt)', RgNeed, 'Ω');
+    RAdd(O, 'R_G for ønsket gain (E-serie)', ENearest(RgNeed, esE96), 'Ω',
+      'gain = ' + FloatToStrDot((1 + 2 * R / ENearest(RgNeed, esE96)) * G2, 5));
+  end;
+end;
+
+procedure CalcTIA(var O: TOAOutput; const P: TOAParamArray);
+var
+  Rf, Cd, Ccm, Cin, Qt, Iph, TC, GBW, Wt, En, InN: Double;
+  Lo, Hi, Mid, Cf, CfE, Qa, PM, F3, Fp, Noise2, Df, Fmax, Ztdc: Double;
+  i, N: Integer;
+  F, Fprev, Dprev, Dcur: Double;
+  S, Zf, Beta, Zcl: Complex;
+
+  function QOf(const C: Double): Double;
+  begin
+    Result := Sqrt(Wt * Rf * (Cin + C)) / (1 + Wt * Rf * C);
+  end;
+
+  function ZclAt(const Fq, CfV: Double; out NoiseG: Complex): Complex;
+  var
+    Sv, Zfv, Bv, Av, Tv: Complex;
+  begin
+    Sv := cinit(0, TwoPi * Fq);
+    Zfv := Rf / (1.0 + Sv * (Rf * CfV));
+    Bv := (1.0 / (Sv * Cin)) / (1.0 / (Sv * Cin) + Zfv);
+    Av := Power(10, OAParam(P, 'AOL', 110) / 20) /
+      (1.0 + Sv / (TwoPi * GBW / Power(10, OAParam(P, 'AOL', 110) / 20)));
+    Tv := Av * Bv;
+    Result := Zfv * Tv / (1.0 + Tv);
+    NoiseG := (1.0 / Bv) * Tv / (1.0 + Tv);
+  end;
+
+var
+  NGc: Complex;
+begin
+  Rf := OAParam(P, 'RF'); Cd := OAParam(P, 'CD'); Ccm := OAParam(P, 'CCM');
+  Qt := OAParam(P, 'QT', 0.7071); Iph := OAParam(P, 'IPH'); TC := OAParam(P, 'T', 25);
+  GBW := OAParam(P, 'GBW'); En := OAParam(P, 'EN'); InN := OAParam(P, 'IN');
+  Cin := Cd + Ccm;
+  Wt := TwoPi * GBW;
+  if QOf(0) <= Qt then
+    Cf := 0
+  else
+  begin
+    Lo := 1e-18; Hi := 1e-3;
+    for i := 1 to 200 do
+    begin
+      Mid := Sqrt(Lo * Hi);
+      if QOf(Mid) > Qt then Lo := Mid else Hi := Mid;
+    end;
+    Cf := Sqrt(Lo * Hi);
+  end;
+  CfE := ENextUp(Max(Cf, 1e-15), esE12);
+  if Cf = 0 then CfE := 0;
+  Qa := QOf(CfE);
+  { fasemargin for 2. ordens system: PM = acos( sqrt(1+1/(4Q^4)) - 1/(2Q^2) ) }
+  PM := RadToDeg(ArcCos(EnsureRange(Sqrt(1 + 1 / (4 * Power(Qa, 4))) - 1 / (2 * Qa * Qa), -1, 1)));
+  if CfE > 0 then Fp := 1 / (TwoPi * Rf * CfE) else Fp := Infinity;
+  { -3 dB frekvens numerisk }
+  Ztdc := cmod(ZclAt(0.01, CfE, NGc));
+  F3 := NaN;
+  Fprev := 0.01;
+  Dprev := 0;
+  for i := 0 to 4000 do
+  begin
+    F := Power(10, -2 + 12 * i / 4000);
+    Dcur := DBv(cmod(ZclAt(F, CfE, NGc)) / Ztdc);
+    if (i > 0) and (Dcur <= -3.0103) and (Dprev > -3.0103) then
+    begin
+      F3 := Power(10, Log10(Fprev) + (Log10(F) - Log10(Fprev)) * (-3.0103 - Dprev) / (Dcur - Dprev));
+      Break;
+    end;
+    Fprev := F;
+    Dprev := Dcur;
+  end;
+  { Støjintegration 0.1 Hz .. 20·f3 }
+  if IsNan(F3) then Fmax := GBW else Fmax := 20 * F3;
+  N := 3000;
+  Noise2 := 0;
+  Fprev := 0.1;
+  Dprev := 0;
+  for i := 0 to N do
+  begin
+    F := 0.1 * Power(Fmax / 0.1, i / N);
+    Zcl := ZclAt(F, CfE, NGc);
+    Dcur := (Sqr(InN) + 4 * KT(TC) / Rf) * Sqr(cmod(Zcl)) + Sqr(En * cmod(NGc));
+    if i > 0 then
+    begin
+      Df := F - Fprev;
+      Noise2 := Noise2 + 0.5 * (Dcur + Dprev) * Df;
+    end;
+    Fprev := F;
+    Dprev := Dcur;
+  end;
+  RAdd(O, 'Samlet indgangskapacitans C_in', Cin, 'F');
+  RAdd(O, 'C_f for mål-Q (eksakt)', Cf, 'F');
+  RAdd(O, 'C_f valgt (E12, næste op)', CfE, 'F');
+  RAdd(O, 'Opnået Q', Qa, '');
+  RAdd(O, 'Fasemargin', PM, '°');
+  RAdd(O, 'Feedback-pol f_p = 1/(2π R_f C_f)', Fp, 'Hz');
+  RAdd(O, 'Lukket-sløjfe -3 dB båndbredde', F3, 'Hz');
+  RAdd(O, 'Transimpedans (DC)', Rf, 'Ω');
+  RAdd(O, 'Transimpedans', DBv(Rf), 'dBΩ');
+  RAdd(O, 'V_out ved fuld fotostrøm', -Iph * Rf, 'V');
+  RAdd(O, 'Integreret udgangsstøj', Sqrt(Noise2) * 1e6, 'µV RMS');
+  RAdd(O, 'Ækvivalent indgangsstøjstrøm', Sqrt(Noise2) / Rf * 1e9, 'nA RMS');
+  if Iph > 0 then
+    RAdd(O, 'SNR ved fuld skala', DBv(Iph * Rf / Sqrt(Noise2)), 'dB');
+  { Kurver }
+  O.CurveTitle := '|Z_t| transimpedans';
+  O.Curve2Title := 'Noise gain 1/β';
+  O.CurveYLabel := 'dBΩ / dB';
+  O.CurveF := LogSpace(10, GBW * 10, 300);
+  SetLength(O.CurveY, Length(O.CurveF));
+  SetLength(O.Curve2Y, Length(O.CurveF));
+  for i := 0 to High(O.CurveF) do
+  begin
+    Zcl := ZclAt(O.CurveF[i], CfE, NGc);
+    O.CurveY[i] := CMagDB(Zcl);
+    S := cinit(0, TwoPi * O.CurveF[i]);
+    Zf := Rf / (1.0 + S * (Rf * CfE));
+    Beta := (1.0 / (S * Cin)) / (1.0 / (S * Cin) + Zf);
+    O.Curve2Y[i] := CMagDB(1.0 / Beta);
+  end;
+end;
+
+procedure CalcCurrentSense(var O: TOAOutput; const P: TOAParamArray);
+var
+  Mode: Integer;
+  Rsh, Imax, G, R1, T, Vcm, CMRRoa, Vfs, Vos, Vs, Vo, CMRRres, CMRRtot, ErrCM, ErrOS, Ieq, IeqOS: Double;
+begin
+  Mode := Round(OAParam(P, 'MODE', 1));
+  Rsh := OAParam(P, 'RSH'); Imax := OAParam(P, 'IMAX'); G := OAParam(P, 'G');
+  R1 := OAParam(P, 'R1'); T := OAParam(P, 'TOL') / 100; Vcm := OAParam(P, 'VCM');
+  CMRRoa := OAParam(P, 'CMRR'); Vfs := OAParam(P, 'VFS'); Vos := OAParam(P, 'VOS');
+  if Mode = 0 then Vcm := 0;
+  Vs := Imax * Rsh;
+  Vo := G * Vs;
+  RAdd(O, 'Shuntspænding ved I_max', Vs, 'V');
+  RAdd(O, 'V_out ved I_max', Vo, 'V');
+  RAdd(O, 'Udnyttelse af ADC fuld skala', 100 * Vo / Vfs, '%');
+  RAdd(O, 'Effekttab i shunt', Imax * Imax * Rsh, 'W');
+  RAdd(O, 'Anbefalet shunt-effektklasse (2x margin)', 2 * Imax * Imax * Rsh, 'W');
+  RAdd(O, 'Følsomhed', G * Rsh, 'V/A');
+  RAdd(O, 'R2 (= G·R1)', G * R1, 'Ω');
+  ErrOS := Vos * (1 + G);
+  IeqOS := ErrOS / (G * Rsh);
+  RAdd(O, 'Udgangsfejl fra V_os', ErrOS, 'V');
+  RAdd(O, 'Ækvivalent strømfejl fra V_os', IeqOS, 'A');
+  if T > 0 then CMRRres := (1 + G) / (4 * T) else CMRRres := 1e15;
+  CMRRtot := 1 / (1 / CMRRres + 1 / Power(10, CMRRoa / 20));
+  ErrCM := Vcm * G / CMRRtot;
+  Ieq := ErrCM / (G * Rsh);
+  RAdd(O, 'CMRR (modstandsmatch, worst-case)', DBv(CMRRres), 'dB');
+  RAdd(O, 'CMRR samlet', DBv(CMRRtot), 'dB');
+  RAdd(O, 'Udgangsfejl fra V_CM', ErrCM, 'V');
+  RAdd(O, 'Ækvivalent strømfejl fra V_CM', Ieq, 'A');
+  RAdd(O, 'Samlet worst-case fejl i % af I_max', 100 * (Abs(Ieq) + Abs(IeqOS)) / Imax
+    + 100 * 2 * T, '%', 'inkl. gain-fejl 2t');
+  RAdd(O, 'Belastning af shunt (R1+R2 parallel)', 100 * Rsh / (R1 * (1 + G)), '%');
+  if Mode = 0 then
+    O.Notes := 'Low-side: V_CM ≈ 0, men lastens jordreference løftes I·R_sh. Brug Kelvin-tilslutning.'
+  else
+    O.Notes := 'High-side: op-amp skal tåle V_CM·R2/(R1+R2) på indgangene; vælg R1/R2 så indgangene ligger i CM-området.';
+end;
+
+procedure CalcHowland(var O: TOAOutput; const P: TOAParamArray);
+var
+  Vin, R1, R2, R3, R4, RL, T, Vsat, Iid, Den, Vp, IL, Vo, Ro, RoWC, Y, RLmax: Double;
+  s1, s2, s3, s4: Integer;
+begin
+  Vin := OAParam(P, 'VIN'); R1 := OAParam(P, 'R1'); R2 := OAParam(P, 'R2');
+  R3 := OAParam(P, 'R3'); R4 := OAParam(P, 'R4'); RL := OAParam(P, 'RL');
+  T := OAParam(P, 'TOL') / 100; Vsat := OAParam(P, 'VSAT');
+  Iid := Vin / R3;
+  Den := 1 / R3 + 1 / RL - (R2 / R1) / R4;
+  if Abs(Den) > 1e-30 then Vp := (Vin / R3) / Den else Vp := Infinity;
+  IL := Vp / RL;
+  Vo := Vp * (1 + R2 / R1);
+  Y := 1 / R3 - R2 / (R1 * R4);
+  if Abs(Y) > 1e-30 then Ro := 1 / Y else Ro := Infinity;
+  RoWC := Infinity;
+  for s1 := -1 to 1 do
+    for s2 := -1 to 1 do
+      for s3 := -1 to 1 do
+        for s4 := -1 to 1 do
+        begin
+          if (s1 = 0) or (s2 = 0) or (s3 = 0) or (s4 = 0) then Continue;
+          Y := 1 / (R3 * (1 + s3 * T)) - R2 * (1 + s2 * T) / (R1 * (1 + s1 * T) * R4 * (1 + s4 * T));
+          if Abs(Y) > 1e-30 then RoWC := Min(RoWC, Abs(1 / Y));
+        end;
+  RLmax := Vsat / ((1 + R2 / R1) * Abs(Iid));
+  RAdd(O, 'Ideel lastsstrøm V_in/R3', Iid, 'A');
+  RAdd(O, 'Aktuel lastsstrøm (med R_L)', IL, 'A');
+  RAdd(O, 'Afvigelse', DeviationPct(IL, Iid), '%');
+  RAdd(O, 'Spænding over last', Vp, 'V');
+  RAdd(O, 'Op-amp udgangsspænding', Vo, 'V');
+  RAdd(O, 'Udgangsimpedans (aktuelle værdier)', Ro, 'Ω');
+  RAdd(O, 'Udgangsimpedans worst-case (tolerance)', RoWC, 'Ω');
+  RAdd(O, 'Maks. lastmodstand (compliance)', RLmax, 'Ω');
+  RAdd(O, 'Brodens balancefejl R2·R3/(R1·R4)-1', 100 * (R2 * R3 / (R1 * R4) - 1), '%');
+  if Abs(Vo) > Vsat then
+    O.Notes := 'ADVARSEL: op-amp udgangen mætter – reducer R_L eller strømmen.'
+  else
+    O.Notes := 'Stabilitet: positiv feedback via R4; hold R4 || R3 lille ift. R_L og brug evt. lille C over R2.';
+end;
+
+procedure CalcRectifier(var O: TOAOutput; const P: TOAParamArray);
+var
+  Vin, F, Vd, SR, GBW, Tsw, RelErr, F1pct, Vdead: Double;
+begin
+  Vin := OAParam(P, 'VIN'); F := OAParam(P, 'F'); Vd := OAParam(P, 'VD');
+  SR := OAParam(P, 'SR'); GBW := OAParam(P, 'GBW');
+  Tsw := 2 * Vd / SR;
+  RelErr := Sqr(Pi * F * Tsw);
+  F1pct := Sqrt(0.01) / (Pi * Tsw);
+  Vdead := Vd / Max(GBW / F, 1);
+  RAdd(O, 'Halvbølge: middelværdi V_pk/π', Vin / Pi, 'V');
+  RAdd(O, 'Helbølge: middelværdi 2V_pk/π', 2 * Vin / Pi, 'V');
+  RAdd(O, 'Helbølge: RMS V_pk/√2', Vin / Sqrt(2), 'V');
+  RAdd(O, 'Omskiftningstid ved nulgennemgang 2V_D/SR', Tsw, 's');
+  RAdd(O, 'Andel af periode tabt', 2 * Tsw * F * 100, '%');
+  RAdd(O, 'Relativ fejl i middelværdi', 100 * RelErr, '%', '(π f t_sw)^2');
+  RAdd(O, 'Maks. frekvens for 1 % fejl', F1pct, 'Hz');
+  RAdd(O, 'Dødzone (V_D / A_OL(f))', Vdead, 'V');
+  RAdd(O, 'Mindste signal for 1 % dødzone-fejl', 100 * Vdead, 'V');
+end;
+
+procedure CalcPeakDetector(var O: TOAOutput; const P: TOAParamArray);
+var
+  Ch, Ib, Ilk, Io, Ron, Qinj, Dv, Nb, Vfs, Th, Droop, LSB, Tsl, Tset: Double;
+begin
+  Ch := OAParam(P, 'CH'); Ib := OAParam(P, 'IB'); Ilk := OAParam(P, 'ILEAK');
+  Io := OAParam(P, 'IOMAX'); Ron := OAParam(P, 'RON'); Qinj := OAParam(P, 'QINJ');
+  Dv := OAParam(P, 'DV'); Nb := OAParam(P, 'NBITS'); Vfs := OAParam(P, 'VFS');
+  Th := OAParam(P, 'THOLD');
+  Droop := (Ib + Ilk) / Ch;
+  LSB := Vfs / IntPower(2, Round(Nb));
+  Tsl := Ch * Dv / Io;
+  Tset := Ron * Ch * Ln(IntPower(2, Round(Nb) + 1));
+  RAdd(O, 'Droop-rate (I_b + I_leak)/C_H', Droop, 'V/s');
+  RAdd(O, 'Droop over holdetid', Droop * Th, 'V');
+  RAdd(O, 'Droop i LSB', Droop * Th / LSB, 'LSB');
+  RAdd(O, 'Maks. holdetid for ½ LSB droop', 0.5 * LSB / Droop, 's');
+  RAdd(O, '1 LSB', LSB, 'V');
+  RAdd(O, 'Slew-tid (C_H·ΔV / I_out)', Tsl, 's');
+  RAdd(O, 'Indsvingning til ½ LSB (R_on·C_H·ln 2^(N+1))', Tset, 's');
+  RAdd(O, 'Samlet akkvisitionstid', Tsl + Tset, 's');
+  RAdd(O, 'Pedestal-fejl Q_inj/C_H', Qinj / Ch, 'V');
+  RAdd(O, 'Pedestal i LSB', Qinj / Ch / LSB, 'LSB');
+  RAdd(O, 'Mindste C_H for pedestal <= ½ LSB', Qinj / (0.5 * LSB), 'F', 'Q_inj / (½ LSB)');
+  RAdd(O, 'Største C_H for akkvisition < holdetid/10', Th / 10 / (Dv / Io + Ron * Ln(IntPower(2, Round(Nb) + 1))), 'F');
+end;
+
+procedure CalcComparator(var O: TOAOutput; const P: TOAParamArray);
+var
+  Vref, R1, R2, Voh, Vol, Vtht, Vtlt, Vth, Vtl, K, R2d, R2e, VrefD, Ke: Double;
+begin
+  Vref := OAParam(P, 'VREF'); R1 := OAParam(P, 'R1'); R2 := OAParam(P, 'R2');
+  Voh := OAParam(P, 'VOH'); Vol := OAParam(P, 'VOL');
+  Vtht := OAParam(P, 'VTHT'); Vtlt := OAParam(P, 'VTLT');
+  Vth := (Vref * R2 + Voh * R1) / (R1 + R2);
+  Vtl := (Vref * R2 + Vol * R1) / (R1 + R2);
+  RAdd(O, 'Øvre tærskel V_TH (udgang høj)', Vth, 'V');
+  RAdd(O, 'Nedre tærskel V_TL (udgang lav)', Vtl, 'V');
+  RAdd(O, 'Hysterese', Vth - Vtl, 'V');
+  RAdd(O, 'Centerspænding', (Vth + Vtl) / 2, 'V');
+  RAdd(O, 'Asymmetri ift. V_ref', (Vth + Vtl) / 2 - Vref, 'V');
+  if (Vtht > Vtlt) and (Voh > Vol) then
+  begin
+    K := (Vtht - Vtlt) / (Voh - Vol);
+    if (K > 0) and (K < 1) then
+    begin
+      R2d := R1 * (1 - K) / K;
+      VrefD := (Vtlt - Vol * K) / (1 - K);
+      R2e := ENearest(R2d, esE96);
+      Ke := R1 / (R1 + R2e);
+      RAdd(O, 'Design: R2 (eksakt) for mål-tærskler', R2d, 'Ω');
+      RAdd(O, 'Design: R2 (E96)', R2e, 'Ω');
+      RAdd(O, 'Design: V_ref', VrefD, 'V');
+      RAdd(O, 'Design: V_TH med E96', VrefD * (1 - Ke) + Voh * Ke, 'V');
+      RAdd(O, 'Design: V_TL med E96', VrefD * (1 - Ke) + Vol * Ke, 'V');
+    end
+    else
+      O.Notes := 'Ønsket hysterese er større end udgangssvinget – ikke realiserbar.';
+  end;
+end;
+
+procedure CalcNoise(var O: TOAOutput; const P: TOAParamArray);
+const
+  NI = 4000;
+var
+  Rs, Rg, Rf, Fce, Fci, Fl, Fh, Vsig, TC, GBW, En, InN, NG, Fcl, F, Fprev, H2, Df: Double;
+  Cmp: array[0..5] of Double;
+  Prev: array[0..5] of Double;
+  Cur: array[0..5] of Double;
+  Names: array[0..5] of string;
+  i, k: Integer;
+  Tot, kT4: Double;
+begin
+  Rs := OAParam(P, 'RS'); Rg := OAParam(P, 'RG'); Rf := OAParam(P, 'RF');
+  Fce := OAParam(P, 'FCE'); Fci := OAParam(P, 'FCI'); Fl := OAParam(P, 'FL'); Fh := OAParam(P, 'FH');
+  Vsig := OAParam(P, 'VSIG'); TC := OAParam(P, 'T'); GBW := OAParam(P, 'GBW');
+  En := OAParam(P, 'EN'); InN := OAParam(P, 'IN');
+  NG := 1 + Rf / Rg;
+  Fcl := GBW / NG;
+  kT4 := 4 * KT(TC);
+  Names[0] := 'e_n (op-amp spændingsstøj)';
+  Names[1] := 'i_n · R_s';
+  Names[2] := 'i_n · R_f (inv. indgang)';
+  Names[3] := 'Termisk R_s';
+  Names[4] := 'Termisk R_g';
+  Names[5] := 'Termisk R_f';
+  for k := 0 to 5 do
+  begin
+    Cmp[k] := 0;
+    Prev[k] := 0;
+  end;
+  O.CurveF := LogSpace(Max(Fl, 1e-3), Max(Fh, Fl * 10), 300);
+  SetLength(O.CurveY, Length(O.CurveF));
+  Fprev := Fl;
+  for i := 0 to NI do
+  begin
+    F := Fl * Power(Fh / Fl, i / NI);
+    H2 := 1 / (1 + Sqr(F / Fcl));
+    Cur[0] := Sqr(En) * (1 + Fce / F) * NG * NG * H2;
+    Cur[1] := Sqr(InN) * (1 + Fci / F) * Rs * Rs * NG * NG * H2;
+    Cur[2] := Sqr(InN) * (1 + Fci / F) * Rf * Rf * H2;
+    Cur[3] := kT4 * Rs * NG * NG * H2;
+    Cur[4] := kT4 * Rg * Sqr(Rf / Rg) * H2;
+    Cur[5] := kT4 * Rf * H2;
+    if i > 0 then
+    begin
+      Df := F - Fprev;
+      for k := 0 to 5 do Cmp[k] := Cmp[k] + 0.5 * (Cur[k] + Prev[k]) * Df;
+    end;
+    for k := 0 to 5 do Prev[k] := Cur[k];
+    Fprev := F;
+  end;
+  Tot := 0;
+  for k := 0 to 5 do Tot := Tot + Cmp[k];
+  RAdd(O, 'Noise gain', NG, 'V/V');
+  RAdd(O, 'Lukket-sløjfe båndbredde', Fcl, 'Hz');
+  RAdd(O, 'Samlet udgangsstøj', Sqrt(Tot) * 1e6, 'µV RMS');
+  RAdd(O, 'Samlet udgangsstøj (peak-peak ≈ 6.6·RMS)', 6.6 * Sqrt(Tot) * 1e6, 'µV pp');
+  RAdd(O, 'Indgangsrefereret støj (RTI)', Sqrt(Tot) / NG * 1e6, 'µV RMS');
+  for k := 0 to 5 do
+    RAdd(O, 'Bidrag: ' + Names[k], Sqrt(Cmp[k]) * 1e6, 'µV RMS',
+      FloatToStrDot(100 * Cmp[k] / Max(Tot, 1e-300), 3) + ' % af effekt');
+  if Vsig > 0 then
+    RAdd(O, 'SNR', DBv(Vsig * NG / Sqrt(Tot)), 'dB');
+  RAdd(O, 'Støjtal NF ift. R_s', 10 * Log10(Tot / Max(Cmp[3], 1e-300)), 'dB');
+  O.CurveTitle := 'Udgangsstøjtæthed';
+  O.CurveYLabel := 'nV/√Hz';
+  for i := 0 to High(O.CurveF) do
+  begin
+    F := O.CurveF[i];
+    H2 := 1 / (1 + Sqr(F / Fcl));
+    O.CurveY[i] := 1e9 * Sqrt((Sqr(En) * (1 + Fce / F) * NG * NG + Sqr(InN) * (1 + Fci / F) *
+      (Rs * Rs * NG * NG + Rf * Rf) + kT4 * (Rs * NG * NG + Rg * Sqr(Rf / Rg) + Rf)) * H2);
+  end;
+end;
+
+procedure CalcRiso(var O: TOAOutput; const P: TOAParamArray);
+var
+  CL, Ro, NG, PMt, GBW, A0, Fa: Double;
+  PM0, PMr, PMe, Fc0, Fcr, Lo, Hi, Mid, Riso, RisoE: Double;
+  i: Integer;
+
+  function LoopT(const F, Rx: Double): Complex;
+  var
+    A, Ld: Complex;
+  begin
+    A := A0 / cinit(1, F / Fa);
+    if Rx <= 0 then
+      Ld := 1.0 / cinit(1, TwoPi * F * Ro * CL)
+    else
+      Ld := cinit(1, TwoPi * F * Rx * CL) / cinit(1, TwoPi * F * (Ro + Rx) * CL);
+    Result := A / NG * Ld;
+  end;
+
+  procedure Crossover(const Rx: Double; out Fc, PMv: Double);
+  var
+    L, H, M: Double;
+    k: Integer;
+  begin
+    L := 1e-3; H := GBW * 100;
+    for k := 1 to 200 do
+    begin
+      M := Sqrt(L * H);
+      if cmod(LoopT(M, Rx)) > 1 then L := M else H := M;
+    end;
+    Fc := Sqrt(L * H);
+    PMv := 180 + RadToDeg(ArcTan2(LoopT(Fc, Rx).im, LoopT(Fc, Rx).re));
+    if PMv > 180 then PMv := PMv - 360;
+  end;
+
+begin
+  CL := OAParam(P, 'CL'); Ro := OAParam(P, 'RO'); NG := Max(OAParam(P, 'NG', 1), 1);
+  PMt := OAParam(P, 'PMT', 60); GBW := OAParam(P, 'GBW');
+  A0 := Power(10, OAParam(P, 'AOL', 110) / 20);
+  Fa := GBW / A0;
+  Crossover(0, Fc0, PM0);
+  RAdd(O, 'Last-pol uden R_iso 1/(2π R_o C_L)', 1 / (TwoPi * Ro * CL), 'Hz');
+  RAdd(O, 'Crossover uden R_iso', Fc0, 'Hz');
+  RAdd(O, 'Fasemargin uden R_iso', PM0, '°');
+  if PM0 >= PMt then
+  begin
+    O.Notes := 'Fasemargin er allerede over målet – R_iso er ikke nødvendig.';
+    Riso := 0;
+  end
+  else
+  begin
+    Lo := 1e-3; Hi := 1e6;
+    for i := 1 to 200 do
+    begin
+      Mid := Sqrt(Lo * Hi);
+      Crossover(Mid, Fcr, PMr);
+      if PMr < PMt then Lo := Mid else Hi := Mid;
+    end;
+    Riso := Sqrt(Lo * Hi);
+  end;
+  if Riso > 0 then
+  begin
+    RisoE := ENextUp(Riso, esE24);
+    Crossover(RisoE, Fcr, PMe);
+    RAdd(O, 'Nødvendig R_iso (eksakt)', Riso, 'Ω');
+    RAdd(O, 'R_iso valgt (E24, næste op)', RisoE, 'Ω');
+    RAdd(O, 'Fasemargin med R_iso', PMe, '°');
+    RAdd(O, 'Crossover med R_iso', Fcr, 'Hz');
+    RAdd(O, 'Nul f_z = 1/(2π R_iso C_L)', 1 / (TwoPi * RisoE * CL), 'Hz');
+    RAdd(O, 'Signalbåndbredde ved lasten (R_iso·C_L)', 1 / (TwoPi * RisoE * CL), 'Hz');
+    if O.Notes = '' then
+      O.Notes := 'R_iso ligger uden for sløjfen: DC-laststrøm giver spændingsfald I_L·R_iso. ' +
+        'Brug evt. dobbelt-feedback (R_f efter R_iso + C_f) for præcis DC.';
+  end
+  else
+    RisoE := 0;
+  O.CurveTitle := 'Sløjfegain uden R_iso';
+  O.Curve2Title := 'Sløjfegain med R_iso';
+  O.CurveYLabel := '|T| [dB]';
+  O.CurveF := LogSpace(1, GBW * 10, 300);
+  SetLength(O.CurveY, Length(O.CurveF));
+  SetLength(O.Curve2Y, Length(O.CurveF));
+  for i := 0 to High(O.CurveF) do
+  begin
+    O.CurveY[i] := CMagDB(LoopT(O.CurveF[i], 0));
+    O.Curve2Y[i] := CMagDB(LoopT(O.CurveF[i], RisoE));
+  end;
+end;
+
+function OAAppCompute(App: TOAApp; const P: TOAParamArray; RSeries: TESeries): TOAOutput;
+begin
+  Result := Default(TOAOutput);
+  try
+    case App of
+      oaInverting: CalcInverting(Result, P);
+      oaNonInverting: CalcNonInverting(Result, P);
+      oaSumming: CalcSumming(Result, P);
+      oaDifference: CalcDifference(Result, P);
+      oaInAmp: CalcInAmp(Result, P);
+      oaTIA: CalcTIA(Result, P);
+      oaCurrentSense: CalcCurrentSense(Result, P);
+      oaHowland: CalcHowland(Result, P);
+      oaRectifier: CalcRectifier(Result, P);
+      oaPeakDetector: CalcPeakDetector(Result, P);
+      oaComparator: CalcComparator(Result, P);
+      oaNoise: CalcNoise(Result, P);
+      oaRiso: CalcRiso(Result, P);
+    end;
+  except
+    on E: Exception do
+      Result.Notes := 'Beregningsfejl: ' + E.Message + ' (kontrollér at værdier er > 0)';
+  end;
+  if RSeries = esExact then ;
+end;
+
+end.

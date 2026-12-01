@@ -1,0 +1,564 @@
+{ ============================================================================
+  EE-Suite Pro  -  uMainForm.pas
+  Hovedformular – 100 % programmatisk (ingen .lfm).
+
+  * Hovedmenu: Fil (projekt + eksport), Værktøjer, Hjælp
+  * Global værktøjslinje: Nyt / Åbn / Gem, E-serie vælger (modstande),
+    SPICE / BOM CSV / BOM Markdown / C-header eksport
+  * Faneblade for alle 6 moduler + værktøjsfane
+  * Statuslinje med beskeder fra modulerne
+
+  Alle seks moduler er TEEModuleFrame-efterkommere, som oprettes i
+  CreateModules. JSON, eksport og global E-serie håndteres generisk via
+  FModules, så et nyt modul kun skal oprettes og registreres med AddModule.
+  ============================================================================ }
+unit uMainForm;
+
+{$mode objfpc}{$H+}
+
+interface
+
+uses
+  Classes, SysUtils, Math, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls, Menus,
+  Dialogs, Graphics, LCLType, fpjson,
+  uCore_UnitParser, uCore_ESeries, uCore_Export,
+  uUI_ModuleBase, uUI_Mod1_FilterOpAmp, uUI_Mod2_PCBSI, uUI_Mod3_PDNSMPS, uUI_Mod4_EMC,
+  uUI_Mod5_HV, uUI_Mod6_RF, uUI_Tools;
+
+type
+  TMainForm = class(TForm)
+  private
+    FMenu: TMainMenu;
+    FToolbar: TPanel;
+    FPages: TPageControl;
+    FStatus: TStatusBar;
+    FModules: array of TEEModuleFrame;
+    FMod1: TMod1Frame;
+    FMod2: TMod2Frame;
+    FMod3: TMod3Frame;
+    FMod4: TMod4Frame;
+    FMod5: TMod5Frame;
+    FMod6: TMod6Frame;
+    FTools: TToolsFrame;
+    cbSeries: TComboBox;
+    FProjectFile: string;
+    FModified: Boolean;
+    procedure BuildMenu;
+    procedure BuildToolbar;
+    procedure BuildPages;
+    procedure AddModule(M: TEEModuleFrame; const TabCaption: string);
+    function ActiveModule: TEEModuleFrame;
+    procedure SetStatus(const Msg: string);
+    procedure UpdateCaption;
+    function AskSaveFile(const Title, Filter, DefExt, DefName: string; out FileName: string): Boolean;
+    { handlers }
+    procedure NewClick(Sender: TObject);
+    procedure OpenClick(Sender: TObject);
+    procedure SaveClick(Sender: TObject);
+    procedure SaveAsClick(Sender: TObject);
+    procedure ExportSpiceClick(Sender: TObject);
+    procedure ExportBOMCSVClick(Sender: TObject);
+    procedure ExportBOMMDClick(Sender: TObject);
+    procedure ExportHeaderClick(Sender: TObject);
+    procedure ExitClick(Sender: TObject);
+    procedure ToolsClick(Sender: TObject);
+    procedure AboutClick(Sender: TObject);
+    procedure SeriesChanged(Sender: TObject);
+    procedure SaveProject(const FileName: string);
+    procedure LoadProject(const FileName: string);
+    function CollectBOM: TBOMList;
+  public
+    constructor Create(TheOwner: TComponent); override;
+  end;
+
+var
+  MainForm: TMainForm;
+
+implementation
+
+{ Opretter formularen uden at lede efter en .lfm-ressource }
+constructor TMainForm.Create(TheOwner: TComponent);
+begin
+  inherited CreateNew(TheOwner, 1);
+  Caption := EESuiteAppName;
+  Width := Min(Px(1440), Screen.WorkAreaWidth - Px(40));
+  Height := Min(Px(900), Screen.WorkAreaHeight - Px(40));
+  Position := poScreenCenter;
+  Constraints.MinWidth := Px(900);
+  Constraints.MinHeight := Px(600);
+  BuildMenu;
+  BuildToolbar;
+  FStatus := TStatusBar.Create(Self);
+  FStatus.Parent := Self;
+  FStatus.SimplePanel := True;
+  BuildPages;
+  SetStatus('Klar. Indtast værdier med ingeniørnotation (4k7, 2u2, 100n ...).');
+  UpdateCaption;
+end;
+
+procedure TMainForm.BuildMenu;
+var
+  MFile, MTools, MHelp: TMenuItem;
+
+  function Add(Parent: TMenuItem; const ACaption: string; AOnClick: TNotifyEvent;
+    AShortCut: TShortCut = 0): TMenuItem;
+  begin
+    Result := TMenuItem.Create(FMenu);
+    Result.Caption := ACaption;
+    Result.OnClick := AOnClick;
+    Result.ShortCut := AShortCut;
+    Parent.Add(Result);
+  end;
+
+begin
+  FMenu := TMainMenu.Create(Self);
+  Menu := FMenu;
+  MFile := TMenuItem.Create(FMenu);
+  MFile.Caption := '&Fil';
+  FMenu.Items.Add(MFile);
+  Add(MFile, '&Nyt projekt', @NewClick, ShortCut(VK_N, [ssCtrl]));
+  Add(MFile, '&Åbn projekt...', @OpenClick, ShortCut(VK_O, [ssCtrl]));
+  Add(MFile, '&Gem projekt', @SaveClick, ShortCut(VK_S, [ssCtrl]));
+  Add(MFile, 'Gem projekt &som...', @SaveAsClick, ShortCut(VK_S, [ssCtrl, ssShift]));
+  Add(MFile, '-', nil);
+  Add(MFile, 'Eksportér SPICE-netliste (.cir)...', @ExportSpiceClick, ShortCut(VK_E, [ssCtrl]));
+  Add(MFile, 'Eksportér BOM som CSV...', @ExportBOMCSVClick);
+  Add(MFile, 'Eksportér BOM som Markdown...', @ExportBOMMDClick);
+  Add(MFile, 'Eksportér C99 header (.h)...', @ExportHeaderClick, ShortCut(VK_H, [ssCtrl]));
+  Add(MFile, '-', nil);
+  Add(MFile, '&Afslut', @ExitClick, ShortCut(VK_Q, [ssCtrl]));
+  MTools := TMenuItem.Create(FMenu);
+  MTools.Caption := '&Værktøjer';
+  FMenu.Items.Add(MTools);
+  Add(MTools, 'Enheder && E-serie syntese', @ToolsClick, ShortCut(VK_F2, []));
+  MHelp := TMenuItem.Create(FMenu);
+  MHelp.Caption := '&Hjælp';
+  FMenu.Items.Add(MHelp);
+  Add(MHelp, '&Om ' + EESuiteAppName, @AboutClick, ShortCut(VK_F1, []));
+end;
+
+procedure TMainForm.BuildToolbar;
+
+  function NextLeft: Integer;
+  var
+    k: Integer;
+  begin
+    Result := 0;
+    for k := 0 to FToolbar.ControlCount - 1 do
+      Result := Max(Result, FToolbar.Controls[k].Left + FToolbar.Controls[k].Width);
+    Inc(Result, 1);
+  end;
+
+  function Btn(const ACaption, AHint: string; AOnClick: TNotifyEvent): TButton;
+  begin
+    Result := TButton.Create(Self);
+    Result.Caption := ACaption;
+    Result.Hint := AHint;
+    Result.ShowHint := True;
+    Result.OnClick := AOnClick;
+    Result.AutoSize := True;
+    Result.BorderSpacing.Around := Px(3);
+    Result.Left := NextLeft;
+    Result.Align := alLeft;
+    Result.Parent := FToolbar;
+  end;
+
+  procedure Sep;
+  var
+    B: TBevel;
+  begin
+    B := TBevel.Create(Self);
+    B.Shape := bsLeftLine;
+    B.Width := Px(10);
+    B.Left := NextLeft;
+    B.Align := alLeft;
+    B.BorderSpacing.Left := Px(6);
+    B.BorderSpacing.Top := Px(4);
+    B.BorderSpacing.Bottom := Px(4);
+    B.Parent := FToolbar;
+  end;
+
+var
+  L: TLabel;
+  Items: TStringArray;
+  i: Integer;
+begin
+  FToolbar := TPanel.Create(Self);
+  FToolbar.Parent := Self;
+  FToolbar.Align := alTop;
+  FToolbar.Height := Px(38);
+  FToolbar.BevelOuter := bvNone;
+  FToolbar.BorderSpacing.Around := Px(2);
+  Btn('Nyt', 'Nyt projekt (Ctrl+N)', @NewClick);
+  Btn('Åbn...', 'Åbn projekt JSON (Ctrl+O)', @OpenClick);
+  Btn('Gem', 'Gem projekt JSON (Ctrl+S)', @SaveClick);
+  Sep;
+  L := TLabel.Create(Self);
+  L.Caption := 'E-serie (R):';
+  L.Layout := tlCenter;
+  L.Left := NextLeft;
+  L.Align := alLeft;
+  L.BorderSpacing.Left := Px(6);
+  L.BorderSpacing.Right := Px(4);
+  L.Parent := FToolbar;
+  cbSeries := TComboBox.Create(Self);
+  cbSeries.Style := csDropDownList;
+  cbSeries.Width := Px(130);
+  cbSeries.Left := NextLeft;
+  cbSeries.Align := alLeft;
+  cbSeries.BorderSpacing.Top := Px(5);
+  cbSeries.BorderSpacing.Bottom := Px(5);
+  cbSeries.Parent := FToolbar;
+  Items := ESeriesItems(True);
+  for i := 0 to High(Items) do cbSeries.Items.Add(Items[i]);
+  cbSeries.ItemIndex := Ord(esE96);
+  cbSeries.OnChange := @SeriesChanged;
+  cbSeries.Hint := 'Global E-serie for modstande i alle moduler';
+  cbSeries.ShowHint := True;
+  Sep;
+  Btn('SPICE .cir', 'Eksportér simuleringsklar netliste for aktivt modul (Ctrl+E)', @ExportSpiceClick);
+  Btn('BOM CSV', 'Eksportér samlet stykliste som CSV', @ExportBOMCSVClick);
+  Btn('BOM MD', 'Eksportér samlet stykliste som Markdown', @ExportBOMMDClick);
+  Btn('C-header', 'Eksportér C99 header med konstanter og koefficienter (Ctrl+H)', @ExportHeaderClick);
+end;
+
+procedure TMainForm.AddModule(M: TEEModuleFrame; const TabCaption: string);
+var
+  T: TTabSheet;
+begin
+  T := FPages.AddTabSheet;
+  T.Caption := TabCaption;
+  M.Parent := T;
+  M.Align := alClient;
+  M.OnStatus := @SetStatus;
+  M.SetGlobalESeries(TESeries(cbSeries.ItemIndex));
+  SetLength(FModules, Length(FModules) + 1);
+  FModules[High(FModules)] := M;
+end;
+
+procedure TMainForm.BuildPages;
+begin
+  FPages := TPageControl.Create(Self);
+  FPages.Parent := Self;
+  FPages.Align := alClient;
+
+  FMod1 := TMod1Frame.Create(Self);
+  AddModule(FMod1, '1  Op-Amp && Filtre');
+
+  FMod2 := TMod2Frame.Create(Self);
+  AddModule(FMod2, '2  PCB && SI');
+
+  FMod3 := TMod3Frame.Create(Self);
+  AddModule(FMod3, '3  PDN && SMPS');
+
+  FMod4 := TMod4Frame.Create(Self);
+  AddModule(FMod4, '4  EMC/ESD');
+
+  FMod5 := TMod5Frame.Create(Self);
+  AddModule(FMod5, '5  HV && Isolation');
+
+  FMod6 := TMod6Frame.Create(Self);
+  AddModule(FMod6, '6  RF && Link');
+
+  FTools := TToolsFrame.Create(Self);
+  AddModule(FTools, 'Værktøjer');
+  FPages.ActivePageIndex := 0;
+end;
+
+function TMainForm.ActiveModule: TEEModuleFrame;
+var
+  i: Integer;
+begin
+  Result := nil;
+  if FPages.ActivePage = nil then Exit;
+  for i := 0 to High(FModules) do
+    if FModules[i].Parent = FPages.ActivePage then Exit(FModules[i]);
+end;
+
+procedure TMainForm.SetStatus(const Msg: string);
+begin
+  if FStatus <> nil then
+    FStatus.SimpleText := Msg;
+end;
+
+procedure TMainForm.UpdateCaption;
+var
+  N: string;
+begin
+  if FProjectFile = '' then N := 'Unavngivet projekt' else N := ExtractFileName(FProjectFile);
+  Caption := Format('%s %s – %s', [EESuiteAppName, EESuiteVersion, N]);
+end;
+
+function TMainForm.AskSaveFile(const Title, Filter, DefExt, DefName: string;
+  out FileName: string): Boolean;
+var
+  D: TSaveDialog;
+begin
+  D := TSaveDialog.Create(Self);
+  try
+    D.Title := Title;
+    D.Filter := Filter;
+    D.DefaultExt := DefExt;
+    D.FileName := DefName;
+    D.Options := D.Options + [ofOverwritePrompt];
+    Result := D.Execute;
+    if Result then FileName := D.FileName else FileName := '';
+  finally
+    D.Free;
+  end;
+end;
+
+{ ------------------------------------------------------------ projekt -- }
+
+procedure TMainForm.NewClick(Sender: TObject);
+var
+  i: Integer;
+begin
+  if MessageDlg('Nyt projekt', 'Nulstil alle moduler til standardværdier?', mtConfirmation,
+    [mbYes, mbNo], 0) <> mrYes then Exit;
+  for i := 0 to High(FModules) do
+    FModules[i].ResetToDefaults;
+  FProjectFile := '';
+  UpdateCaption;
+  SetStatus('Nyt projekt oprettet.');
+end;
+
+procedure TMainForm.SaveProject(const FileName: string);
+var
+  Root, Mods, Settings, Sub: TJSONObject;
+  i: Integer;
+begin
+  Root := NewProjectJSON;
+  try
+    Settings := TJSONObject.Create;
+    Settings.Add('rSeries', ESeriesNames[TESeries(cbSeries.ItemIndex)]);
+    Settings.Add('activeTab', FPages.ActivePageIndex);
+    Root.Add('settings', Settings);
+    Mods := JSONGetObject(Root, 'modules');
+    for i := 0 to High(FModules) do
+    begin
+      Sub := TJSONObject.Create;
+      FModules[i].SaveState(Sub);
+      Mods.Add(FModules[i].ModuleID, Sub);
+    end;
+    SaveJSONFile(Root, FileName);
+  finally
+    Root.Free;
+  end;
+  FProjectFile := FileName;
+  UpdateCaption;
+  SetStatus('Projekt gemt: ' + FileName);
+end;
+
+procedure TMainForm.LoadProject(const FileName: string);
+var
+  Root, Mods, Settings: TJSONObject;
+  i: Integer;
+begin
+  Root := LoadJSONFile(FileName);
+  try
+    Settings := JSONGetObject(Root, 'settings');
+    if Settings <> nil then
+    begin
+      cbSeries.ItemIndex := Ord(ESeriesFromName(JSONGetStr(Settings, 'rSeries', 'E96'), esE96));
+      SeriesChanged(nil);
+    end;
+    Mods := JSONGetObject(Root, 'modules');
+    for i := 0 to High(FModules) do
+      FModules[i].LoadState(JSONGetObject(Mods, FModules[i].ModuleID));
+    if Settings <> nil then
+      FPages.ActivePageIndex := EnsureRange(JSONGetInt(Settings, 'activeTab', 0), 0, FPages.PageCount - 1);
+  finally
+    Root.Free;
+  end;
+  FProjectFile := FileName;
+  UpdateCaption;
+  SetStatus('Projekt indlæst: ' + FileName);
+end;
+
+procedure TMainForm.OpenClick(Sender: TObject);
+var
+  D: TOpenDialog;
+begin
+  D := TOpenDialog.Create(Self);
+  try
+    D.Title := 'Åbn EE-Suite Pro projekt';
+    D.Filter := 'EE-Suite projekt (*.eeproj.json;*.json)|*.eeproj.json;*.json|Alle filer|*';
+    if not D.Execute then Exit;
+    try
+      LoadProject(D.FileName);
+    except
+      on E: Exception do
+        MessageDlg('Fejl ved indlæsning', E.Message, mtError, [mbOK], 0);
+    end;
+  finally
+    D.Free;
+  end;
+end;
+
+procedure TMainForm.SaveClick(Sender: TObject);
+begin
+  if FProjectFile = '' then
+    SaveAsClick(Sender)
+  else
+    try
+      SaveProject(FProjectFile);
+    except
+      on E: Exception do
+        MessageDlg('Fejl ved gem', E.Message, mtError, [mbOK], 0);
+    end;
+end;
+
+procedure TMainForm.SaveAsClick(Sender: TObject);
+var
+  F: string;
+begin
+  if not AskSaveFile('Gem projekt', 'EE-Suite projekt (*.eeproj.json)|*.eeproj.json|JSON (*.json)|*.json',
+    'eeproj.json', 'projekt.eeproj.json', F) then Exit;
+  try
+    SaveProject(F);
+  except
+    on E: Exception do
+      MessageDlg('Fejl ved gem', E.Message, mtError, [mbOK], 0);
+  end;
+end;
+
+{ ------------------------------------------------------------- eksport -- }
+
+procedure TMainForm.ExportSpiceClick(Sender: TObject);
+var
+  M: TEEModuleFrame;
+  N: TSpiceNetlist;
+  F: string;
+begin
+  M := ActiveModule;
+  if (M = nil) or not M.SupportsSpice then
+  begin
+    if FMod1.SupportsSpice then
+    begin
+      M := FMod1;
+      SetStatus('Aktivt faneblad har ingen netliste – eksporterer Modul 1.');
+    end
+    else
+    begin
+      MessageDlg('SPICE', 'Der er intet gyldigt design at eksportere.', mtInformation, [mbOK], 0);
+      Exit;
+    end;
+  end;
+  if not AskSaveFile('Eksportér SPICE-netliste', 'SPICE netliste (*.cir)|*.cir|Alle filer|*',
+    'cir', 'eesuite_' + M.ModuleID + '.cir', F) then Exit;
+  N := TSpiceNetlist.Create(M.ModuleTitle);
+  try
+    M.BuildSpice(N);
+    N.SaveToFile(F);
+    SetStatus('SPICE-netliste gemt: ' + F);
+  finally
+    N.Free;
+  end;
+end;
+
+function TMainForm.CollectBOM: TBOMList;
+var
+  i: Integer;
+begin
+  Result := nil;
+  for i := 0 to High(FModules) do
+    if FModules[i].SupportsBOM then
+      FModules[i].BuildBOM(Result);
+end;
+
+procedure TMainForm.ExportBOMCSVClick(Sender: TObject);
+var
+  B: TBOMList;
+  F: string;
+begin
+  B := CollectBOM;
+  if Length(B) = 0 then
+  begin
+    MessageDlg('BOM', 'Ingen komponenter at eksportere.', mtInformation, [mbOK], 0);
+    Exit;
+  end;
+  if not AskSaveFile('Eksportér BOM (CSV)', 'CSV (*.csv)|*.csv', 'csv', 'eesuite_bom.csv', F) then Exit;
+  SaveTextFile(F, BOMToCSV(B, True));
+  SetStatus(Format('BOM (CSV) gemt: %s – %d komponenter', [F, Length(B)]));
+end;
+
+procedure TMainForm.ExportBOMMDClick(Sender: TObject);
+var
+  B: TBOMList;
+  F: string;
+begin
+  B := CollectBOM;
+  if Length(B) = 0 then
+  begin
+    MessageDlg('BOM', 'Ingen komponenter at eksportere.', mtInformation, [mbOK], 0);
+    Exit;
+  end;
+  if not AskSaveFile('Eksportér BOM (Markdown)', 'Markdown (*.md)|*.md', 'md', 'eesuite_bom.md', F) then Exit;
+  SaveTextFile(F, BOMToMarkdown(B, EESuiteAppName + ' – Stykliste', True) + LineEnding +
+    '## Pr. trin' + LineEnding + LineEnding +
+    StringReplace(BOMToMarkdown(B, 'Detaljeret', False), '# Detaljeret', '', []));
+  SetStatus(Format('BOM (Markdown) gemt: %s – %d komponenter', [F, Length(B)]));
+end;
+
+procedure TMainForm.ExportHeaderClick(Sender: TObject);
+var
+  H: TCHeaderWriter;
+  F, Base: string;
+  i: Integer;
+begin
+  if not AskSaveFile('Eksportér C99 header', 'C header (*.h)|*.h', 'h', 'eesuite_config.h', F) then Exit;
+  Base := ChangeFileExt(ExtractFileName(F), '');
+  H := TCHeaderWriter.Create(Base + '_H', EESuiteAppName + ' – konstanter og filterkoefficienter');
+  try
+    for i := 0 to High(FModules) do
+      if FModules[i].SupportsCHeader then
+        FModules[i].BuildCHeader(H);
+    H.SaveToFile(F);
+    SetStatus('C-header gemt: ' + F);
+  finally
+    H.Free;
+  end;
+end;
+
+{ ------------------------------------------------------------- diverse -- }
+
+procedure TMainForm.ExitClick(Sender: TObject);
+begin
+  Close;
+end;
+
+procedure TMainForm.ToolsClick(Sender: TObject);
+begin
+  FPages.ActivePage := TTabSheet(FTools.Parent);
+end;
+
+procedure TMainForm.AboutClick(Sender: TObject);
+begin
+  MessageDlg('Om ' + EESuiteAppName,
+    EESuiteAppName + ' ' + EESuiteVersion + LineEnding +
+    'Hardware, Analog, RF & PCB Engineering Suite' + LineEnding + LineEnding +
+    'Free Pascal / Lazarus (LCL, FCL, TAChart) – ingen tredjepartspakker.' + LineEnding +
+    'Moduler:' + LineEnding +
+    '  1  Op-amp & aktive filtre' + LineEnding +
+    '  2  High-speed PCB & signalintegritet' + LineEnding +
+    '  3  PDN & switch-mode-strømforsyninger' + LineEnding +
+    '  4  EMC, EMI & ESD' + LineEnding +
+    '  5  Højspænding & isolation' + LineEnding +
+    '  6  RF, impedanstilpasning & link budget' + LineEnding + LineEnding +
+    'Indtastning: ingeniørnotation 4k7, 2u2, 100n, 10M, 50m, 15p.',
+    mtInformation, [mbOK], 0);
+end;
+
+procedure TMainForm.SeriesChanged(Sender: TObject);
+var
+  i: Integer;
+  S: TESeries;
+begin
+  S := TESeries(Max(0, cbSeries.ItemIndex));
+  for i := 0 to High(FModules) do
+    FModules[i].SetGlobalESeries(S);
+  SetStatus('Global E-serie for modstande: ' + ESeriesNames[S]);
+end;
+
+end.

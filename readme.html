@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="da" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EE-Suite Pro – Dokumentation (Etape 5)</title>
+  <meta name="description" content="EE-Suite Pro – Hardware, Analog, RF &amp; PCB Engineering Suite i Free Pascal / Lazarus." />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#eff6ff',
+              100: '#dbeafe',
+              200: '#bfdbfe',
+              500: '#3b82f6',
+              600: '#2563eb',
+              700: '#1d4ed8',
+              800: '#1e40af',
+              900: '#1e3a8a',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    .bg-tech-grid {
+      background-image:
+        linear-gradient(to right, rgba(148, 163, 184, 0.12) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.12) 1px, transparent 1px);
+      background-size: 32px 32px;
+    }
+    .nav-link.active {
+      color: #2563eb;
+      background-color: #eff6ff;
+      border-left-color: #2563eb;
+      font-weight: 600;
+    }
+    @media print {
+      aside, header button, #mobile-menu { display: none !important; }
+      main { max-width: 100% !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased selection:bg-brand-100 selection:text-brand-900">
+
+  <!-- Topbar -->
+  <header class="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur">
+    <div class="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+      <div class="flex items-center gap-3">
+        <div class="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-900 text-sm font-bold text-white shadow-sm">
+          EE
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="text-base font-bold tracking-tight text-slate-900">EE-Suite Pro</span>
+            <span class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
+              Etape 5 (komplet)
+            </span>
+          </div>
+          <p class="hidden text-xs text-slate-500 sm:block">Hardware, Analog, RF &amp; PCB Engineering Suite</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <span class="hidden rounded-md bg-slate-100 px-2.5 py-1 font-mono text-xs font-medium text-slate-600 md:inline-block">
+          Free Pascal / Lazarus • LCL + FCL + TAChart
+        </span>
+        <button
+          id="menu-toggle"
+          type="button"
+          aria-label="Åbn navigation"
+          class="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-100 hover:text-slate-900 lg:hidden"
+        >
+          <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobilnavigation -->
+    <nav id="mobile-menu" class="hidden border-t border-slate-200 bg-white px-4 py-3 lg:hidden">
+      <ul class="grid grid-cols-2 gap-1 text-sm">
+        <li><a href="#anvendelser" class="block rounded-md px-3 py-1.5 text-slate-700 hover:bg-slate-100">Indledning &amp; anvendelser</a></li>
+        <li><a href="#filstruktur" class="block rounded-md px-3 py-1.5 text-slate-700 hover:bg-slate-100">Filstruktur</a></li>
+        <li><a href="#opsaetning" class="block rounded-md px-3 py-1.5 text-slate-700 hover:bg-slate-100">Opsætning i Lazarus</a></li>
+        <li><a href="#modul-1" class="block rounded-md px-3 py-1.5 text-slate-700 hover:bg-slate-100">Modul 1: Op-amp &amp; filtre</a></li>
+        <li><a href="#modul-2" class="block rounded-md px-3 py-1.5 text-slate-700 hover:bg-slate-100">Modul 2: PCB &amp; SI</a></li>
+        <li><a href="#modul-3" class="block rounded-md px-3 py-1.5 text-slate-700 hover:bg-slate-100">Modul 3: PDN &amp; SMPS</a></li>
+        <li><a href="#modul-4" class="block rounded-md px-3 py-1.5 text-slate-700 hover:bg-slate-100">Modul 4: EMC &amp; ESD</a></li>
+        <li><a href="#modul-5" class="block rounded-md px-3 py-1.5 text-slate-700 hover:bg-slate-100">Modul 5: HV &amp; Isolation</a></li>
+        <li><a href="#modul-6" class="block rounded-md px-3 py-1.5 text-slate-700 hover:bg-slate-100">Modul 6: RF &amp; Link</a></li>
+        <li><a href="#verifikation" class="block rounded-md px-3 py-1.5 text-slate-700 hover:bg-slate-100">Verifikation</a></li>
+        <li><a href="#begraensninger" class="block rounded-md px-3 py-1.5 text-slate-700 hover:bg-slate-100">Kendte begrænsninger</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <!-- Hero -->
+  <section class="relative overflow-hidden border-b border-slate-800 bg-slate-950 text-white">
+    <div class="bg-tech-grid absolute inset-0 opacity-40"></div>
+    <div class="relative mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8 lg:py-16">
+      <div class="max-w-3xl">
+        <div class="mb-4 inline-flex items-center gap-2 rounded-full border border-brand-500/30 bg-brand-500/10 px-3 py-1 text-xs font-medium text-brand-200">
+          <span>Dokumentation</span>
+          <span class="text-brand-500">•</span>
+          <span>100 % kodebaseret GUI (ingen .lfm)</span>
+        </div>
+        <h1 class="text-3xl font-extrabold tracking-tight text-white sm:text-4xl lg:text-5xl">
+          EE-Suite Pro – Etape 5 (komplet)
+        </h1>
+        <p class="mt-4 text-lg leading-relaxed text-slate-300">
+          Hardware, Analog, RF &amp; PCB Engineering Suite i Free Pascal / Lazarus.
+          100 % kodebaseret GUI (ingen <code class="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-sm text-sky-300">.lfm</code>), kun <code class="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-sm text-sky-300">LCL</code> + <code class="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-sm text-sky-300">FCL</code> + <code class="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-sm text-sky-300">TAChart</code>.
+        </p>
+
+        <div class="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div class="rounded-xl border border-slate-800 bg-slate-900/80 p-3.5">
+            <div class="text-2xl font-bold text-white">6</div>
+            <div class="text-xs text-slate-400">Ingeniørmoduler</div>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-slate-900/80 p-3.5">
+            <div class="text-2xl font-bold text-white">26</div>
+            <div class="text-xs text-slate-400">Projektfiler &amp; units</div>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-slate-900/80 p-3.5">
+            <div class="text-2xl font-bold text-white">3.600</div>
+            <div class="text-xs text-slate-400">Verificerede filtertests</div>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-slate-900/80 p-3.5">
+            <div class="text-2xl font-bold text-white">0 %</div>
+            <div class="text-xs text-slate-400">CPU i hvile</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Hovedindhold med sidepanel -->
+  <div class="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+    <div class="lg:grid lg:grid-cols-12 lg:gap-10">
+
+      <!-- Sticky venstremenu -->
+      <aside class="hidden lg:col-span-3 lg:block">
+        <nav aria-label="Indholdsfortegnelse" class="sticky top-24 space-y-1">
+          <p class="mb-3 px-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+            Indhold
+          </p>
+          <a href="#anvendelser" class="nav-link block border-l-2 border-transparent px-3 py-2 text-sm text-slate-600 transition hover:bg-slate-100 hover:text-slate-900">Indledning &amp; anvendelser</a>
+          <a href="#filstruktur" class="nav-link block border-l-2 border-transparent px-3 py-2 text-sm text-slate-600 transition hover:bg-slate-100 hover:text-slate-900">Filstruktur</a>
+          <a href="#opsaetning" class="nav-link block border-l-2 border-transparent px-3 py-2 text-sm text-slate-600 transition hover:bg-slate-100 hover:text-slate-900">Opsætning i Lazarus</a>
+          <div class="pt-3 pb-1 px-3 text-xs font-semibold uppercase tracking-wider text-slate-400">Moduler</div>
+          <a href="#modul-1" class="nav-link block border-l-2 border-transparent px-3 py-2 text-sm text-slate-600 transition hover:bg-slate-100 hover:text-slate-900">1. Op-amp &amp; aktive filtre</a>
+          <a href="#modul-2" class="nav-link block border-l-2 border-transparent px-3 py-2 text-sm text-slate-600 transition hover:bg-slate-100 hover:text-slate-900">2. High-Speed PCB &amp; SI</a>
+          <a href="#modul-3" class="nav-link block border-l-2 border-transparent px-3 py-2 text-sm text-slate-600 transition hover:bg-slate-100 hover:text-slate-900">3. PDN &amp; Power Electronics</a>
+          <a href="#modul-4" class="nav-link block border-l-2 border-transparent px-3 py-2 text-sm text-slate-600 transition hover:bg-slate-100 hover:text-slate-900">4. EMC, EMI &amp; ESD</a>
+          <a href="#modul-5" class="nav-link block border-l-2 border-transparent px-3 py-2 text-sm text-slate-600 transition hover:bg-slate-100 hover:text-slate-900">5. High Voltage &amp; Isolation</a>
+          <a href="#modul-6" class="nav-link block border-l-2 border-transparent px-3 py-2 text-sm text-slate-600 transition hover:bg-slate-100 hover:text-slate-900">6. RF &amp; link budget</a>
+          <div class="pt-3 pb-1 px-3 text-xs font-semibold uppercase tracking-wider text-slate-400">Kvalitet</div>
+          <a href="#verifikation" class="nav-link block border-l-2 border-transparent px-3 py-2 text-sm text-slate-600 transition hover:bg-slate-100 hover:text-slate-900">Verifikation</a>
+          <a href="#begraensninger" class="nav-link block border-l-2 border-transparent px-3 py-2 text-sm text-slate-600 transition hover:bg-slate-100 hover:text-slate-900">Kendte begrænsninger</a>
+        </nav>
+      </aside>
+
+      <!-- Indholdskolonne -->
+      <main class="space-y-12 lg:col-span-9">
+
+        <!-- Indledning & anvendelser -->
+        <section id="anvendelser" class="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <span class="rounded-md bg-slate-900 px-2.5 py-1 font-mono text-xs font-semibold text-white">INDLEDNING</span>
+            <h2 class="text-2xl font-bold tracking-tight text-slate-900">Hvad kan en ingeniør bruge EE-Suite Pro til?</h2>
+          </div>
+
+          <p class="mt-4 text-sm leading-relaxed text-slate-700 sm:text-base">
+            <strong>EE-Suite Pro</strong> fungerer som en samlet offline ingeniørværktøjskasse, der dækker hele kæden fra indledende dimensionering og fysisk analyse til simulering, stykliste og firmware-eksport på tværs af seks tekniske fagområder. Nedenfor ses den komplette oversigt over anvendelser i den daglige hardwareudvikling.
+          </p>
+
+          <div class="mt-6 space-y-6">
+
+            <!-- 1 -->
+            <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-5">
+              <h3 class="text-base font-bold text-slate-900">1. Analogt kredsløbsdesign, aktive filtre og op-amp-koblinger (Modul 1)</h3>
+              <ul class="mt-3 space-y-2 text-sm leading-relaxed text-slate-700 list-disc pl-5 marker:text-brand-500">
+                <li><strong class="text-slate-900">Syntetisere aktive filtre:</strong> Designe lavpas-, højpas-, båndpas- og båndstopfiltre (Butterworth, Chebyshev I, Bessel, Invers Chebyshev og Elliptisk) med manuel eller automatisk beregning af filterorden ud fra specifikationen.</li>
+                <li><strong class="text-slate-900">Vælge og realisere filtertopologier:</strong> Opbygge kredsløb som Sallen-Key, MFB, inverterende 1. orden, KHN state-variable, Tow-Thomas biquad og Twin-T notch (med bootstrap-Q).</li>
+                <li><strong class="text-slate-900">Optimere praktiske komponentværdier:</strong> Låse kondensator- eller modstandsværdier, afrunde til valgt E-serie, Q-sortere kaskadetrin og fordele forstærkningen (gain) optimalt over trinene.</li>
+                <li><strong class="text-slate-900">Simulere det faktiske kredsløb (MNA):</strong> Analysere filteret med de valgte E-serie-komponenter samt enten ideel op-amp eller GBW-model og aflæse Bode-plot, group delay, step-respons og pol/nul-diagram.</li>
+                <li><strong class="text-slate-900">Vurdere produktionstolerancer:</strong> Køre Monte Carlo-simuleringer med uniform eller gaussisk komponentfordeling og se den resulterende spredning som envelope i Bode-plottet.</li>
+                <li><strong class="text-slate-900">Digitalisere analoge filtre:</strong> Omsætte det analoge filter til digitale biquad-koefficienter (standard- og CMSIS-format) via bilineær transformation til brug i DSP eller mikrokontrollere.</li>
+                <li><strong class="text-slate-900">Dimensionere 13 standard op-amp-koblinger:</strong> Beregne inverterende, ikke-inverterende, summerende og differensforstærkere, instrumenteringsforstærkere, transimpedansforstærkere (TIA), current-sense, Howland-strømpumper, præcisionsensrettere, peak-detektorer, komparatorer med hysterese, kredsløbsstøj samt R<sub>iso</sub>-stabilisering ved kapacitiv last.</li>
+              </ul>
+            </div>
+
+            <!-- 2 -->
+            <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-5">
+              <h3 class="text-base font-bold text-slate-900">2. High-Speed PCB-layout, transmissionslinjer og signalintegritet (Modul 2)</h3>
+              <ul class="mt-3 space-y-2 text-sm leading-relaxed text-slate-700 list-disc pl-5 marker:text-brand-500">
+                <li><strong class="text-slate-900">Beregne kontrolleret impedans:</strong> Bestemme Z<sub>0</sub>, Z<sub>diff</sub>, Z<sub>0e</sub>, Z<sub>0o</sub>, ε<sub>eff</sub> og forsinkelse (ps/mm) for microstrip, embedded microstrip, stripline, asymmetrisk stripline, edge-coupled (microstrip og stripline), broadside-coupled stripline og GCPW.</li>
+                <li><strong class="text-slate-900">Syntetisere lederbredder:</strong> Beregne den nødvendige lederbredde ud fra en ønsket målimpedans med korrektion for loddemaske (solder mask) og kobberruhed (Hammerstad, Groisse, Huray).</li>
+                <li><strong class="text-slate-900">Verificere tværsnit med 2D-feltløser:</strong> Køre den indbyggede numeriske 2D Laplace-feltløser (ikke-uniformt gitter, SOR) for høj nøjagtighed på både enkelt- og koblede ledere samt broadside-geometrier.</li>
+                <li><strong class="text-slate-900">Analysere højfrekvenstab og S-parametre:</strong> Beregne leder- og dielektrisk tab (dB/in) samt S<sub>21</sub> og S<sub>11</sub> op til 20 GHz (Wheeler inkrementel induktans, skin-effekt, Djordjevic-Sarkar eller konstant tanδ).</li>
+                <li><strong class="text-slate-900">Håndtere timing og skew:</strong> Estimere fiber weave skew ud fra glasvæv og rotationsvinkel (Lichtenecker-blanding) samt designe længdematchede meander-strukturer med beregning af U-sving og koblingsfejl.</li>
+                <li><strong class="text-slate-900">Dimensionere strømbæreevne og fusing:</strong> Beregne lederbredde og temperaturstigning efter IPC-2152 (korrigeret for printtykkelse, kobbervægt, planafstand, substrat og luft/vakuum) samt spændingsfald (ΔV), effekttab (I²R), Onderdonk fusing-strøm og sammenligning med IPC-2221.</li>
+                <li><strong class="text-slate-900">Karakterisere vias:</strong> Beregne via-induktans (L), kapacitans (C), resonansfrekvens, TDR-impedans, stub-|S<sub>21</sub>|, antipad, λ/20-stitching-afstand, via-arrays (Grover gensidig induktans) og termiske vias.</li>
+                <li><strong class="text-slate-900">Designe planare spiralspoler:</strong> Beregne induktans (Mohan og Wheeler), Q-faktor med skin-effekt og selvresonansfrekvens (SRF) for cirkulære, kvadratiske og hexagonale printspoler.</li>
+              </ul>
+            </div>
+
+            <!-- 3 -->
+            <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-5">
+              <h3 class="text-base font-bold text-slate-900">3. Strømforsyning, PDN, SMPS og termisk design (Modul 3)</h3>
+              <ul class="mt-3 space-y-2 text-sm leading-relaxed text-slate-700 list-disc pl-5 marker:text-brand-500">
+                <li><strong class="text-slate-900">Designe lavimpedans PDN:</strong> Beregne målimpedans (Z<sub>target</sub>) og analysere |Z(f)| op til 1 GHz med op til 12 kondensatorbanker (antal, C, ESR, ESL, L<sub>mount</sub>), VRM-model (R+L) samt plan-par som lumped kapacitans eller Okoshi/Lei kavitetsmodel, inkl. identifikation af antiresonanser og overtrædelser af Z<sub>target</sub>.</li>
+                <li><strong class="text-slate-900">Dimensionere SMPS-effekttrin:</strong> Beregne synkron buck, boost, inverterende buck-boost og flyback i både CCM og DCM over V<sub>in,min/nom/max</sub> — herunder spoleværdi, duty cycle med tab, top- og RMS-strømme (spole, switch, ensretter, kondensatorer), spændingsstress, ripple fra C/ESR/ESL, krav til C<sub>min</sub>/ESR<sub>max</sub>/ESL<sub>max</sub>, flyback-omsætning, tabsbudget og strømkurver.</li>
+                <li><strong class="text-slate-900">Kompensere reguleringssløjfer:</strong> Dimensionere Type II- og Type III-kompensatorer (Venable K-faktor) til spændingsstyret PWM med E-serie-afrunding og aflæsning af faktisk krydsfrekvens (f<sub>c</sub>), fasemargin og forstærkningsmargin.</li>
+                <li><strong class="text-slate-900">Dimensionere RC-snubbere:</strong> Bestemme parasitisk L<sub>p</sub> og C<sub>p</sub> ud fra to resonansmålinger (f<sub>0</sub> og f<sub>1</sub> med kendt C<sub>add</sub>) eller direkte indtastning, beregne R<sub>s</sub>, C<sub>s</sub> og effekttab samt simulere ringning og oversving i tidsdomænet med og uden snubber.</li>
+                <li><strong class="text-slate-900">Udføre termisk analyse:</strong> Beregne stationær chiptemperatur (T<sub>J</sub>), påkrævet køleplade (R<sub>θSA</sub>) og maks. effekt samt simulere pulserende belastninger med et 4-leds Foster-netværk (Z<sub>th</sub>-kurver og T<sub>J</sub>(t)).</li>
+              </ul>
+            </div>
+
+            <!-- 4 -->
+            <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-5">
+              <h3 class="text-base font-bold text-slate-900">4. EMC, EMI, skærmning og ESD-beskyttelse (Modul 4)</h3>
+              <ul class="mt-3 space-y-2 text-sm leading-relaxed text-slate-700 list-disc pl-5 marker:text-brand-500">
+                <li><strong class="text-slate-900">Analysere signalers frekvensindhold:</strong> Beregne knæfrekvens (f<sub>knee</sub>), båndbredde, kritisk lederlængde og trapez-spektrum med knækpunkter og individuelle harmoniske.</li>
+                <li><strong class="text-slate-900">Estimere udstrålet emission:</strong> Beregne differential-mode-udstråling fra strømsløjfer og common-mode-udstråling fra kabler direkte op mod grænsekurverne i CISPR 32 og FCC Part 15 (Klasse A og B) omregnet til valgt måleafstand, inkl. maks. tilladt CM-strøm og værste margin.</li>
+                <li><strong class="text-slate-900">Vurdere crosstalk:</strong> Beregne NEXT og FEXT for koblede microstrip- og stripline-ledere og se koblingen som funktion af afstand/bredde-forholdet.</li>
+                <li><strong class="text-slate-900">Dimensionere elektromagnetisk skærmning:</strong> Beregne absorption, refleksion og multirefleksion (Schelkunoff) for kobber, aluminium, stål, mu-metal m.fl. i elektrisk nærfelt, magnetisk nærfelt og fjernfelt — kombineret med dæmpningstab fra slidser og hulmønstre.</li>
+                <li><strong class="text-slate-900">Vælge og simulere EMC-filtre:</strong> Fitte en RLC-model til ferritperler (inkl. DC-bias-tab, indsætningstab, LC-resonans med shunt-kondensator og R<sub>dc</sub>-tab) samt dimensionere common-mode-drosler (CM-induktans, SRF, lækinduktans som DM-filter og kontrol mod kernemætning).</li>
+                <li><strong class="text-slate-900">Simulere ESD-beskyttelse:</strong> Køre tidsdomænesimulering af IEC 61000-4-2-pulser (niveau 1–4, kontakt/luft) gennem TVS-diode, printspor og IC-pin for at verificere klemmespænding, strøm og afsat energi, samt beregne gnistgab med feltforstærkning.</li>
+              </ul>
+            </div>
+
+            <!-- 5 -->
+            <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-5">
+              <h3 class="text-base font-bold text-slate-900">5. Højspænding og sikkerhedsisolation (Modul 5)</h3>
+              <ul class="mt-3 space-y-2 text-sm leading-relaxed text-slate-700 list-disc pl-5 marker:text-brand-500">
+                <li><strong class="text-slate-900">Bestemme krybe- og luftafstande (creepage og clearance):</strong> Slå krav op og beregne trin for trin efter IEC 62368-1/60664-1, IEC 60601-1 (MOOP og MOPP), IEC 61010-1 og IPC-2221B ud fra arbejdsspænding, isolationsklasse, overspændingskategori, forureningsgrad, CTI og højdekorrektion.</li>
+                <li><strong class="text-slate-900">Dimensionere printudfræsninger:</strong> Kontrollere om en fræset slids eller rille tæller med i krybeafstanden (efter forureningsgradens X-værdi) og beregne, hvor langt slidsen skal forlænges forbi kobberet.</li>
+                <li><strong class="text-slate-900">Beregne gasgennemslag (Paschens lov):</strong> Finde gennemslagsspænding, Paschen-minimum og påkrævet elektrodeafstand for luft, N<sub>2</sub>, SF<sub>6</sub>, He, Ar, CO<sub>2</sub>, H<sub>2</sub> eller egen gas ved vilkårligt tryk eller højde (ICAO-standardatmosfære op til 32 km).</li>
+              </ul>
+            </div>
+
+            <!-- 6 -->
+            <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-5">
+              <h3 class="text-base font-bold text-slate-900">6. RF-design, impedanstilpasning og link budget (Modul 6)</h3>
+              <ul class="mt-3 space-y-2 text-sm leading-relaxed text-slate-700 list-disc pl-5 marker:text-brand-500">
+                <li><strong class="text-slate-900">Designe impedanstilpasningsnetværk:</strong> Syntetisere L-, Pi- og T-netværk til konjugeret tilpasning mellem kompleks kilde Z<sub>S</sub> og kompleks last Z<sub>L</sub>, afrunde til E-serie, analysere frekvensrespons (G<sub>T</sub>, |Γ|, −3 dB-båndbredde, indsætningstab, returtab, VSWR) med komponent-Q og følge tilpasningsvejen i et Smith-diagram.</li>
+                <li><strong class="text-slate-900">Beregne trådløse link budgets:</strong> Analysere EIRP, udbredelsestab (Friis fri-rum, log-afstand og to-stråle-model), modtaget effekt, støjtemperatur, støjgulv, SNR, E<sub>b</sub>/N<sub>0</sub>, følsomhed, fade margin, maksimal rækkevidde og 1. Fresnel-zone.</li>
+                <li><strong class="text-slate-900">Analysere RF-kaskader:</strong> Opstille op til 10 trin (G, NF, OIP3) og beregne samlet forstærkning, støjtal (Friis), støjtemperatur, IIP3/OIP3, det enkelte trins bidrag til støj og intermodulation, MDS, følsomhed, SFDR samt to-tone-niveaudiagram.</li>
+              </ul>
+            </div>
+
+            <!-- 7 -->
+            <div class="rounded-xl border border-brand-200 bg-brand-50/50 p-5">
+              <h3 class="text-base font-bold text-slate-900">7. Tværgående værktøjer, eksport og genbrug i udviklingsflowet</h3>
+              <ul class="mt-3 space-y-2 text-sm leading-relaxed text-slate-700 list-disc pl-5 marker:text-brand-600">
+                <li><strong class="text-slate-900">Håndtere ingeniørnotation og E-serier:</strong> Parse og konvertere værdier som <code class="rounded bg-white px-1 py-0.5 font-mono text-xs">4k7</code>, <code class="rounded bg-white px-1 py-0.5 font-mono text-xs">4R7</code>, <code class="rounded bg-white px-1 py-0.5 font-mono text-xs">100n</code>, <code class="rounded bg-white px-1 py-0.5 font-mono text-xs">1Meg</code> og <code class="rounded bg-white px-1 py-0.5 font-mono text-xs">µ</code>/<code class="rounded bg-white px-1 py-0.5 font-mono text-xs">Ω</code> samt finde nærmeste standardværdi i E6–E192 eller den mest nøjagtige 2-komponent serie-/parallelkombination (også med én låst komponentværdi fra lageret).</li>
+                <li><strong class="text-slate-900">Eksportere til kredsløbssimulering (SPICE):</strong> Generere køreklare <code class="rounded bg-white px-1 py-0.5 font-mono text-xs">.cir</code>-netlister til både LTspice og ngspice for aktive filtre, RLGC-transmissionslinjer, PDN-netværk, SMPS-kompensatorer, ESD-/perlefiltre og RF-tilpasningsnetværk.</li>
+                <li><strong class="text-slate-900">Generere styklister (BOM):</strong> Eksportere fulde eller konsoliderede styklister i CSV- og Markdown-format klar til indkøb og dokumentation.</li>
+                <li><strong class="text-slate-900">Eksportere direkte til firmware (C99):</strong> Generere C-headerfiler (<code class="rounded bg-white px-1 py-0.5 font-mono text-xs">.h</code>) med SI-konstanter (<code class="rounded bg-white px-1 py-0.5 font-mono text-xs">#define</code>) og digitale filterarrays (<code class="rounded bg-white px-1 py-0.5 font-mono text-xs">static const float</code>) med C++-kompatibel <code class="rounded bg-white px-1 py-0.5 font-mono text-xs">extern "C"</code>-wrapper.</li>
+                <li><strong class="text-slate-900">Gemme og dele samlede projekter:</strong> Arkivere alle modulers opsætning og parametre i én struktureret JSON-projektfil til designreviews og genbrug.</li>
+                <li><strong class="text-slate-900">Genbruge motorerne i egen software:</strong> Indlejre samtlige beregnings- og kerneenheder (<code class="rounded bg-white px-1 py-0.5 font-mono text-xs">uEngine_*</code> og <code class="rounded bg-white px-1 py-0.5 font-mono text-xs">uCore_*</code>) direkte i kommandolinjeværktøjer eller automatiserede testprogrammer, da de er helt fri for GUI-afhængigheder.</li>
+              </ul>
+            </div>
+
+          </div>
+        </section>
+
+        <!-- Filstruktur -->
+        <section id="filstruktur" class="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+          <h2 class="text-2xl font-bold tracking-tight text-slate-900">Filstruktur</h2>
+          <p class="mt-2 text-sm text-slate-600">
+            Oversigt over samtlige projektfiler, kernebiblioteker, beregningsmotorer og brugergrænseflade-enheder.
+          </p>
+
+          <div class="mt-6 overflow-x-auto rounded-xl border border-slate-200">
+            <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+              <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-600">
+                <tr>
+                  <th scope="col" class="px-4 py-3">Fil</th>
+                  <th scope="col" class="px-4 py-3">Indhold</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 bg-white">
+                <tr class="hover:bg-slate-50/70"><td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-medium text-brand-700">EESuitePro.lpi</td><td class="px-4 py-2.5 text-slate-700">Lazarus-projekt (åbn denne)</td></tr>
+                <tr class="hover:bg-slate-50/70"><td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-medium text-brand-700">EESuitePro.lpr</td><td class="px-4 py-2.5 text-slate-700">Program-entry, High-DPI (<code class="rounded bg-slate-100 px-1 py-0.5 font-mono text-xs">Application.Scaled</code>)</td></tr>
+                <tr class="hover:bg-slate-50/70"><td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-medium text-brand-700">uCore_UnitParser.pas</td><td class="px-4 py-2.5 text-slate-700">Parsing/formattering af ingeniørværdier (4k7, 4R7, 100n, 1Meg, µ/Ω, komma-decimal), SPICE-format</td></tr>
+                <tr class="hover:bg-slate-50/70"><td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-medium text-brand-700">uCore_ESeries.pas</td><td class="px-4 py-2.5 text-slate-700">E6–E192, nærmeste/op/ned, afvigelse, bedste serie/parallel-kombination</td></tr>
+                <tr class="hover:bg-slate-50/70"><td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-medium text-brand-700">uCore_DSP.pas</td><td class="px-4 py-2.5 text-slate-700">Kompleks matematik, polynomier og rødder, SOS-kaskader, sweep, group delay, step-respons, FFT, bilinear transform</td></tr>
+                <tr class="hover:bg-slate-50/70"><td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-medium text-brand-700">uCore_Export.pas</td><td class="px-4 py-2.5 text-slate-700">SPICE-netliste, C-header-writer, BOM (CSV/Markdown), JSON-projektfiler</td></tr>
+                <tr class="hover:bg-slate-50/70"><td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-medium text-brand-700">uEngine_Mod1_FilterOpAmp.pas</td><td class="px-4 py-2.5 text-slate-700">Modul 1 motor: filterprototyper, syntese af kredsløb, MNA-løser, Monte Carlo, eksport, op-amp-bibliotek</td></tr>
+                <tr class="hover:bg-slate-50/70"><td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-medium text-brand-700">uEngine_Mod2_FieldSolver.pas</td><td class="px-4 py-2.5 text-slate-700">Modul 2: 2D Laplace-feltløser (ikke-uniformt gitter, SOR) for enkelt- og koblede linjer</td></tr>
+                <tr class="hover:bg-slate-50/70"><td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-medium text-brand-700">uEngine_Mod2_PCBSI.pas</td><td class="px-4 py-2.5 text-slate-700">Modul 2: impedans (lukkede formler), tab/S-parametre, ruhed, fiber weave skew, meander, RLGC</td></tr>
+                <tr class="hover:bg-slate-50/70"><td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-medium text-brand-700">uEngine_Mod2_Thermal.pas</td><td class="px-4 py-2.5 text-slate-700">Modul 2: IPC-2152/IPC-2221-strømbæreevne, Onderdonk fusing, vias, spiralspoler</td></tr>
+                <tr class="hover:bg-slate-50/70"><td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-medium text-brand-700">uUI_Mod2_PCBSI.pas</td><td class="px-4 py-2.5 text-slate-700">Modul 2 GUI: seks faner (impedans, tab, timing, strøm, vias, spiralspole)</td></tr>
+                <tr class="hover:bg-slate-50/70"><td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-medium text-brand-700">uEngine_Mod3_PDN.pas</td><td class="px-4 py-2.5 text-slate-700">Modul 3: målimpedans, kondensatorbanker, VRM, plan-par (lumped og kavitetsmodel), antiresonanser</td></tr>
+                <tr class="hover:bg-slate-50/70"><td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-medium text-brand-700">uEngine_Mod3_SMPS.pas</td><td class="px-4 py-2.5 text-slate-700">Modul 3: buck/boost/buck-boost/flyback (CCM/DCM), små-signal-plant, Type II/III-kompensation</td></tr>
+                <tr class="hover:bg-slate-50/70"><td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-medium text-brand-700">uEngine_Mod3_Power.pas</td><td class="px-4 py-2.5 text-slate-700">Modul 3: RC-snubber (måling eller L/C, ringe-simulering) og termisk kæde med Foster-netværk</td></tr>
+                <tr class="hover:bg-slate-50/70"><td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-medium text-brand-700">uUI_Mod3_PDNSMPS.pas</td><td class="px-4 py-2.5 text-slate-700">Modul 3 GUI: fem faner (PDN, SMPS-effekttrin, kompensation, snubber, termik)</td></tr>
+                <tr class="hover:bg-slate-50/70"><td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-medium text-brand-700">uEngine_Mod4_EMC.pas</td><td class="px-4 py-2.5 text-slate-700">Modul 4: knæfrekvens og trapez-spektrum, CISPR 32/FCC 15-grænser, DM/CM-udstråling, crosstalk (NEXT/FEXT), skærmning (Schelkunoff + åbninger), ferritperle, CM-drossel</td></tr>
+                <tr class="hover:bg-slate-50/70"><td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-medium text-brand-700">uEngine_Mod4_ESD.pas</td><td class="px-4 py-2.5 text-slate-700">Modul 4: IEC 61000-4-2 Heidler-strømkilde, tidssimulering af ESD-netværk (TVS, spor, IC-pin), gnistgab</td></tr>
+                <tr class="hover:bg-slate-50/70"><td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-medium text-brand-700">uUI_Mod4_EMC.pas</td><td class="px-4 py-2.5 text-slate-700">Modul 4 GUI: syv faner (knæfrekvens, udstråling, crosstalk, skærmning, ferritperle, CM-drossel, ESD)</td></tr>
+                <tr class="hover:bg-slate-50/70"><td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-medium text-brand-700">uEngine_Mod5_HV.pas</td><td class="px-4 py-2.5 text-slate-700">Modul 5: creepage/clearance efter IEC 62368-1/60664-1, IEC 60601-1, IEC 61010-1 og IPC-2221B, højdekorrektion, slidser, Paschen</td></tr>
+                <tr class="hover:bg-slate-50/70"><td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-medium text-brand-700">uUI_Mod5_HV.pas</td><td class="px-4 py-2.5 text-slate-700">Modul 5 GUI: tre faner (creepage &amp; clearance, slids/fræsning, Paschen)</td></tr>
+                <tr class="hover:bg-slate-50/70"><td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-medium text-brand-700">uEngine_Mod6_Match.pas</td><td class="px-4 py-2.5 text-slate-700">Modul 6: L-, Pi- og T-tilpasning fra kompleks Z_S til Z_L, E-serie, ABCD-frekvensrespons, Smith-vej</td></tr>
+                <tr class="hover:bg-slate-50/70"><td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-medium text-brand-700">uEngine_Mod6_Link.pas</td><td class="px-4 py-2.5 text-slate-700">Modul 6: link budget (Friis, log-afstand, to-stråle) og kaskade (Friis' støjformel, IIP3/OIP3, SFDR)</td></tr>
+                <tr class="hover:bg-slate-50/70"><td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-medium text-brand-700">uUI_Mod6_RF.pas</td><td class="px-4 py-2.5 text-slate-700">Modul 6 GUI: tre faner (impedanstilpasning med Smith-diagram, link budget, kaskade)</td></tr>
+                <tr class="hover:bg-slate-50/70"><td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-medium text-brand-700">uUI_ModuleBase.pas</td><td class="px-4 py-2.5 text-slate-700">Fælles basisklasse for moduler + DPI-hjælpere, edit-felter, TAChart-opsætning (log-akse)</td></tr>
+                <tr class="hover:bg-slate-50/70"><td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-medium text-brand-700">uUI_Mod1_FilterOpAmp.pas</td><td class="px-4 py-2.5 text-slate-700">Modul 1 GUI: filterdesigner og op-amp-bibliotek</td></tr>
+                <tr class="hover:bg-slate-50/70"><td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-medium text-brand-700">uUI_Tools.pas</td><td class="px-4 py-2.5 text-slate-700">Værktøjsfane: enhedsparser og E-serie-lommeregner</td></tr>
+                <tr class="hover:bg-slate-50/70"><td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-medium text-brand-700">uMainForm.pas</td><td class="px-4 py-2.5 text-slate-700">Hovedvindue: menu, global toolbar, faner for alle 6 moduler</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="mt-5 rounded-xl border border-brand-200 bg-brand-50/70 px-4 py-3 text-sm text-brand-900">
+            <strong>Arkitekturnote:</strong> Motor-units (<code class="rounded bg-white/80 px-1.5 py-0.5 font-mono text-xs">uEngine_*</code>, <code class="rounded bg-white/80 px-1.5 py-0.5 font-mono text-xs">uCore_*</code>) har ingen afhængighed til LCL-GUI og kan genbruges i konsol-/testprogrammer.
+          </div>
+        </section>
+
+        <!-- Opsætning i Lazarus -->
+        <section id="opsaetning" class="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+          <h2 class="text-2xl font-bold tracking-tight text-slate-900">Opsætning i Lazarus</h2>
+          <ol class="mt-5 space-y-3 text-sm leading-relaxed text-slate-700">
+            <li class="flex gap-3">
+              <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white">1</span>
+              <span>Lazarus 2.2 eller nyere (testet med Lazarus 3.0 / FPC 3.2.2).</span>
+            </li>
+            <li class="flex gap-3">
+              <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white">2</span>
+              <span>Åbn <code class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-900">EESuitePro.lpi</code> (<em>Projekt → Åbn projekt</em>).</span>
+            </li>
+            <li class="flex gap-3">
+              <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white">3</span>
+              <span>Tryk <kbd class="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 font-mono text-xs font-semibold text-slate-800 shadow-sm">F9</kbd>. Pakken <code class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-900">TAChartLazarusPkg</code> følger med Lazarus og er allerede angivet som afhængighed.</span>
+            </li>
+            <li class="flex gap-3">
+              <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white">4</span>
+              <span>Lazarus genererer selv <code class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-900">EESuitePro.res</code> ved første build.</span>
+            </li>
+          </ol>
+        </section>
+
+        <!-- Modul 1 -->
+        <section id="modul-1" class="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <span class="rounded-md bg-brand-600 px-2.5 py-1 font-mono text-xs font-semibold text-white">MODUL 1</span>
+            <h2 class="text-2xl font-bold tracking-tight text-slate-900">Op-amp &amp; aktive filtre</h2>
+          </div>
+
+          <ul class="mt-5 space-y-2.5 text-sm leading-relaxed text-slate-700 list-disc pl-5 marker:text-brand-500">
+            <li><strong class="text-slate-900">Filtre:</strong> lavpas, højpas, båndpas og båndstop. Typer: Butterworth, Chebyshev I, Bessel, Invers Chebyshev og Elliptisk. Ordenen kan sættes manuelt eller beregnes ud fra specifikationen.</li>
+            <li><strong class="text-slate-900">Topologier:</strong> Sallen-Key, MFB, inverterende 1. orden, KHN state-variable, Tow-Thomas og Twin-T notch (med bootstrap-Q).</li>
+            <li><strong class="text-slate-900">Komponentværdier:</strong> lås C eller lås R, og afrund til den valgte E-serie. Q-sortering og fordeling af gain over trinene.</li>
+            <li><strong class="text-slate-900">Analyse:</strong> komponentværdierne simuleres i en MNA-løser, med ideel op-amp eller GBW-model. Der vises Bode-plot, group delay, step-respons og pol/nul-diagram.</li>
+            <li><strong class="text-slate-900">Monte Carlo:</strong> uniform eller gaussisk fordeling, vist som envelope i Bode-plottet.</li>
+            <li><strong class="text-slate-900">Eksport:</strong> SPICE (<code class="rounded bg-slate-100 px-1 py-0.5 font-mono text-xs">.cir</code> med op-amp-subkredsløb), BOM, C-header med digitale biquads (standard- og CMSIS-format) og JSON-projektfil.</li>
+            <li><strong class="text-slate-900">Op-amp-bibliotek med 13 standardkoblinger:</strong> inverterende, ikke-inverterende, summerende, differens, instrumenteringsforstærker, TIA, current-sense, Howland, præcisionsensretter, peak-detektor, komparator med hysterese, støjberegning og Riso-stabilisering.</li>
+          </ul>
+        </section>
+
+        <!-- Modul 2 -->
+        <section id="modul-2" class="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <span class="rounded-md bg-brand-600 px-2.5 py-1 font-mono text-xs font-semibold text-white">MODUL 2</span>
+            <h2 class="text-2xl font-bold tracking-tight text-slate-900">High-Speed PCB &amp; SI</h2>
+          </div>
+
+          <ul class="mt-5 space-y-3 text-sm leading-relaxed text-slate-700 list-disc pl-5 marker:text-brand-500">
+            <li>
+              <strong class="text-slate-900">Impedans:</strong> microstrip, embedded microstrip, stripline, asymmetrisk stripline, edge-coupled (microstrip og stripline), broadside-coupled stripline og GCPW. Viser Z0/Zdiff, Z0e/Z0o, εeff og ps/mm.
+              <ul class="mt-2 space-y-1.5 list-circle pl-5 text-slate-600">
+                <li>Lukkede formler: Hammerstad-Jensen med Kirschning-Jansen-dispersion, Wheeler-stripline og Kirschning-Jansen til koblet microstrip. Koblet stripline bruger Cohn, og GCPW bruger konform afbildning. De er kalibreret mod feltløseren.</li>
+                <li>Knappen "Kør 2D feltløser" løser tværsnittet numerisk. Broadside bruger altid feltløseren.</li>
+                <li>Solder mask, kobberruhed (Hammerstad, Groisse, Huray) og syntese af bredden ud fra mål-impedansen.</li>
+              </ul>
+            </li>
+            <li><strong class="text-slate-900">Tab og S-parametre:</strong> leder- og dielektrisk tab i dB/in op til 20 GHz. Ledertabet bruger Wheelers inkrementelle induktans med skin-effekt og ruhed. Dielektrikum bruger Djordjevic-Sarkar eller konstant tanδ. S21/S11 beregnes med RLGC → ABCD; differentielle par bruger odd-mode mod Zref/2.</li>
+            <li><strong class="text-slate-900">Timing og skew:</strong> fiber weave skew beregnes med Lichtenecker-blanding og rotationsvinkel. Meander-designeren giver antal U-sving og koblingsfejl.</li>
+            <li><strong class="text-slate-900">Strøm (IPC-2152):</strong> grundformlen fra Brooks &amp; Adam (2015), korrigeret for printtykkelse, kobbervægt, afstand til plan, substrat (FR-4, Rogers, PTFE, IMS, Al₂O₃) og luft/vakuum. Desuden ΔV, I²R-tab og Onderdonk fusing-strøm. IPC-2221 vises til sammenligning.</li>
+            <li><strong class="text-slate-900">Vias:</strong> L, C, resonans og TDR-impedans. Desuden stub-|S21|, antipad, stitching-afstand (λ/20), via-arrays (Grover gensidig induktans) og termiske vias.</li>
+            <li><strong class="text-slate-900">Spiralspole:</strong> cirkulær, kvadratisk og hexagonal. L beregnes med Mohan og Wheeler, Q med skin-effekt, og SRF ud fra kapacitansen til planet.</li>
+            <li><strong class="text-slate-900">Eksport:</strong> SPICE-netlisten har linjen som RLGC-stige med 20 sektioner pr. bølgelængde ved fmax. R, L, G og C er fastfrosset ved referencefrekvensen. Den kører i både ngspice og LTspice. C-header indeholder <code class="rounded bg-slate-100 px-1 py-0.5 font-mono text-xs">EE_PCB_*</code>-defines.</li>
+          </ul>
+
+          <h3 class="mt-8 text-base font-bold text-slate-900">Nøjagtighed (lukket formel mod 2D-feltløser, εr = 4,2, w/h 0,5–4, t/h 0,05–0,2)</h3>
+          <div class="mt-3 overflow-x-auto rounded-xl border border-slate-200">
+            <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+              <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-600">
+                <tr>
+                  <th scope="col" class="px-4 py-2.5">Struktur</th>
+                  <th scope="col" class="px-4 py-2.5">Største afvigelse</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 bg-white">
+                <tr><td class="px-4 py-2 text-slate-800">Microstrip</td><td class="px-4 py-2 font-mono text-xs text-slate-700">1,4 %</td></tr>
+                <tr><td class="px-4 py-2 text-slate-800">Stripline</td><td class="px-4 py-2 font-mono text-xs text-slate-700">1,1 %</td></tr>
+                <tr><td class="px-4 py-2 text-slate-800">Asymmetrisk stripline</td><td class="px-4 py-2 font-mono text-xs text-slate-700">2,4 %</td></tr>
+                <tr><td class="px-4 py-2 text-slate-800">Embedded microstrip</td><td class="px-4 py-2 font-mono text-xs text-slate-700">2,5 %</td></tr>
+                <tr><td class="px-4 py-2 text-slate-800">Koblet microstrip (Zdiff)</td><td class="px-4 py-2 font-mono text-xs text-slate-700">2,1 %</td></tr>
+                <tr><td class="px-4 py-2 text-slate-800">Koblet stripline (Zdiff)</td><td class="px-4 py-2 font-mono text-xs text-slate-700">5,2 % (ekstrem geometri, typisk &lt; 2 %)</td></tr>
+                <tr><td class="px-4 py-2 text-slate-800">GCPW</td><td class="px-4 py-2 font-mono text-xs text-slate-700">2,9 %</td></tr>
+                <tr><td class="px-4 py-2 text-slate-800">Med solder mask</td><td class="px-4 py-2 font-mono text-xs text-slate-700">1,8–4,4 %</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="mt-3 text-xs text-slate-500">Feltløseren selv konvergerer inden for ca. 0,3 %.</p>
+
+          <h3 class="mt-6 text-base font-bold text-slate-900">Kilder til IPC-2152-modellen</h3>
+          <ul class="mt-2 space-y-1.5 text-sm text-slate-700 list-disc pl-5 marker:text-slate-400">
+            <li>D. Brooks &amp; J. Adam, <em>PCB Trace and Via Currents and Temperatures: The Complete Analysis</em> (2015), og deres artikler i PCD&amp;F og Bodo's Power (2011).</li>
+            <li>Brooks' kurver for afstand til plan er brugt til at kalibrere planmodellen: forholdet 0,355 og 0,505 gengives som 0,364 og 0,497.</li>
+          </ul>
+        </section>
+
+        <!-- Modul 3 -->
+        <section id="modul-3" class="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <span class="rounded-md bg-brand-600 px-2.5 py-1 font-mono text-xs font-semibold text-white">MODUL 3</span>
+            <h2 class="text-2xl font-bold tracking-tight text-slate-900">PDN &amp; Power Electronics</h2>
+          </div>
+
+          <ul class="mt-5 space-y-2.5 text-sm leading-relaxed text-slate-700 list-disc pl-5 marker:text-brand-500">
+            <li><strong class="text-slate-900">PDN:</strong> Z_target = VDD · ripple% / ΔI. Op til 12 kondensatorbanker i en redigerbar tabel (antal, C, ESR, ESL, monteringsinduktans) med SRF pr. bank. VRM-model (R + L). Plan-par som lumped kapacitans eller som kavitetsmodel (Okoshi/Lei dobbeltsum med dielektrisk tab og kobbertab), der giver cavity-resonanserne f_mn i Z(f). Plot af |Z| op til 1 GHz med Z_target, de enkelte banker og planet. Antiresonans-toppe og bånd hvor Z_target overskrides listes.</li>
+            <li><strong class="text-slate-900">SMPS-effekttrin:</strong> synkron buck, boost, inverterende buck-boost og flyback. L dimensioneres til CCM (ripple-forhold r ved værste Vin) eller DCM (faktor · L_krit), eller angives fast. For Vin min/nom/max beregnes tilstand (CCM/DCM), duty cycle med tab, I_L, ΔI, topstrøm, RMS for spole, kontakt, ensretter og kondensatorer, spændingsstress, ripple fra C, ESR og ESL, C_min/ESR_max/ESL_max og et tabsbudget. Flyback-omsætning kan beregnes ud fra D_max. Strømkurver vises for to perioder.</li>
+            <li><strong class="text-slate-900">Kompensation:</strong> spændingsstyret PWM med Type II eller Type III (K-faktor, Venable). Plant-modeller: eksakt gennemsnitsmodel for buck, kanonisk model med højreplan-nul for boost/buck-boost/flyback i CCM og reduceret orden i DCM. Komponenterne kan afrundes til E-serie, og sløjfens f_c, fasemargin og forstærkningsmargin aflæses af den faktiske kurve.</li>
+            <li><strong class="text-slate-900">RC-snubber:</strong> L_p og C_p fra to målinger (f0 og f1 med kendt C_add) eller direkte. R_s = k_R · Z0, C_s = k_C · C_p, tab C_s·V²·f_sw, dæmpning fra polerne og en tidssimulering med og uden snubber.</li>
+            <li><strong class="text-slate-900">Termik:</strong> T_J = T_A + P(R_θJC + R_θCS + R_θSA), krævet køleplade og maks. effekt. Pulserende last med 4-leds Foster-netværk (eksakt stationær topværdi for pulstog), Z_th-kurver for D = 0–0,5 og T_J(t).</li>
+            <li><strong class="text-slate-900">Eksport:</strong> SPICE-netliste med PDN-netværket (I-kilde, V(pdn) = Z) og kompensatoren med ideel fejlforstærker. BOM med spole, C_out, kompensations- og snubberkomponenter (R3xx/C3xx). C-header med <code class="rounded bg-slate-100 px-1 py-0.5 font-mono text-xs">EE_PDN_*</code>, <code class="rounded bg-slate-100 px-1 py-0.5 font-mono text-xs">EE_SMPS_*</code> og <code class="rounded bg-slate-100 px-1 py-0.5 font-mono text-xs">EE_THERM_*</code>.</li>
+          </ul>
+
+          <h3 class="mt-8 text-base font-bold text-slate-900">Afprøvning af Modul 3 i ngspice</h3>
+          <div class="mt-3 overflow-x-auto rounded-xl border border-slate-200">
+            <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+              <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-600">
+                <tr>
+                  <th scope="col" class="px-4 py-2.5">Kontrol</th>
+                  <th scope="col" class="px-4 py-2.5">Resultat</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 bg-white">
+                <tr><td class="px-4 py-2.5 text-slate-800">PDN-netværk (4 banker, VRM, plan) ved 6 frekvenser</td><td class="px-4 py-2.5 text-slate-700">identisk med motoren (7 betydende cifre)</td></tr>
+                <tr><td class="px-4 py-2.5 text-slate-800">Type III-kompensator Zf/Zin</td><td class="px-4 py-2.5 text-slate-700">56,443 mod 56,444 V/V ved 100 Hz, ens ved alle frekvenser</td></tr>
+                <tr><td class="px-4 py-2.5 text-slate-800">Buck Gvd (gennemsnitsmodel)</td><td class="px-4 py-2.5 text-slate-700">identisk i amplitude og fase</td></tr>
+                <tr><td class="px-4 py-2.5 text-slate-800">Boost Gvd mod stor-signal-gennemsnitsmodel (B-kilder)</td><td class="px-4 py-2.5 text-slate-700">fase inden for 0,1°, amplitude inden for 0,8 % (kanonisk model ser bort fra DCR i DC-forstærkningen)</td></tr>
+                <tr><td class="px-4 py-2.5 text-slate-800">RC-snubber oversving</td><td class="px-4 py-2.5 text-slate-700">65,86 V i ngspice mod 65,86 V i motoren (37,2 %)</td></tr>
+                <tr><td class="px-4 py-2.5 text-slate-800">Kavitetsmodel, konvergens</td><td class="px-4 py-2.5 text-slate-700">0,2 % ændring ved 5,6 gange flere modes, går mod 1/(jωC) ved lave frekvenser</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Modul 4 -->
+        <section id="modul-4" class="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <span class="rounded-md bg-brand-600 px-2.5 py-1 font-mono text-xs font-semibold text-white">MODUL 4</span>
+            <h2 class="text-2xl font-bold tracking-tight text-slate-900">EMC, EMI &amp; ESD</h2>
+          </div>
+
+          <ul class="mt-5 space-y-2.5 text-sm leading-relaxed text-slate-700 list-disc pl-5 marker:text-brand-500">
+            <li><strong class="text-slate-900">Knæfrekvens:</strong> f_knee = 0,5/t_r, båndbredde (0,35/t_r), kritisk længde og trapez-spektrum med de to knæk (1/πτ og 1/πt_r) samt de enkelte harmoniske.</li>
+            <li><strong class="text-slate-900">Udstråling:</strong> differential-mode-udstråling fra sløjfeareal (E = 263·10⁻¹⁶·f²·A·I/r) og common-mode fra kabel (antennelængde begrænset til λ/4). Kurven sammenlignes med CISPR 32 / FCC 15 klasse A og B, omregnet til den valgte måleafstand. Største tilladte CM-strøm og værste margin vises.</li>
+            <li><strong class="text-slate-900">Crosstalk:</strong> NEXT og FEXT for koblet microstrip/stripline ud fra Lm/L og Cm/C (fra Modul 2's even/odd-impedanser). Kurve over afstand/bredde fra 0,25 til 6.</li>
+            <li><strong class="text-slate-900">Skærmning:</strong> Schelkunoff (absorption, refleksion, multirefleksion) for kobber, aluminium, stål, mu-metal m.fl., i nærfelt (E/H) og fjernfelt. Åbninger (slidser og hulmønstre) kombineres med pladen.</li>
+            <li><strong class="text-slate-900">Ferritperle:</strong> RLC-model fittet til Z_max, f_peak og Z ved 100 MHz. Impedansfald ved DC-bias, indsætningstab med kilde- og lastimpedans, LC-resonans med shunt-kondensatoren (Q og resonanstop) og tab i R_dc.</li>
+            <li><strong class="text-slate-900">CM-drossel:</strong> CM-induktans, SRF, lækinduktans som DM-filter og om kernen mættes ved DM-strøm.</li>
+            <li><strong class="text-slate-900">ESD:</strong> IEC 61000-4-2-strøm (Heidler-funktion, niveau 1–4, kontakt/luft) gennem TVS-diode med dynamisk modstand og ledningsinduktans, spor og IC-pin. Spænding og strøm over tid, energi i TVS og IC, og om pin-spændingen holder sig under maks. Gnistgab-beregning med feltforstærkning.</li>
+            <li><strong class="text-slate-900">Eksport:</strong> SPICE-netliste med ESD-netværket (PWL-kilde, TVS som B-kilde) og perlefilteret (.ac). BOM med R4xx/C4xx/L4xx/D4xx/FB4xx. C-header med <code class="rounded bg-slate-100 px-1 py-0.5 font-mono text-xs">EE_EMC_*</code>, <code class="rounded bg-slate-100 px-1 py-0.5 font-mono text-xs">EE_XTALK_*</code>, <code class="rounded bg-slate-100 px-1 py-0.5 font-mono text-xs">EE_SHIELD_SE_DB</code> og <code class="rounded bg-slate-100 px-1 py-0.5 font-mono text-xs">EE_ESD_*</code>.</li>
+          </ul>
+
+          <h3 class="mt-8 text-base font-bold text-slate-900">Afprøvning af Modul 4</h3>
+          <div class="mt-3 overflow-x-auto rounded-xl border border-slate-200">
+            <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+              <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-600">
+                <tr>
+                  <th scope="col" class="px-4 py-2.5">Kontrol</th>
+                  <th scope="col" class="px-4 py-2.5">Resultat</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 bg-white">
+                <tr><td class="px-4 py-2.5 text-slate-800">ESD-kilde, 4 kV kontakt</td><td class="px-4 py-2.5 text-slate-700">29,84 A top, 16,07 A ved 30 ns, 8,07 A ved 60 ns, stigetid 0,81 ns (standarden: 30/16/8 A, 0,8 ns ±25 %)</td></tr>
+                <tr><td class="px-4 py-2.5 text-slate-800">ESD-netværk mod ngspice (eksporteret netliste)</td><td class="px-4 py-2.5 text-slate-700">pin-top 17,90 mod 17,904 V; TVS-spænding 54,53 mod 54,495 V; TVS-strøm 25,35 mod 25,35 A; pin ved 30 ns 12,524 mod 12,524 V</td></tr>
+                <tr><td class="px-4 py-2.5 text-slate-800">Perlefilter mod ngspice (.ac)</td><td class="px-4 py-2.5 text-slate-700">−53,634 mod −53,634 dB</td></tr>
+                <tr><td class="px-4 py-2.5 text-slate-800">Skærmning, 1 mm Cu ved 1 MHz</td><td class="px-4 py-2.5 text-slate-700">R = 108,1 dB, A = 131,4 dB (teori 108 og 131,4 dB)</td></tr>
+                <tr><td class="px-4 py-2.5 text-slate-800">DM-udstråling, Otts eksempel</td><td class="px-4 py-2.5 text-slate-700">44,9 dBµV/m (Ott: ca. 45)</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Modul 5 -->
+        <section id="modul-5" class="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <span class="rounded-md bg-brand-600 px-2.5 py-1 font-mono text-xs font-semibold text-white">MODUL 5</span>
+            <h2 class="text-2xl font-bold tracking-tight text-slate-900">High Voltage &amp; Isolation</h2>
+          </div>
+
+          <ul class="mt-5 space-y-2.5 text-sm leading-relaxed text-slate-700 list-disc pl-5 marker:text-brand-500">
+            <li><strong class="text-slate-900">Creepage &amp; clearance:</strong> IEC 62368-1 (efter IEC 60664-1 tabel F.1, F.2 og F.4), IEC 60601-1 (MOOP efter 60664-1, MOPP efter tabel 12, 13, 14 og 15), IEC 61010-1 og IPC-2221B tabel 6-1 (B1–B4, A5–A7). Isolationsklasse funktionel, basis, supplerende og forstærket. Overspændingskategori, forureningsgrad, materialegruppe ud fra CTI, højdekorrektion (60664-1 tabel A.2 / 60601-1 tabel 8) og om afstanden ligger på printet. Resultatet viser grundlaget trin for trin og en kurve over krav mod spænding.</li>
+            <li><strong class="text-slate-900">Slids / fræsning:</strong> om en fræset slids eller rille tæller med i creepage (X-værdi 0,25/1,0/1,5 mm efter forureningsgrad), og hvor langt slidsen skal forlænges forbi kobberet for at nå kravet. Kravene kan hentes fra fanen creepage &amp; clearance.</li>
+            <li><strong class="text-slate-900">Paschen:</strong> gennemslagsspænding for luft, N₂, SF₆, He, Ar, CO₂, H₂ og egen gas, ved tryk eller højde (ICAO-standardatmosfære op til 32 km). Paschen-minimum, og hvilket gab der giver en ønsket spænding.</li>
+            <li><strong class="text-slate-900">Eksport:</strong> C-header med <code class="rounded bg-slate-100 px-1 py-0.5 font-mono text-xs">EE_ISO_*</code> og <code class="rounded bg-slate-100 px-1 py-0.5 font-mono text-xs">EE_PASCHEN_VB_V</code>. Ingen SPICE eller BOM i dette modul.</li>
+          </ul>
+
+          <h3 class="mt-8 text-base font-bold text-slate-900">Afprøvning af Modul 5</h3>
+          <div class="mt-3 overflow-x-auto rounded-xl border border-slate-200">
+            <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+              <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-600">
+                <tr>
+                  <th scope="col" class="px-4 py-2.5">Kontrol</th>
+                  <th scope="col" class="px-4 py-2.5">Resultat</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 bg-white">
+                <tr><td class="px-4 py-2.5 text-slate-800">IEC 62368-1, forstærket, 230 V netdel, OVC II</td><td class="px-4 py-2.5 text-slate-700">clearance 3,0 mm</td></tr>
+                <tr><td class="px-4 py-2.5 text-slate-800">IEC 60601-1, 2 MOPP, 250 V</td><td class="px-4 py-2.5 text-slate-700">5 / 8 mm, faktor 1,14 ved 4000 m</td></tr>
+                <tr><td class="px-4 py-2.5 text-slate-800">IEC 61010-1, 5000 m</td><td class="px-4 py-2.5 text-slate-700">højdefaktor 1,48</td></tr>
+                <tr><td class="px-4 py-2.5 text-slate-800">Slids-eksempel</td><td class="px-4 py-2.5 text-slate-700">forlængelse e = 3,162 mm, kontrolleret i hånden</td></tr>
+                <tr><td class="px-4 py-2.5 text-slate-800">Paschen, luft, 1 mm, 1 atm</td><td class="px-4 py-2.5 text-slate-700">5035 V (målte værdier er typisk ca. 4,5 kV; formlen er konservativt høj i dette område)</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="mt-6 rounded-xl border-l-4 border-amber-500 bg-amber-50 p-4 text-sm text-amber-950">
+            <p class="font-semibold text-amber-900">Vigtigt om normtabellerne</p>
+            <p class="mt-1 leading-relaxed">
+              Tabellerne i Modul 5 er skrevet ind ud fra sekundære kilder (applikationsnoter og oversigter) og krydstjekket mod hinanden. De er ikke kontrolleret mod de købte standarder. Kontroller tallene mod den gældende udgave af standarden, før de bruges til godkendelse eller certificering.
+            </p>
+          </div>
+        </section>
+
+        <!-- Modul 6 -->
+        <section id="modul-6" class="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <span class="rounded-md bg-brand-600 px-2.5 py-1 font-mono text-xs font-semibold text-white">MODUL 6</span>
+            <h2 class="text-2xl font-bold tracking-tight text-slate-900">RF, impedanstilpasning &amp; link budget</h2>
+          </div>
+
+          <ul class="mt-5 space-y-2.5 text-sm leading-relaxed text-slate-700 list-disc pl-5 marker:text-brand-500">
+            <li><strong class="text-slate-900">Impedanstilpasning:</strong> L-, Pi- og T-netværk fra en kompleks kilde Z_S til en kompleks last Z_L (konjugeret tilpasning). L-netværket viser alle mulige løsninger (op til fire) og vælger automatisk den, der passer til lavpas eller højpas, eller den løsning du vælger. Pi og T dimensioneres ud fra et belastet Q over Q_min via en virtuel modstand. Komponenterne afrundes til den valgte E-serie, og afvigelsen vises. Frekvensrespons (transducer-forstærkning og |Γ|) for både ideelle og E-serie-værdier, med spole- og kondensator-Q, -3 dB-båndbredde, indsætningstab, returtab og VSWR. Smith-diagrammet viser vejen fra Z_L til Z_S* ved f0 og Z_in over frekvens.</li>
+            <li><strong class="text-slate-900">Link budget:</strong> EIRP, fri-rums-dæmpning (Friis), log-afstandsmodel og to-stråle-model med overgangsafstand, øvrige tab, effekt ved modtageren, systemstøjtemperatur, støjgulv, SNR, Eb/N0, følsomhed, fade margin, maks. rækkevidde med krævet margin og 1. Fresnel-zone. Støjtallet kan hentes direkte fra kaskaden.</li>
+            <li><strong class="text-slate-900">Kaskade:</strong> op til 10 trin i en redigerbar tabel (G, NF, OIP3). Samlet forstærkning, støjtal (Friis), støjtemperatur, IIP3/OIP3, hvert trins andel af støj og intermodulation, MDS, følsomhed, SFDR og et niveaudiagram for en to-tone-test (signal, støj og IM3 efter hvert trin).</li>
+            <li><strong class="text-slate-900">Eksport:</strong> SPICE-netliste for tilpasningsnetværket med E-serie-værdier, komponenttab og kilde/last (.ac). BOM med L6xx/C6xx. C-header med <code class="rounded bg-slate-100 px-1 py-0.5 font-mono text-xs">EE_RF_MATCH_*</code>, <code class="rounded bg-slate-100 px-1 py-0.5 font-mono text-xs">EE_RF_LINK_*</code> og <code class="rounded bg-slate-100 px-1 py-0.5 font-mono text-xs">EE_RF_CASC_*</code>.</li>
+          </ul>
+
+          <h3 class="mt-8 text-base font-bold text-slate-900">Afprøvning af Modul 6</h3>
+          <div class="mt-3 overflow-x-auto rounded-xl border border-slate-200">
+            <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+              <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-600">
+                <tr>
+                  <th scope="col" class="px-4 py-2.5">Kontrol</th>
+                  <th scope="col" class="px-4 py-2.5">Resultat</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 bg-white">
+                <tr><td class="px-4 py-2.5 text-slate-800">L-netværk 50 → 200 Ω (lærebogseksempel)</td><td class="px-4 py-2.5 text-slate-700">Q = 1,732 (= √3), X_serie = 86,60 Ω, B_shunt = 8,660 mS</td></tr>
+                <tr><td class="px-4 py-2.5 text-slate-800">Konjugeret tilpasning, T-netværk, Z_S = 50 + j25 Ω</td><td class="px-4 py-2.5 text-slate-700">Z_in = 50 − j25 Ω ved f0</td></tr>
+                <tr><td class="px-4 py-2.5 text-slate-800">Eksporteret T-højpas-netliste mod ngspice (E24, tabsfri)</td><td class="px-4 py-2.5 text-slate-700">G_T ved 1 / 2 / 2,45 / 3 / 6 GHz: −31,160 / −5,290 / −0,068 / −1,936 / −1,042 dB, ens med motoren inden for 0,0001 dB</td></tr>
+                <tr><td class="px-4 py-2.5 text-slate-800">Eksporteret L-netværk med komponenttab mod ngspice ved f0</td><td class="px-4 py-2.5 text-slate-700">−0,46004 dB mod motorens −0,46006 dB</td></tr>
+                <tr><td class="px-4 py-2.5 text-slate-800">FSPL, 2,44 GHz, 300 m</td><td class="px-4 py-2.5 text-slate-700">89,74 dB (håndregnet 20·log10(4π·d/λ) = 89,74 dB)</td></tr>
+                <tr><td class="px-4 py-2.5 text-slate-800">Støjgulv, B = 1 MHz, NF = 6 dB</td><td class="px-4 py-2.5 text-slate-700">−107,98 dBm (−174 + 60 + 6)</td></tr>
+                <tr><td class="px-4 py-2.5 text-slate-800">Kaskade-eksempel (filter, LNA, mixer, IF)</td><td class="px-4 py-2.5 text-slate-700">NF 3,769 dB og IIP3 −0,88 dBm, kontrolleret i hånden med Friis' formler</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Verifikation -->
+        <section id="verifikation" class="scroll-mt-24 rounded-2xl border border-emerald-200 bg-white p-6 shadow-sm sm:p-8">
+          <div class="flex items-center gap-2.5">
+            <span class="flex h-7 w-7 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+              <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+              </svg>
+            </span>
+            <h2 class="text-2xl font-bold tracking-tight text-slate-900">Verifikation</h2>
+          </div>
+
+          <ul class="mt-5 space-y-2.5 text-sm leading-relaxed text-slate-700 list-disc pl-5 marker:text-emerald-600">
+            <li>Bygget uden fejl og uden compiler-advarsler med <code class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">lazbuild</code> (FPC 3.2.2, Lazarus 3.0, GTK2) på Linux. Ikke bygget på Windows.</li>
+            <li>Alle seks moduler er testet i GUI'en med FPU-undtagelser slået til (som på Windows), herunder ugyldige indtastninger, gem og indlæs af projektfil samt SPICE-, BOM- og C-header-eksport.</li>
+            <li>3600 kombinationer af type, orden, respons og topologi er testet. Den største afvigelse mellem det syntetiserede kredsløb og målet var 0,00055 dB.</li>
+            <li>De eksporterede SPICE-netlister er kørt i ngspice. Resultaterne stemmer med motoren inden for 0,005 dB for alle topologier.</li>
+            <li>GUI'en er startet, og der er taget skærmbilleder af Bode-plot, toolbar og faner.</li>
+            <li>Modul 2: IPC-2152-grundformlen er tjekket: 5 A, 100 mil, 1 oz giver 19,98 °C, som ligningen foreskriver. En 50 Ω FR-4-microstrip har ved 10 GHz ca. 0,28 dB/in ledertab og 0,62 dB/in dielektrisk tab.</li>
+            <li>Modul 2: den eksporterede SPICE-netliste er kørt i ngspice. Ved 1 GHz giver den −6,504 dB og 148,63° mod motorens −6,504 dB og 148,64°.</li>
+            <li>Modul 2: alle seks faner, syntese af differentielt par og broadside er tjekket med skærmbilleder.</li>
+          </ul>
+        </section>
+
+        <!-- Kendte begrænsninger -->
+        <section id="begraensninger" class="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+          <h2 class="text-2xl font-bold tracking-tight text-slate-900">Kendte begrænsninger</h2>
+          <ul class="mt-5 space-y-2.5 text-sm leading-relaxed text-slate-700 list-disc pl-5 marker:text-slate-400">
+            <li><strong class="text-slate-900">Fliege-notch er ikke implementeret.</strong> Jeg kunne ikke verificere den præcise kobling ud fra kilderne, og jeg vil ikke levere en topologi, der måske er forkert. Notch-filtre laves i stedet med Twin-T (bootstrap-Q) eller med KHN/Tow-Thomas-biquad. Begge dele er verificeret i ngspice.</li>
+            <li>Det tidligere CPU-problem er undersøgt. Det opstod kun i en virtuel X-skærm uden vindueshåndtering. Med en almindelig vindueshåndtering (Openbox, 1600×1000) bruger programmet 0 % CPU i hvile og vises korrekt. Venstrepanelerne har nu fast bredde i en scrollboks.</li>
+            <li>SPICE-linjemodellen fastfryser R, L, G og C ved referencefrekvensen. Brug fanen "Tab" for frekvensafhængige tab.</li>
+            <li>I kavitetsmodellen sidder alle kondensatorer ved observationsporten. Spredningsinduktansen til kondensatorer, der står længere væk, skal lægges i L_mount.</li>
+            <li>Kompensationen gælder spændingsstyret PWM (voltage mode). Peak current mode er ikke modelleret.</li>
+            <li>Programmet maskerer nu FPU-undtagelser på alle platforme, så Windows opfører sig som Linux. GUI'en er testet med undtagelserne slået til, som de er på Windows.</li>
+            <li>Modul 4: udstrålingsmodellerne (DM-sløjfe og CM-kabel) er førsteordens estimater til at sammenligne designvalg. De erstatter ikke en måling i et EMC-laboratorium.</li>
+            <li>Modul 4: ESD-kilden skalerer 4 kV-bølgeformen lineært med spændingen. Luftudladning bruger samme bølgeform; den reelle luftudladning varierer meget mere.</li>
+            <li>Modul 5: normtabellerne skal kontrolleres mod de købte standarder (se <a href="#modul-5" class="font-medium text-brand-600 underline decoration-brand-300 underline-offset-2 hover:text-brand-800">ovenfor</a>).</li>
+            <li>Modul 6: kilde og last regnes som R i serie med en fast L eller C uden for f0. En målt S-parameterfil (Touchstone) kan ikke indlæses.</li>
+            <li>Modul 6: komponent-Q regnes konstant over frekvens i programmet. SPICE-netlisten bruger serie-R beregnet ved f0, så de to stemmer eksakt ved f0 og tilnærmet ved andre frekvenser.</li>
+            <li>Modul 6: to-stråle-modellen forudsætter plan, perfekt reflekterende jord og gælder langt fra antennerne.</li>
+          </ul>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <footer class="mt-12 border-t border-slate-200 bg-white">
+    <div class="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-4 py-6 text-xs text-slate-500 sm:flex-row sm:px-6 lg:px-8">
+      <p><strong class="text-slate-700">EE-Suite Pro</strong> – Hardware, Analog, RF &amp; PCB Engineering Suite (Etape 5)</p>
+      <p>Free Pascal / Lazarus • LCL + FCL + TAChart</p>
+    </div>
+  </footer>
+
+  <script>
+    // Mobilmenu toggle
+    const menuToggle = document.getElementById('menu-toggle');
+    const mobileMenu = document.getElementById('mobile-menu');
+    if (menuToggle && mobileMenu) {
+      menuToggle.addEventListener('click', () => {
+        mobileMenu.classList.toggle('hidden');
+      });
+      mobileMenu.querySelectorAll('a').forEach((link) => {
+        link.addEventListener('click', () => mobileMenu.classList.add('hidden'));
+      });
+    }
+
+    // Aktiv sektion i venstremenuen (scroll-spy)
+    const sections = document.querySelectorAll('main section[id]');
+    const navLinks = document.querySelectorAll('aside .nav-link');
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            navLinks.forEach((link) => {
+              link.classList.toggle(
+                'active',
+                link.getAttribute('href') === '#' + entry.target.id
+              );
+            });
+          }
+        });
+      },
+      { rootMargin: '-20% 0px -70% 0px' }
+    );
+
+    sections.forEach((sec) => observer.observe(sec));
+  </script>
+</body>
+</html>
