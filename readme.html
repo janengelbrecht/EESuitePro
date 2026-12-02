@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>EE-Suite Pro – Komplet Bruger-, Kompilerings- og Verifikationsmanual (Etape 10)</title>
+  <title>EE-Suite Pro v1.0.0 – Komplet Uforkortet Industriel Bruger-, System- &amp; Kredsløbsmanual</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -504,6 +504,12 @@
   </table>
 </div>
 
+
+<div class="callout my-5 p-4 rounded-r-xl border-l-4 border-emerald-500 bg-emerald-50/90 dark:bg-emerald-950/40 text-emerald-950 dark:text-emerald-100 shadow-2xs text-[15px] leading-relaxed">
+  <strong class="font-semibold text-slate-900 dark:text-slate-100">Konkret hurtigstart-eksempel (4. ordens Butterworth-lavpasfilter på 1 kHz):</strong>
+  <p class="mt-1.5 text-sm">En typisk opgave i EE-Suite Pro følger samme arbejdsgang uanset modul: Angiv 4. ordens Butterworth lavpas ved $f_c = 1\ \text{kHz}$ i Modul 1 med Sallen-Key, R i E96 og C i E12. Programmet syntetiserer to 2. ordens trin med stigende $Q$ ($Q_1 = 0{,}5412$ med $R_{101}=16{,}9\ \text{k}\Omega$, $R_{102}=12{,}4\ \text{k}\Omega$, $C_{101}=12\ \text{nF}$, $C_{102}=10\ \text{nF}$; og $Q_2 = 1{,}3066$ med $R_{201}=8{,}66\ \text{k}\Omega$, $R_{202}=3{,}57\ \text{k}\Omega$, $C_{201}=82\ \text{nF}$, $C_{202}=10\ \text{nF}$), simulerer det realiserede kredsløb i MNA, verificerer spredningen i Monte Carlo og eksporterer SPICE-netliste, BOM samt C99 biquad-koefficienter.</p>
+</div>
+
 <div id="s1-2" data-toc-id="s1-2" class="doc-section scroll-mt-24 mt-9 mb-4 pt-2">
   <h3 class="group flex items-center gap-2.5 text-xl sm:text-2xl font-bold text-slate-800 dark:text-slate-100 border-b border-slate-200 dark:border-slate-800 pb-2">
     <span>1.2 Hvorfor 100 % offline-afvikling er essentielt ved sikkerheds- og fortrolighedskritisk elektronik</span>
@@ -651,6 +657,17 @@ SetExceptionMask([exInvalidOp, exDenormalized, exZeroDivide, exOverflow,
 <div class="callout my-5 p-4 rounded-r-xl border-l-4 border-emerald-500 bg-emerald-50/90 dark:bg-emerald-950/40 text-emerald-950 dark:text-emerald-100 shadow-2xs flex items-start gap-3.5 text-[15px] leading-relaxed">
   <svg class="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path></svg>
   <div><strong class="font-semibold text-slate-900 dark:text-slate-100">TIP:</strong> Pak altid hele zip-filen ud i en ny, tom mappe. Projektet består af 40 Pascal-units plus <code class="inline-code">EESuitePro.lpi</code> og <code class="inline-code">EESuitePro.lpr</code>. Mangler blot én fil, stopper oversættelsen med en fejl som <code class="inline-code">Cannot find uCore_UnitParser</code>.</div>
+</div>
+
+
+<div class="callout my-5 p-4 rounded-r-xl border-l-4 border-indigo-500 bg-indigo-50/90 dark:bg-indigo-950/40 text-indigo-950 dark:text-indigo-100 shadow-2xs text-[15px] leading-relaxed">
+  <strong class="font-semibold text-slate-900 dark:text-slate-100">Hurtig opsætning i Lazarus IDE (4 trin):</strong>
+  <ol class="mt-2 ml-5 list-decimal space-y-1 text-sm">
+    <li>Installér Lazarus 2.2 eller nyere (testet med Lazarus 3.0 / FPC 3.2.2).</li>
+    <li>Åbn <code class="inline-code">EESuitePro.lpi</code> (<strong>Projekt &rarr; Åbn projekt</strong>).</li>
+    <li>Tryk <strong>F9</strong>. Pakken <code class="inline-code">TAChartLazarusPkg</code> følger med Lazarus og er allerede angivet som afhængighed.</li>
+    <li>Lazarus genererer selv <code class="inline-code">EESuitePro.res</code> ved første build.</li>
+  </ol>
 </div>
 
 <div id="s3-2" data-toc-id="s3-2" class="doc-section scroll-mt-24 mt-9 mb-4 pt-2">
@@ -1057,6 +1074,353 @@ lazbuild -B --ws=cocoa --cpu=x86_64 --os=darwin EESuitePro.lpi</code></pre>
     <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-sky-600 text-white shadow-xs">Kapitel 6</span>
     <a href="#kap6" class="text-xs font-mono text-slate-400 hover:text-sky-500 transition">#kap6</a>
   </div>
+
+<div class="my-6 p-5 rounded-2xl border border-sky-200 dark:border-sky-900/60 bg-slate-50/90 dark:bg-slate-900/80 shadow-xs">
+  <div class="flex items-center justify-between mb-3">
+    <span class="text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400">Kredsløbsdiagrammer – Værktøjer: Dæmpningsled, RC-Attenuator &amp; Termisk Kæde</span>
+    <span class="text-[11px] font-mono text-slate-400">SVG Reference</span>
+  </div>
+  <svg viewBox="0 0 860 150" class="w-full h-auto mb-3 bg-white dark:bg-slate-950 rounded-xl p-2 border border-slate-200 dark:border-slate-800">
+    <text x="135" y="18" text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" fill="#0284c7">PI-DÆMPNINGSLED</text>
+    <line x1="25" y1="42" x2="80" y2="42" stroke="#475569" stroke-width="2"/>
+    <rect x="80" y="32" width="110" height="20" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+    <text x="135" y="46" text-anchor="middle" font-family="monospace" font-size="10" fill="#0c4a6e">R_serie</text>
+    <line x1="190" y1="42" x2="245" y2="42" stroke="#475569" stroke-width="2"/>
+    <line x1="55" y1="42" x2="55" y2="62" stroke="#475569" stroke-width="1.8"/>
+    <rect x="43" y="62" width="24" height="44" fill="#fef3c7" stroke="#d97706"/>
+    <text x="55" y="88" text-anchor="middle" font-family="monospace" font-size="10" fill="#78350f">R1</text>
+    <line x1="55" y1="106" x2="55" y2="128" stroke="#475569" stroke-width="1.8"/>
+    <line x1="215" y1="42" x2="215" y2="62" stroke="#475569" stroke-width="1.8"/>
+    <rect x="203" y="62" width="24" height="44" fill="#fef3c7" stroke="#d97706"/>
+    <text x="215" y="88" text-anchor="middle" font-family="monospace" font-size="10" fill="#78350f">R2</text>
+    <line x1="215" y1="106" x2="215" y2="128" stroke="#475569" stroke-width="1.8"/>
+    <line x1="25" y1="128" x2="245" y2="128" stroke="#475569" stroke-width="2"/>
+
+    <line x1="280" y1="10" x2="280" y2="140" stroke="#cbd5e1" stroke-dasharray="4 4"/>
+
+    <text x="430" y="18" text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" fill="#0284c7">RC-ATTENUATOR (R_k * C_k = tau)</text>
+    <text x="295" y="64" font-family="monospace" font-size="10" fill="#475569">Vin</text>
+    <line x1="320" y1="60" x2="345" y2="60" stroke="#475569" stroke-width="2"/>
+    <rect x="345" y="42" width="65" height="18" fill="#e0f2fe" stroke="#0284c7"/>
+    <text x="377" y="54" text-anchor="middle" font-family="monospace" font-size="10" fill="#0c4a6e">R1</text>
+    <rect x="345" y="66" width="65" height="18" fill="#dcfce7" stroke="#16a34a"/>
+    <text x="377" y="78" text-anchor="middle" font-family="monospace" font-size="10" fill="#14532d">Cs1||Ct1</text>
+    <line x1="335" y1="51" x2="335" y2="75" stroke="#475569" stroke-width="1.8"/>
+    <line x1="335" y1="51" x2="345" y2="51" stroke="#475569" stroke-width="1.8"/>
+    <line x1="335" y1="75" x2="345" y2="75" stroke="#475569" stroke-width="1.8"/>
+    <line x1="410" y1="51" x2="420" y2="51" stroke="#475569" stroke-width="1.8"/>
+    <line x1="410" y1="75" x2="420" y2="75" stroke="#475569" stroke-width="1.8"/>
+    <line x1="420" y1="51" x2="420" y2="75" stroke="#475569" stroke-width="1.8"/>
+    <line x1="420" y1="60" x2="530" y2="60" stroke="#475569" stroke-width="2"/>
+    <text x="535" y="64" font-family="monospace" font-size="10" font-weight="bold" fill="#0284c7">Vud</text>
+    <line x1="455" y1="60" x2="455" y2="128" stroke="#475569" stroke-width="1.8"/>
+    <rect x="441" y="76" width="28" height="36" fill="#fef3c7" stroke="#d97706"/>
+    <text x="455" y="98" text-anchor="middle" font-family="monospace" font-size="9" fill="#78350f">Rn</text>
+    <line x1="505" y1="60" x2="505" y2="128" stroke="#475569" stroke-width="1.8"/>
+    <rect x="488" y="76" width="34" height="36" fill="#dcfce7" stroke="#16a34a"/>
+    <text x="505" y="98" text-anchor="middle" font-family="monospace" font-size="9" fill="#14532d">Cin</text>
+    <line x1="320" y1="128" x2="545" y2="128" stroke="#475569" stroke-width="2"/>
+
+    <line x1="575" y1="10" x2="575" y2="140" stroke="#cbd5e1" stroke-dasharray="4 4"/>
+
+    <text x="720" y="18" text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" fill="#0284c7">TERMISK KÆDE (Køleplade)</text>
+    <text x="590" y="84" font-family="monospace" font-size="11" font-weight="bold" fill="#dc2626">P</text>
+    <line x1="602" y1="80" x2="620" y2="80" stroke="#475569" stroke-width="2"/>
+    <rect x="620" y="64" width="52" height="32" rx="4" fill="#fee2e2" stroke="#dc2626"/>
+    <text x="646" y="84" text-anchor="middle" font-family="monospace" font-size="9" fill="#7f1d1d">R_thJC</text>
+    <line x1="672" y1="80" x2="688" y2="80" stroke="#475569" stroke-width="2"/>
+    <rect x="688" y="64" width="52" height="32" rx="4" fill="#fef3c7" stroke="#d97706"/>
+    <text x="714" y="84" text-anchor="middle" font-family="monospace" font-size="9" fill="#78350f">R_thCS</text>
+    <line x1="740" y1="80" x2="756" y2="80" stroke="#475569" stroke-width="2"/>
+    <rect x="756" y="64" width="52" height="32" rx="4" fill="#e0f2fe" stroke="#0284c7"/>
+    <text x="782" y="84" text-anchor="middle" font-family="monospace" font-size="9" fill="#0c4a6e">R_thSA</text>
+    <line x1="808" y1="80" x2="826" y2="80" stroke="#475569" stroke-width="2"/>
+    <text x="830" y="84" font-family="monospace" font-size="11" font-weight="bold" fill="#0284c7">T_A</text>
+  </svg>
+</div>
+
+<details open class="my-6 rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-slate-900 text-slate-100 shadow-sm overflow-hidden">
+  <summary class="px-4 py-3 bg-slate-800/95 border-b border-slate-700/80 cursor-pointer flex items-center justify-between text-xs font-mono text-sky-400 font-bold uppercase tracking-wider select-none">
+    <span>Skematiske Kredsløbsdiagrammer &amp; Formelsamling: EE-SUITE PRO - VAERKTOEJER: KREDSLOEB OG FORBINDELSER</span>
+    <span class="text-slate-400 text-[11px]">Klik for at folde ind/ud</span>
+  </summary>
+  <pre class="p-4 text-[12.5px] leading-relaxed font-mono text-slate-100 overflow-x-auto">--------------------------------------------------------------------
+1. ENHEDER &amp; E-SERIE
+--------------------------------------------------------------------
+SERIE:                             PARALLEL:
+                                         +---[ R1 ]---+
+o---[ R1 ]---[ R2 ]---o            o-----+            +-----o
+                                         +---[ R2 ]---+
+
+Modstande:
+  R_serie = R1 + R2                R_par = (R1 * R2) / (R1 + R2)
+Kondensatorer:
+  C_serie = (C1*C2) / (C1+C2)      C_par = C1 + C2
+
+AWG (Kobber ved 20 C, IEC 60028):
+  d(n) = 0.127 mm * 92^((36 - n) / 39)   (0000=-3, 000=-2, 00=-1)
+  A    = pi * d^2 / 4
+  R&#x27;   = rho_Cu / A                     (rho_Cu = 17.241e-9 Ohm*m)
+
+Effekt og spaending (Sinus ved Z0):
+  P     = 1e-3 * 10^(dBm / 10) [W]
+  V_rms = sqrt(P * Z0)
+  V_pk  = sqrt(2) * V_rms
+  V_pp  = 2 * sqrt(2) * V_rms
+
+
+--------------------------------------------------------------------
+2. dB (Forhold, Summering &amp; Niveauomregning)
+--------------------------------------------------------------------
+FORHOLD:                           0 dBFS SINUS (ADC / DAC):
+                                     +V_FS --   .-.
+P1, V1 --&gt; [ Blok ] --&gt; P2, V2         0 V --  /   \  /  V_rms =
+                                     -V_FS --       &#x27;-&#x27;  V_FS/sqrt(2)
+Formler:
+  Effektforhold:   G_P = 10 * log10(P2 / P1)
+  Spaendingsforh.: G_V = 20 * log10(V2 / V1)
+  Inkohaerent sum: L   = 10 * log10( sum(10^(L_i / 10)) )
+  Kohaerent sum:   L   = 20 * log10( sum(10^(L_i / 20)) )
+
+
+--------------------------------------------------------------------
+3. Y-DELTA &amp; DAEMPNINGSLED
+--------------------------------------------------------------------
+STJERNE (Y):                       TREKANT (Delta):
+      1                                  1
+      o                                  o
+      |                                 / \
+    [Z1]                            [Z_C] [Z_B]
+      |                               /     \
+      +-----o 3                  2 o---[Z_A]---o 3
+     /
+  [Z2]
+   /
+  o 2
+
+  Y -&gt; Delta: Z_A = (Z1*Z2 + Z2*Z3 + Z3*Z1) / Z1  (cyklisk)
+  Delta -&gt; Y: Z1  = (Z_B * Z_C) / (Z_A + Z_B + Z_C) (cyklisk)
+
+PI-LED:                            T-LED:
+o-----[ R_serie ]-----o            o---[ R1 ]---+---[ R2 ]---o
+
+   |               |                            |
+ [R_sh1]         [R_sh2]                      [R3]
+
+   |               |                            |
+GND+---------------+GND            GND----------+----------GND
+
+BRIDGED-T (Z_in = Z_out):          L-PAD (tilpasset ved Z_in):
+   +---[ R_bro ]---+               o---[ R_serie ]---+---o
+
+   |               |                                 |
+o--+-[Z0]-+-[Z0]---+--o                            [R_shunt]
+
+          |                                          |
+      [R_shunt]                    GND---------------+---GND
+          |
+GND-------+-------GND
+
+  K = 10^(A_dB / 10)
+
+
+--------------------------------------------------------------------
+4. SPAENDINGSDELER (n-kaede &amp; 2-R-optimering)
+--------------------------------------------------------------------
+KAEDE AF n MODSTANDE:              2-R-OPTIMERING:
+     V_in                               V_in
+
+      |                                  |
+    [ R1 ]                             [ R1 ]  (oeverst)
+
+      |                                  |
+      +--&gt; V1 --[ R_last1 ]-- GND        +---&gt; V_out
+
+      |                                  |
+    [ R2 ]                             [ R2 ]  (nederst)
+
+      |                                  |
+      +--&gt; V2 --[ R_last2 ]-- GND       GND
+      :
+    [ Rn ]
+      |
+     GND (ingen last paa knude n)
+
+  Ubelastet: V_k   = V_in * sum(R_i for i &gt; k) / sum(R_i)
+  2-R-deler: V_out = V_in * R2 / (R1 + R2)
+
+
+--------------------------------------------------------------------
+5. STROEMDELER (n parallelle grene)
+--------------------------------------------------------------------
+       I_in (eller V_in)
+        |
+  +-----+-----+--- ... ---+
+
+  |     |     |           |
+ [R1]  [R2]  [R3]        [Rn]
+
+  | I1  | I2  | I3        | In
+  +-----+-----+--- ... ---+
+        |
+       GND
+
+  G_k = 1 / R_k
+  I_k = I_in * G_k / sum(G_i)
+
+
+--------------------------------------------------------------------
+6. RC-ATTENUATOR (Frekvenskompenseret deler / Probe)
+--------------------------------------------------------------------
+  V_ind -+-[ R1 ]-+-+-[ R2 ]-+- ... -+-+-----&gt; V_ud
+
+         |        | |        |       | |
+         +-[C_s1]-+ +-[C_s2]-+      [Rn] [C_sn] [C_in]
+         +-[C_t1]-+ +-[C_t2]-+       |   |      |
+                                  GND+---+------+GND
+
+  C_s = stroekapacitet, C_t = tilfoejet kapacitet
+  Kompensation: R_k * (C_s,k + C_t,k) = tau (nederst inkl. C_in)
+  DC-forhold:   R_n / sum(R_i)
+  HF-forhold:   (1 / C_n) / sum(1 / C_i)
+
+
+--------------------------------------------------------------------
+7. EFFEKTTAB &amp; KOELING (Termisk kaede &amp; Kilder)
+--------------------------------------------------------------------
+MED KOELEPLADE:
+  [P] --&gt; (T_J) -[R_thJC]-&gt; (T_C) -[R_thCS]-&gt; (T_S) -[R_thSA]-&gt; (T_A)
+           Chip              Kapsel  Pasta/Pad Koeleplade        Luft
+
+UDEN KOELEPLADE:
+  [P] --&gt; (T_J) -------------------[ R_thJA ]-----------------&gt; (T_A)
+
+KILDER:
+  Lineaer: V_in --[ Regulator (I_Q) ]-- V_out   (Last: I_last)
+           P = (V_in - V_out) * I_last + V_in * I_Q
+
+  MOSFET:  I_rms --&gt; [ R_DS(on)(T_J) ]
+           R_DS(on)(T_J) = R_DS(on),25 * (1 + alpha * (T_J - 25))
+           P = I_rms^2 * R_DS(on)(T_J)
+
+Termisk ligning:
+  T_J        = T_A + P * (R_thJC + R_thCS + R_thSA)
+  R_thSA,max = (T_J,max - T_A) / P - R_thJC - R_thCS
+
+
+--------------------------------------------------------------------
+8. BATTERILEVETID (Aktiv / Sleep-cyklus)
+--------------------------------------------------------------------
+  Stroem I
+    ^
+I_a |   +---+               +---+
+
+    |   |   |               |   |
+I_s |---+   +---------------+   +---&gt; Tid
+
+        |&lt;-&gt;|&lt;-------------&gt;|
+         t_a       t_s
+
+        |&lt;----- 1 cyklus -----&gt;|
+
+  I_avg   = (I_a * t_a + I_s * t_s) / (t_a + t_s)
+  Levetid = (C * udnyttelse) / I_avg
+
+
+--------------------------------------------------------------------
+9. RC-TID, SCHMITT-OSCILLATOR &amp; NE555
+--------------------------------------------------------------------
+RC-LED:                            SCHMITT-OSCILLATOR:
+                                        +-----[ R ]-----+
+  V_CC --[ R ]--+--&gt; V_C                |     |\        |
+
+                |                       +-----| &gt;O------+--&gt; Ud
+               [C]                            |/
+                |                       +-----+
+               GND                     [C] -- GND (V_T+ / V_T-)
+
+  tau   = R * C
+  t_op  = tau * ln((V_CC - V_0) / (V_CC - V_th))
+  t_af  = tau * ln(V_CC / V_th)
+
+NE555 ASTABIL (Duty &gt; 50%):        NE555 MONOSTABIL:
+       V_CC                               V_CC
+
+        |                                  |
+      [R_A]                               [R]
+
+        |                                  |
+        +-----&gt; DISCH (ben 7)              +-----&gt; DISCH/THRES (6,7)
+
+        |                                  |
+      [R_B]                               [C]
+
+        |                                  |
+        +-----&gt; THRES/TRIG (2,6)          GND     (TRIG ben 2)
+        |
+       [C]
+        |
+       GND
+
+  Astabil:    t_H = ln(2)*(R_A + R_B)*C,  t_L = ln(2)*R_B*C
+  Monostabil: t   = ln(3)*R*C  (ca. 1.1 * R * C)
+
+
+--------------------------------------------------------------------
+10. KABELFALD (DC / 1-faset / 3-faset)
+--------------------------------------------------------------------
+DC / 1-FASET (Frem + retur = 2*L):
+  V_kilde (+) ----[ Leder: L, A, rho(T) ]----&gt; (+)
+                                                  [ Last: I ]
+  V_kilde (-) &lt;---[ Leder: L, A, rho(T) ]----- (-)
+  dV = 2 * L * I * rho(T) / A
+
+3-FASET SYMMETRISK (Linje-linje = sqrt(3)*L):
+  L1 ----[ L, A, rho(T) ]----&gt;
+  L2 ----[ L, A, rho(T) ]----&gt;  [ 3-faset last: I ]
+  L3 ----[ L, A, rho(T) ]----&gt;
+  dV (linje-linje) = sqrt(3) * L * I * rho(T) / A
+
+Temperaturkorrektion:
+  rho(T) = rho_20 * (1 + alpha * (T - 20))
+
+
+--------------------------------------------------------------------
+11. PASSIVE FILTRE (RC, RL og 2. ordens LC)
+--------------------------------------------------------------------
+RC LAVPAS:                         RC HOEJPAS:
+  Ind --[ R ]--+--&gt; Ud               Ind --[ C ]--+--&gt; Ud
+
+               |                                  |
+              [C]                                [R]
+
+               |                                  |
+  GND ---------+-- GND               GND ---------+-- GND
+  f_c = 1 / (2 * pi * R * C)
+
+RL LAVPAS:                         RL HOEJPAS:
+  Ind --[ L ]--+--&gt; Ud               Ind --[ R ]--+--&gt; Ud
+
+               |                                  |
+              [R]                                [L]
+
+               |                                  |
+  GND ---------+-- GND               GND ---------+-- GND
+  f_c = R / (2 * pi * L)
+
+LC LAVPAS (Serie-R-L-C):           LC HOEJPAS (Serie-R-C-L):
+  Ind --[ R ]--[ L ]--+--&gt; Ud        Ind --[ R ]--[ C ]--+--&gt; Ud
+
+                      |                                  |
+                     [C]                                [L]
+
+                      |                                  |
+  GND ----------------+-- GND        GND ----------------+-- GND
+  f0 = 1 / (2 * pi * sqrt(L * C))
+  Q  = sqrt(L / C) / R,   zeta = 1 / (2 * Q)
+====================================================================</pre>
+</details>
+
   <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white mb-5">Betjeningsmanual: Værktøjer-fanen (11 hurtigberegnere)</h2>
 </section>
 <p class="my-4 text-[15.5px] leading-[1.75] text-slate-700 dark:text-slate-300">Fanen <strong class="font-semibold text-slate-900 dark:text-slate-100">Værktøjer</strong> (genvej <code class="inline-code">F2</code>) samler de små beregninger, man laver mange gange om dagen. Den har elleve under-faner. Alle felter forstår ingeniørnotation (<code class="inline-code">4k7</code>, <code class="inline-code">100n</code>, <code class="inline-code">2u2</code>, <code class="inline-code">1Meg</code>).</p>
@@ -1380,6 +1744,317 @@ lazbuild -B --ws=cocoa --cpu=x86_64 --os=darwin EESuitePro.lpi</code></pre>
     <a href="#s7-1" class="opacity-0 group-hover:opacity-100 text-sky-500 text-sm font-mono transition" title="Direkte link til afsnit">#</a>
   </h3>
 </div>
+
+<div class="my-6 p-5 rounded-2xl border border-sky-200 dark:border-sky-900/60 bg-slate-50/90 dark:bg-slate-900/80 shadow-xs">
+  <div class="flex items-center justify-between mb-3">
+    <span class="text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400">Kredsløbsdiagrammer – Modul 1: Filtertopologier &amp; 13 Op-Amp Koblinger</span>
+    <span class="text-[11px] font-mono text-slate-400">SVG + Skematisk Reference</span>
+  </div>
+  <svg viewBox="0 0 860 220" class="w-full h-auto mb-3 bg-white dark:bg-slate-950 rounded-xl p-2 border border-slate-200 dark:border-slate-800">
+    <text x="210" y="18" text-anchor="middle" font-family="monospace" font-size="12" font-weight="bold" fill="#0284c7">SALLEN-KEY LP2 (K = 1 + Rf/Rg)</text>
+    <text x="15" y="94" font-family="monospace" font-size="11" fill="#475569">Ind</text>
+    <line x1="38" y1="90" x2="65" y2="90" stroke="#475569" stroke-width="2"/>
+    <rect x="65" y="80" width="60" height="20" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+    <text x="95" y="94" text-anchor="middle" font-family="monospace" font-size="11" fill="#0c4a6e">R1</text>
+    <line x1="125" y1="90" x2="165" y2="90" stroke="#475569" stroke-width="2"/>
+    <circle cx="145" cy="90" r="3" fill="#0284c7"/>
+    <rect x="165" y="80" width="60" height="20" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+    <text x="195" y="94" text-anchor="middle" font-family="monospace" font-size="11" fill="#0c4a6e">R2</text>
+    <line x1="225" y1="90" x2="265" y2="90" stroke="#475569" stroke-width="2"/>
+    <circle cx="245" cy="90" r="3" fill="#0284c7"/>
+    <line x1="245" y1="90" x2="245" y2="122" stroke="#475569" stroke-width="2"/>
+    <line x1="232" y1="122" x2="258" y2="122" stroke="#0284c7" stroke-width="2.5"/>
+    <line x1="232" y1="129" x2="258" y2="129" stroke="#0284c7" stroke-width="2.5"/>
+    <text x="263" y="130" font-family="monospace" font-size="10" fill="#0c4a6e">C2</text>
+    <line x1="245" y1="129" x2="245" y2="152" stroke="#475569" stroke-width="2"/>
+    <line x1="235" y1="152" x2="255" y2="152" stroke="#475569" stroke-width="2"/>
+    <polygon points="265,75 265,125 315,100" fill="#f8fafc" stroke="#475569" stroke-width="2"/>
+    <text x="271" y="94" font-family="monospace" font-size="11" fill="#16a34a">+</text>
+    <text x="271" y="114" font-family="monospace" font-size="11" fill="#dc2626">-</text>
+    <polyline points="145,90 145,42 205,42" fill="none" stroke="#475569" stroke-width="1.8"/>
+    <line x1="205" y1="32" x2="205" y2="52" stroke="#0284c7" stroke-width="2.5"/>
+    <line x1="212" y1="32" x2="212" y2="52" stroke="#0284c7" stroke-width="2.5"/>
+    <text x="208" y="27" text-anchor="middle" font-family="monospace" font-size="10" fill="#0c4a6e">C1</text>
+    <polyline points="212,42 335,42 335,100" fill="none" stroke="#475569" stroke-width="1.8"/>
+    <line x1="315" y1="100" x2="380" y2="100" stroke="#475569" stroke-width="2"/>
+    <text x="385" y="104" font-family="monospace" font-size="11" font-weight="bold" fill="#475569">Ud</text>
+    <polyline points="265,110 255,110 255,165 275,165" fill="none" stroke="#475569" stroke-width="1.5"/>
+    <rect x="275" y="156" width="45" height="18" fill="#fef3c7" stroke="#d97706"/>
+    <text x="297" y="169" text-anchor="middle" font-family="monospace" font-size="10" fill="#78350f">Rf</text>
+    <polyline points="320,165 335,165 335,100" fill="none" stroke="#475569" stroke-width="1.5"/>
+    <line x1="262" y1="165" x2="262" y2="180" stroke="#475569" stroke-width="1.5"/>
+    <rect x="250" y="180" width="24" height="22" fill="#fef3c7" stroke="#d97706"/>
+    <text x="262" y="194" text-anchor="middle" font-family="monospace" font-size="9" fill="#78350f">Rg</text>
+
+    <line x1="425" y1="10" x2="425" y2="210" stroke="#cbd5e1" stroke-dasharray="4 4"/>
+
+    <text x="640" y="18" text-anchor="middle" font-family="monospace" font-size="12" font-weight="bold" fill="#0284c7">MFB LP2 (Inverterende, H0 = -R2/R1)</text>
+    <text x="445" y="104" font-family="monospace" font-size="11" fill="#475569">Ind</text>
+    <line x1="468" y1="100" x2="490" y2="100" stroke="#475569" stroke-width="2"/>
+    <rect x="490" y="90" width="52" height="20" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+    <text x="516" y="104" text-anchor="middle" font-family="monospace" font-size="11" fill="#0c4a6e">R1</text>
+    <line x1="542" y1="100" x2="580" y2="100" stroke="#475569" stroke-width="2"/>
+    <circle cx="561" cy="100" r="3" fill="#0284c7"/>
+    <rect x="580" y="90" width="52" height="20" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+    <text x="606" y="104" text-anchor="middle" font-family="monospace" font-size="11" fill="#0c4a6e">R3</text>
+    <line x1="632" y1="100" x2="680" y2="100" stroke="#475569" stroke-width="2"/>
+    <line x1="561" y1="100" x2="561" y2="132" stroke="#475569" stroke-width="2"/>
+    <line x1="548" y1="132" x2="574" y2="132" stroke="#0284c7" stroke-width="2.5"/>
+    <line x1="548" y1="139" x2="574" y2="139" stroke="#0284c7" stroke-width="2.5"/>
+    <text x="579" y="140" font-family="monospace" font-size="10" fill="#0c4a6e">C2</text>
+    <line x1="561" y1="139" x2="561" y2="160" stroke="#475569" stroke-width="2"/>
+    <line x1="551" y1="160" x2="571" y2="160" stroke="#475569" stroke-width="2"/>
+    <polygon points="680,85 680,135 730,110" fill="#f8fafc" stroke="#475569" stroke-width="2"/>
+    <text x="686" y="104" font-family="monospace" font-size="11" fill="#dc2626">-</text>
+    <text x="686" y="124" font-family="monospace" font-size="11" fill="#16a34a">+</text>
+    <polyline points="680,120 665,120 665,145" fill="none" stroke="#475569" stroke-width="1.8"/>
+    <line x1="655" y1="145" x2="675" y2="145" stroke="#475569" stroke-width="2"/>
+    <polyline points="561,100 561,66 610,66" fill="none" stroke="#475569" stroke-width="1.8"/>
+    <rect x="610" y="57" width="52" height="18" fill="#fef3c7" stroke="#d97706"/>
+    <text x="636" y="70" text-anchor="middle" font-family="monospace" font-size="10" fill="#78350f">R2</text>
+    <polyline points="662,66 750,66 750,110" fill="none" stroke="#475569" stroke-width="1.8"/>
+    <polyline points="655,100 655,36 685,36" fill="none" stroke="#475569" stroke-width="1.8"/>
+    <line x1="685" y1="27" x2="685" y2="45" stroke="#0284c7" stroke-width="2.5"/>
+    <line x1="692" y1="27" x2="692" y2="45" stroke="#0284c7" stroke-width="2.5"/>
+    <text x="689" y="23" text-anchor="middle" font-family="monospace" font-size="10" fill="#0c4a6e">C1</text>
+    <polyline points="692,36 750,36 750,66" fill="none" stroke="#475569" stroke-width="1.8"/>
+    <line x1="730" y1="110" x2="790" y2="110" stroke="#475569" stroke-width="2"/>
+    <text x="795" y="114" font-family="monospace" font-size="11" font-weight="bold" fill="#475569">Ud</text>
+  </svg>
+</div>
+
+<details open class="my-6 rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-slate-900 text-slate-100 shadow-sm overflow-hidden">
+  <summary class="px-4 py-3 bg-slate-800/95 border-b border-slate-700/80 cursor-pointer flex items-center justify-between text-xs font-mono text-sky-400 font-bold uppercase tracking-wider select-none">
+    <span>Skematiske Kredsløbsdiagrammer &amp; Formelsamling: EE-SUITE PRO - MODUL 1: OP-AMP &amp; AKTIVE FILTRE</span>
+    <span class="text-slate-400 text-[11px]">Klik for at folde ind/ud</span>
+  </summary>
+  <pre class="p-4 text-[12.5px] leading-relaxed font-mono text-slate-100 overflow-x-auto">--------------------------------------------------------------------
+1. FILTERTOPOLOGIER (1. &amp; 2. ORDENS SEKTIONER)
+--------------------------------------------------------------------
+
+SALLEN-KEY LP2 (Ikke-inverterende, K = 1 + Rf/Rg):
+               +---------[ C1 ]---------+
+
+               |                        |
+  Ind --[ R1 ]-+--[ R2 ]--+----|\       |
+
+                          |    | \      |
+                         [C2]  |  &gt;-----+---&gt; Ud
+
+                          |  +-| /      |
+                         GND | |/     [ Rf ]
+                             +----------+
+                             |
+                           [ Rg ]
+                             |
+                            GND
+
+  w0 = 1 / sqrt(R1*R2*C1*C2)
+  Q  = sqrt(R1*R2*C1*C2) / (C2*(R1 + R2))  (ved K = 1)
+
+
+SALLEN-KEY HP2 (Ikke-inverterende, K = 1):
+               +---------[ R1 ]---------+
+
+               |                        |
+  Ind --[ C1 ]-+--[ C2 ]--+----|\       |
+
+                          |    | \      |
+                         [R2]  |  &gt;-----+---&gt; Ud
+
+                          |  +-| /
+                         GND | |/
+                             +----------+
+
+
+MFB LP2 (Multiple Feedback, Inverterende, H0 = -R2/R1):
+               +---------[ C1 ]---------+
+
+               |                        |
+               +---------[ R2 ]---------+
+
+               |                        |
+  Ind --[ R1 ]-+--[ R3 ]--+----|\       |
+
+                          |    | \      |
+                         [C2]  |  &gt;-----+---&gt; Ud
+
+                          |  +-| /
+                         GND | |/
+                            GND
+
+  w0 = 1 / sqrt(R2*R3*C1*C2)
+
+
+MFB BP2 (Baandpas / Deliyannis-Friend, Inverterende):
+               +---------[ C1 ]---------+
+
+               |                        |
+               +---[ R2 ]---+           |
+
+               |            |           |
+  Ind --[ R1 ]-+--[ C2 ]----+--|\       |
+
+               |               | \      |
+              [R3]             |  &gt;-----+---&gt; Ud
+
+               |             +-| /
+              GND            | |/
+                            GND
+
+
+1. ORDEN INVERTERENDE (LP1 / HP1 til ulige filterorden):
+               +---[ Rf ]---+  (LP1: Rf || Cf)
+
+               |            |
+  Ind --[ Rin ]+------------|--|\
+  (HP1: Cin+Rin)            |  | \
+
+                            |  |  &gt;-----+---&gt; Ud
+                            +--| /
+                               |/ (GND paa +)
+
+
+KHN STATE-VARIABLE (3 op-amps: HP, BP, LP + Notch-summer):
+  Ind --&gt; [ Summer ] --&gt; (HP) --&gt; [ Int.1 ] --&gt; (BP) --&gt; [ Int.2 ] --&gt; (LP)
+              ^                      |                      |
+              +------ Q-feedback ----+                      |
+              +----------------- w0-feedback ---------------+
+  (Notch dannes ved at summere HP + LP)
+
+
+TOW-THOMAS BIQUAD (3 op-amps: BP, LP + summer til HP/Notch):
+  Ind --&gt; [ Daempet Int.1 ] --&gt; (BP) --&gt; [ Int.2 ] --&gt; (LP)
+                 ^                                       |
+                 +-------------- feedback ---------------+
+
+
+TWIN-T NOTCH (Med bootstrap-Q):
+         +-----[ R ]-----+-----[ R ]-----+
+
+         |               |               |
+  Ind ---+               +---[ 2*C ]-----+---&gt; Buffer ---&gt; Ud
+
+         |               |               |        |
+         +-----[ C ]-----+-----[ C ]-----+        |
+
+                         |                        |
+                      [ R/2 ]                     |
+
+                         |                        |
+                         +--- (Bootstrap fra ud) -+
+
+
+--------------------------------------------------------------------
+2. KASKADE &amp; Q-SORTERING (Eks. 4. orden = 2 x 2. ordens trin)
+--------------------------------------------------------------------
+
+  Ind ---&gt; [ Trin 1: Lav Q ] ---&gt; [ Trin 2: Hoej Q ] ---&gt; Ud
+
+  Formaal: Lavt Q foerst forhindrer klipning i tidlige trin.
+  Gain fordeles ligeligt i dB over alle trin.
+  Refdes: R101/C101/U101 (Trin 1), R201/C201/U201 (Trin 2)...
+
+
+--------------------------------------------------------------------
+3. DIGITAL TVILLING (Bilineær transformation / Biquad SOS)
+--------------------------------------------------------------------
+
+  x[n] ---&gt; [ b0 + b1*z^-1 + b2*z^-2 ] / [ 1 + a1*z^-1 + a2*z^-2 ] ---&gt; y[n]
+
+  Differensligning:
+    y[n] = b0*x[n] + b1*x[n-1] + b2*x[n-2] - a1*y[n-1] - a2*y[n-2]
+
+  Prewarp:   wa = (2/T) * tan(wd * T / 2)   (kraever fs &gt; 2 * f_max)
+  C-header:  FILTER_SOS       = {b0, b1, b2,  a1,  a2}
+             FILTER_SOS_CMSIS = {b0, b1, b2, -a1, -a2}
+
+
+--------------------------------------------------------------------
+4. OP-AMP APPLIKATIONSBIBLIOTEK (13 STANDARDKOBLINGER)
+--------------------------------------------------------------------
+
+1. INVERTERENDE:                  2. IKKE-INVERTERENDE:
+         +---[ Rf ]---+                     +---[ Rf ]---+
+
+         |            |                     |            |
+  Vin -[Rin]-|\       |              Vin ---|-\          |
+
+             | &gt;------+-&gt; Vout              |  &gt;---------+-&gt; Vout
+         GND-|/                         GND-[Rg]-+
+  Vout = -(Rf/Rin)*Vin               Vout = (1 + Rf/Rg)*Vin
+  Noise gain = 1 + Rf/Rin            Noise gain = 1 + Rf/Rg
+
+3. SUMMERENDE:                    4. DIFFERENSFORSTAERKER:
+  V1 -[R1]-+---[ Rf ]---+                   +---[ R2 ]---+
+  V2 -[R2]-+            |            V1 -[R1]-|\         |
+           +--|\        |                     | &gt;--------+-&gt; Vout
+
+              | &gt;-------+-&gt; Vout     V2 -[R1]-+-|/
+          GND-|/                                |
+  Vout = -Rf * sum(Vi/Ri)                      [R2]--GND
+                                     Vout = (R2/R1)*(V2 - V1)
+
+5. INSTRUMENTERINGSFORST. (3 op-amps):
+  V1 ---|\        +--[R2]--+--[R3]--+
+
+        | &gt;--[R]--+        |        |
+  +-Rg--+         +--|\    |        |
+
+  |                  | &gt;---+        +--|\
+  +-Rg--+         +--|/                | &gt;---&gt; Vout
+        | &gt;--[R]--+        +--[R2]-----+
+  V2 ---|/                 |
+                          [R3]--GND
+  G = (1 + 2*R/Rg) * (R3/R2)
+
+6. TIA (Transimpedans):           7. CURRENT-SENSE (Shunt):
+         +---[ Cf ]---+              I --&gt; [ R_shunt ] --&gt; Last
+
+         |            |                    |         |
+         +---[ Rf ]---+                   [R1]      [R1]
+
+         |            |                    |         |
+  I_in --+--|\        |              Differensforst. (Gain G)
+            | &gt;-------+-&gt; Vout       Vout = I * R_shunt * G
+        GND-|/
+  Vout = -I_in * Rf
+  Cf ~= sqrt(Cin / (2*pi*Rf*GBW))
+
+8. HOWLAND STROEMKILDE:           9. PRAECISIONSENSRETTER:
+         +---[ R2 ]---+                     +-[D2]-+---[ Rf ]---+
+
+         |            |                     |      |            |
+  V1 -[R1]-|\         |              Vin -[Rin]-|\ |            |
+
+           | &gt;--------+--[R4]-+                 | &gt;+-[D1]-------+-&gt; Vout
+  V2 -[R1]-+-|/               +-&gt; Iout      GND-|/
+
+             |                |
+            [R2]--GND        [R_last]--GND
+  Iout = (V2 - V1) / R4 (naar R2/R1 = (R4+R2)/R1)
+
+10. PEAK-DETEKTOR:                11. KOMPARATOR MED HYSTERESE:
+  Vin --|\                                  +-----[ R2 ]-----+
+
+        | &gt;--[ D ]--+---&gt; Vout              |                |
+     +--|/          |                Vin ---|-\              |
+
+     |             [C_hold]                 |  &gt;-------------+-&gt; Vout
+     +--------------+-- GND          Vref --+-|/
+  Droop = I_laekage / C_hold         Skifter ved V_T+ og V_T-
+
+12. STOEJBEREGNING:               13. R_ISO STABILISERING:
+  e_tot = sqrt(e_n^2 + (i_n*R)^2 + 4*k*T*R)
+  V_n   = e_tot * sqrt(BW_stoej)     Op-amp ---&gt; [ R_iso ] ---+---&gt; Vout
+                                                              |
+  Generelle graenser:                                        [C_L]
+    f_-3dB ~= GBW / noise_gain                                |
+    f_p     = SR / (2 * pi * Vout,pk)                        GND
+                                     Nul ved fz = 1/(2*pi*R_iso*C_L)
+====================================================================</pre>
+</details>
+
 <p class="my-4 text-[15.5px] leading-[1.75] text-slate-700 dark:text-slate-300"><strong class="font-semibold text-slate-900 dark:text-slate-100">Formål.</strong> Gå fra en filterspecifikation til et færdigt aktivt filter med E-serie-værdier, analysere det realiserede kredsløb, lave en toleranceanalyse og eksportere netliste, stykliste og digitale biquad-koefficienter. Desuden et bibliotek med 13 klassiske op-amp-koblinger.</p>
 <p class="my-4 text-[15.5px] leading-[1.75] text-slate-700 dark:text-slate-300"><strong class="font-semibold text-slate-900 dark:text-slate-100">Under-faner:</strong> <em class="italic">Aktiv filtersyntese</em> og <em class="italic">Op-amp applikationsbibliotek</em>. Resultatfanerne for filtret er <em class="italic">Bode</em>, <em class="italic">Group delay</em>, <em class="italic">Step-respons</em>, <em class="italic">Pol/nul</em>, <em class="italic">Trin &amp; komponenter</em> og <em class="italic">Rapport</em>.</p>
 
@@ -1488,6 +2163,180 @@ lazbuild -B --ws=cocoa --cpu=x86_64 --os=darwin EESuitePro.lpi</code></pre>
     <a href="#s7-2" class="opacity-0 group-hover:opacity-100 text-sky-500 text-sm font-mono transition" title="Direkte link til afsnit">#</a>
   </h3>
 </div>
+
+<div class="my-6 p-5 rounded-2xl border border-sky-200 dark:border-sky-900/60 bg-slate-50/90 dark:bg-slate-900/80 shadow-xs">
+  <div class="flex items-center justify-between mb-3">
+    <span class="text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400">Tværsnits- &amp; Geometriillustrationer – Modul 2: PCB &amp; Signalintegritet</span>
+    <span class="text-[11px] font-mono text-slate-400">SVG Stackup Reference</span>
+  </div>
+  <svg viewBox="0 0 860 175" class="w-full h-auto mb-3 bg-white dark:bg-slate-950 rounded-xl p-2 border border-slate-200 dark:border-slate-800">
+    <text x="135" y="18" text-anchor="middle" font-family="monospace" font-size="12" font-weight="bold" fill="#0284c7">MICROSTRIP</text>
+    <rect x="95" y="45" width="80" height="14" fill="#f59e0b" stroke="#b45309" stroke-width="1.5"/>
+    <text x="135" y="38" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">W (Kobber T)</text>
+    <rect x="25" y="59" width="220" height="65" fill="#dcfce7" stroke="#16a34a" stroke-width="1.2"/>
+    <text x="135" y="95" text-anchor="middle" font-family="monospace" font-size="11" fill="#14532d">Dielektrikum (eps_r, H)</text>
+    <rect x="25" y="124" width="220" height="14" fill="#f59e0b" stroke="#b45309" stroke-width="1.5"/>
+    <text x="135" y="154" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">Referenceplan (GND)</text>
+
+    <text x="430" y="18" text-anchor="middle" font-family="monospace" font-size="12" font-weight="bold" fill="#0284c7">EDGE-COUPLED STRIPLINE</text>
+    <rect x="300" y="32" width="260" height="12" fill="#f59e0b" stroke="#b45309" stroke-width="1.5"/>
+    <rect x="300" y="44" width="260" height="80" fill="#dcfce7" stroke="#16a34a" stroke-width="1.2"/>
+    <rect x="365" y="77" width="52" height="12" fill="#f59e0b" stroke="#b45309" stroke-width="1.5"/>
+    <rect x="443" y="77" width="52" height="12" fill="#f59e0b" stroke="#b45309" stroke-width="1.5"/>
+    <text x="430" y="68" text-anchor="middle" font-family="monospace" font-size="10" fill="#14532d">W &lt;- S -&gt; W (Zdiff = 2*Z0o)</text>
+    <rect x="300" y="124" width="260" height="12" fill="#f59e0b" stroke="#b45309" stroke-width="1.5"/>
+    <text x="430" y="154" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">Øvre &amp; nedre GND-plan</text>
+
+    <text x="720" y="18" text-anchor="middle" font-family="monospace" font-size="12" font-weight="bold" fill="#0284c7">VIA MED STUB &amp; ANTIPAD</text>
+    <rect x="625" y="36" width="75" height="8" fill="#f59e0b"/>
+    <rect x="700" y="32" width="40" height="112" fill="#cbd5e1" stroke="#475569" stroke-width="1.5"/>
+    <rect x="710" y="32" width="20" height="112" fill="#ffffff"/>
+    <rect x="625" y="68" width="55" height="8" fill="#94a3b8"/>
+    <rect x="760" y="68" width="55" height="8" fill="#94a3b8"/>
+    <text x="795" y="62" text-anchor="middle" font-family="monospace" font-size="9" fill="#475569">Antipad</text>
+    <rect x="740" y="96" width="75" height="8" fill="#f59e0b"/>
+    <text x="780" y="125" text-anchor="middle" font-family="monospace" font-size="10" fill="#dc2626">Stub (S21-dyk)</text>
+  </svg>
+</div>
+
+<details open class="my-6 rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-slate-900 text-slate-100 shadow-sm overflow-hidden">
+  <summary class="px-4 py-3 bg-slate-800/95 border-b border-slate-700/80 cursor-pointer flex items-center justify-between text-xs font-mono text-sky-400 font-bold uppercase tracking-wider select-none">
+    <span>Skematiske Kredsløbsdiagrammer &amp; Formelsamling: EE-SUITE PRO - MODUL 2: HIGH-SPEED PCB &amp; SIGNALINTEGRITET</span>
+    <span class="text-slate-400 text-[11px]">Klik for at folde ind/ud</span>
+  </summary>
+  <pre class="p-4 text-[12.5px] leading-relaxed font-mono text-slate-100 overflow-x-auto">--------------------------------------------------------------------
+1. TRANSMISSIONS- OG IMPEDANSSTRUKTURER (Tværsnit)
+--------------------------------------------------------------------
+
+MICROSTRIP:                        EMBEDDED MICROSTRIP:
+        [ W ]                        .......... eps_r ..........
+       +-----+  &lt;- T                 :         [ W ]           : H2
+  .....|=====|.....                  :        +-----+  &lt;- T    :
+  :    dielektrikum : H              :   .....|=====|.....     :
+  :     (eps_r)     :                :   :                 : H :
+  =================== GND            =========================== GND
+
+STRIPLINE:                         ASYMMETRISK STRIPLINE:
+  =================== GND            =========================== GND
+  :                 :                :      (H2 != H)          : H2
+  :      [ W ]      : H              :      [ W ]              :
+  :     +-----+     :                :     +-----+  &lt;- T       :
+  :     |=====|&lt;-T  :                :     |=====|             : H
+  :                 : H              :                         :
+  =================== GND            =========================== GND
+
+EDGE-COUPLED MICROSTRIP:           EDGE-COUPLED STRIPLINE:
+      [ W ]  S  [ W ]                =========================== GND
+     +-----+&lt;-&gt;+-----+  &lt;- T         :    [ W ]  S  [ W ]      :
+  ...|=====|...|=====|...            :   +-----+&lt;-&gt;+-----+     : H
+  :         eps_r       : H          :   |=====|   |=====|&lt;-T  :
+  ======================= GND        =========================== GND
+
+BROADSIDE-COUPLED STRIPLINE:       GCPW (Coplanar Waveguide m. GND):
+  ======================= GND        GND    S    [ W ]    S    GND
+  :       [ W ]         :            ====+&lt;---&gt;++-----++&lt;---&gt;+====
+  :      +-----+        : H          ....|=====||=====||=====|....
+  :      |=====|&lt;-T     :            :          eps_r            : H
+  :                     : H2         ============================= GND
+  :      +-----+        :
+  :      |=====|        : H          Bemaerk:
+  ======================= GND        Zdiff = 2 * Z0o
+                                     t_pd  = sqrt(eps_eff) / c0
+  Solder mask:                       Z0    = 1 / (c0 * sqrt(C*C_luft))
+  Daekker bane (saenker Z0 faa Ohm). eps_eff = C / C_luft
+
+
+--------------------------------------------------------------------
+2. HOEJFREKVENSTAB, RUHED &amp; S-PARAMETRE
+--------------------------------------------------------------------
+
+  Port 1 (Zref) ---&gt; [ RLGC-transmissionslinje (Laengde l) ] ---&gt; Port 2
+
+  S11 = Refleksion (Returtab)        S21 = Transmission (Indsaetningstab)
+
+  Skin-dybde:       delta = sqrt(rho / (pi * f * mu0))
+  Dielektrisk tab:  alpha_d ~= pi * f * sqrt(eps_eff) * tan(d) / c0
+  Hammerstad-ruhed: K = 1 + (2/pi) * arctan(1.4 * (Rq / delta)^2)
+
+  SPICE-eksport: RLGC-stige med 20 sektioner pr. boelgelaengde ved fmax.
+
+
+--------------------------------------------------------------------
+3. TIMING, FIBER WEAVE SKEW &amp; MEANDER-LAENGDEMATCHING
+--------------------------------------------------------------------
+
+FIBER WEAVE SKEW (FR-4 glasbundter vs. harpiks):
+  Ben +  ------======------======------   (Over glas: hoejere eps_r)
+  Ben -  -------------------------------   (Over harpiks: lavere eps_r)
+  -&gt; Forsinkelsesforskel (skew) omdanner DM til CM-stoej.
+  -&gt; Loesning: Roter routing (fx 10 grader) for at midle effekten.
+  Lichtenecker: ln(eps_eff) = v*ln(eps_glas) + (1-v)*ln(eps_harpiks)
+
+MEANDER / SERPENTINE (Laengdematching):
+        +---+   +---+
+
+        |   |   |   |   &lt;- Hold afstand S &gt;= 3..4 * H (over GND)
+  ------+   +---+   +------   for at minimere koblingsfejl.
+
+        |&lt;-&gt;|
+          S
+
+
+--------------------------------------------------------------------
+4. STROEMBAEREEVNE (IPC-2152) &amp; ONDERDONK FUSING
+--------------------------------------------------------------------
+
+  Ydre lag:   ======= [ Bane: Bredde W, Kobber oz, Str. I ] =======
+              ................... FR-4 / Substrat .................
+  Indre lag:  ................... [ Bane: W, I ] ..................
+              ................... FR-4 / Substrat .................
+  Plan:       =================== (Kobberplan koeleer banen) ======
+
+  IPC-2221 (sammenligning): I = k * dT^0.44 * A^0.725
+  Onderdonk fusing:         Beregner stroem der smelter banen paa tid t.
+
+
+--------------------------------------------------------------------
+5. VIAS (Induktans, Stub, Antipad &amp; Stitching)
+--------------------------------------------------------------------
+
+       Pad
+     +-----+
+  ===|     |===  Lag 1 (Signal ind)
+
+     |     |
+  ---|     |---  Antipad (friholdt omraade i plan)
+
+     |     |
+  ===|     |===  Lag 2 (Signal ud)
+
+     |     |  ^
+     |     |  |  Stub (ubrugt via-del -&gt; giver resonansdyk i S21)
+     +-----+  v
+
+  Via-induktans:      L_via = 2e-7 * h * (ln(4*h / d) + 1)  [H]
+  Stitching-afstand:  d_stitch &lt;= lambda / 20  (ved hoejeste frekvens)
+
+
+--------------------------------------------------------------------
+6. PLANAR SPIRALSPOLE (Cirkulaer, Kvadratisk, Hexagonal)
+--------------------------------------------------------------------
+
+       +---------------+
+
+       |  +---------+  |
+       |  |  +---+  |  |   n    = Antal vindinger
+       |  |  |   o  |  |   d_in = Indre diameter
+       |  |  +------+  |   d_ud = Ydre diameter
+       |  +------------+
+  o----+
+
+  Mohan/Wheeler: L = (mu0 * n^2 * d_avg * c1 / 2) *
+                     (ln(c2 / rho) + c3*rho + c4*rho^2)
+                 rho = (d_ud - d_in) / (d_ud + d_in)
+====================================================================</pre>
+</details>
+
 <p class="my-4 text-[15.5px] leading-[1.75] text-slate-700 dark:text-slate-300"><strong class="font-semibold text-slate-900 dark:text-slate-100">Formål.</strong> Kontrolleret impedans, tab og S-parametre, timing og skew, strømbæreevne, vias og planare spoler. Modulet regner med lukkede formler, som er kalibreret mod en indbygget 2D-feltløser, og kan altid kontrollere resultatet med feltløseren.</p>
 <p class="my-4 text-[15.5px] leading-[1.75] text-slate-700 dark:text-slate-300"><strong class="font-semibold text-slate-900 dark:text-slate-100">Under-faner:</strong> <em class="italic">Impedans</em>, <em class="italic">Tab &amp; S-parametre</em>, <em class="italic">Timing &amp; skew</em>, <em class="italic">Strøm (IPC-2152)</em>, <em class="italic">Vias</em> og <em class="italic">Spiralspole</em>. Længdeenheden vælges øverst; kobber, solder mask og ruhed angives i µm (1 oz/ft² = 34,8 µm).</p>
 
@@ -1582,6 +2431,188 @@ lazbuild -B --ws=cocoa --cpu=x86_64 --os=darwin EESuitePro.lpi</code></pre>
     <a href="#s7-3" class="opacity-0 group-hover:opacity-100 text-sky-500 text-sm font-mono transition" title="Direkte link til afsnit">#</a>
   </h3>
 </div>
+
+<div class="my-6 p-5 rounded-2xl border border-sky-200 dark:border-sky-900/60 bg-slate-50/90 dark:bg-slate-900/80 shadow-xs">
+  <div class="flex items-center justify-between mb-3">
+    <span class="text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400">Systemdiagrammer – Modul 3: PDN, SMPS Topologier, Kompensation &amp; Foster-termik</span>
+    <span class="text-[11px] font-mono text-slate-400">SVG Power Architecture</span>
+  </div>
+  <svg viewBox="0 0 860 165" class="w-full h-auto mb-3 bg-white dark:bg-slate-950 rounded-xl p-2 border border-slate-200 dark:border-slate-800">
+    <text x="210" y="18" text-anchor="middle" font-family="monospace" font-size="12" font-weight="bold" fill="#0284c7">PDN-MODEL (VRM + Kondensatorbanker + Kavitetsplan)</text>
+    <rect x="20" y="35" width="70" height="36" rx="6" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+    <text x="55" y="57" text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" fill="#0c4a6e">VRM</text>
+    <line x1="90" y1="53" x2="360" y2="53" stroke="#475569" stroke-width="2"/>
+    <text x="368" y="57" font-family="monospace" font-size="11" font-weight="bold" fill="#dc2626">Last (dI)</text>
+    <line x1="150" y1="53" x2="150" y2="72" stroke="#475569" stroke-width="1.8"/>
+    <rect x="132" y="72" width="36" height="42" fill="#fef3c7" stroke="#d97706"/>
+    <text x="150" y="96" text-anchor="middle" font-family="monospace" font-size="9" fill="#78350f">Bank 1</text>
+    <line x1="150" y1="114" x2="150" y2="140" stroke="#475569" stroke-width="1.8"/>
+    <line x1="225" y1="53" x2="225" y2="72" stroke="#475569" stroke-width="1.8"/>
+    <rect x="207" y="72" width="36" height="42" fill="#fef3c7" stroke="#d97706"/>
+    <text x="225" y="96" text-anchor="middle" font-family="monospace" font-size="9" fill="#78350f">Bank 2</text>
+    <line x1="225" y1="114" x2="225" y2="140" stroke="#475569" stroke-width="1.8"/>
+    <line x1="305" y1="53" x2="305" y2="72" stroke="#475569" stroke-width="1.8"/>
+    <rect x="280" y="72" width="50" height="42" fill="#dcfce7" stroke="#16a34a"/>
+    <text x="305" y="96" text-anchor="middle" font-family="monospace" font-size="9" fill="#14532d">Kavitet</text>
+    <line x1="305" y1="114" x2="305" y2="140" stroke="#475569" stroke-width="1.8"/>
+    <line x1="20" y1="140" x2="360" y2="140" stroke="#475569" stroke-width="2"/>
+
+    <line x1="440" y1="10" x2="440" y2="155" stroke="#cbd5e1" stroke-dasharray="4 4"/>
+
+    <text x="650" y="18" text-anchor="middle" font-family="monospace" font-size="12" font-weight="bold" fill="#0284c7">4-LEDS FOSTER TERMISK KÆDE</text>
+    <text x="460" y="88" font-family="monospace" font-size="11" font-weight="bold" fill="#dc2626">P_pk</text>
+    <line x1="490" y1="84" x2="515" y2="84" stroke="#475569" stroke-width="2"/>
+    <rect x="515" y="66" width="52" height="36" rx="4" fill="#fee2e2" stroke="#dc2626"/>
+    <text x="541" y="88" text-anchor="middle" font-family="monospace" font-size="9" fill="#7f1d1d">R1||C1</text>
+    <line x1="567" y1="84" x2="582" y2="84" stroke="#475569" stroke-width="2"/>
+    <rect x="582" y="66" width="52" height="36" rx="4" fill="#fee2e2" stroke="#dc2626"/>
+    <text x="608" y="88" text-anchor="middle" font-family="monospace" font-size="9" fill="#7f1d1d">R2||C2</text>
+    <line x1="634" y1="84" x2="649" y2="84" stroke="#475569" stroke-width="2"/>
+    <rect x="649" y="66" width="52" height="36" rx="4" fill="#fef3c7" stroke="#d97706"/>
+    <text x="675" y="88" text-anchor="middle" font-family="monospace" font-size="9" fill="#78350f">R3..R4</text>
+    <line x1="701" y1="84" x2="716" y2="84" stroke="#475569" stroke-width="2"/>
+    <rect x="716" y="66" width="66" height="36" rx="4" fill="#e0f2fe" stroke="#0284c7"/>
+    <text x="749" y="88" text-anchor="middle" font-family="monospace" font-size="9" fill="#0c4a6e">R_cs+SA</text>
+    <line x1="782" y1="84" x2="808" y2="84" stroke="#475569" stroke-width="2"/>
+    <text x="815" y="88" font-family="monospace" font-size="11" font-weight="bold" fill="#0284c7">T_A</text>
+  </svg>
+</div>
+
+<details open class="my-6 rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-slate-900 text-slate-100 shadow-sm overflow-hidden">
+  <summary class="px-4 py-3 bg-slate-800/95 border-b border-slate-700/80 cursor-pointer flex items-center justify-between text-xs font-mono text-sky-400 font-bold uppercase tracking-wider select-none">
+    <span>Skematiske Kredsløbsdiagrammer &amp; Formelsamling: EE-SUITE PRO - MODUL 3: PDN &amp; EFFEKTELEKTRONIK</span>
+    <span class="text-slate-400 text-[11px]">Klik for at folde ind/ud</span>
+  </summary>
+  <pre class="p-4 text-[12.5px] leading-relaxed font-mono text-slate-100 overflow-x-auto">--------------------------------------------------------------------
+1. PDN (Power Distribution Network &amp; Maalimpedans)
+--------------------------------------------------------------------
+
+  [ VRM ]---+-------+-------+-------+-------&gt; [ Last: dI ]
+  R_out     |       |       |       |
+  L_out   [ESL1]  [ESL2]  [Plan]  (Port x,y)
+
+            |       |       |
+          [ESR1]  [ESR2]  [C_pl]  (Kavitet: a x b, afstand d)
+
+            |       |       |
+           [C1]    [C2]     |
+
+            |       |       |
+  GND ------+-------+-------+--------------- GND
+
+  Maalimpedans: Z_target = (V_DD * ripple%) / dI
+  Bank-SRF:     SRF      = 1 / (2 * pi * sqrt((ESL + L_mount) * C))
+  Plan-resonans (kavitet):
+                f_mn     = (c0 / (2 * sqrt(eps_r))) *
+                           sqrt((m/a)^2 + (n/b)^2)
+
+
+--------------------------------------------------------------------
+2. SMPS-EFFEKTTRIN (4 Topologier)
+--------------------------------------------------------------------
+
+SYNKRON BUCK (Step-down):           BOOST (Step-up):
+  Vin --[ Q1 ]--+--[ L ]--+-&gt; Vout    Vin --[ L ]--+--[ D / Q2 ]-+-&gt; Vout
+
+                |         |                        |             |
+              [ Q2 ]    [Cout]                   [ Q1 ]        [Cout]
+
+                |         |                        |             |
+  GND ----------+---------+-- GND     GND ---------+-------------+-- GND
+  D = Vout / Vin                      D = 1 - Vin / Vout
+
+INVERTERENDE BUCK-BOOST:            FLYBACK (Isoleret, Np : Ns):
+  Vin --[ Q1 ]--+--[ D / Q2 ]-+-&gt; -Vout Vin --+---)   (---+--[ D ]-+-&gt; Vout
+
+                |             |               |   ) | (   |        |
+               [L]          [Cout]          [Q1]  ) | (   |      [Cout]
+
+                |             |               |   ) | (   |        |
+  GND ----------+-------------+-- GND   GND --+---)   (---+--------+-- GND
+  D = |Vout| / (Vin + |Vout|)         Vout/Vin = (Ns/Np) * D / (1 - D)
+
+  Udgangsripple: dV ~= dI/(8*f_sw*C) + dI*ESR + ESL*(di/dt)
+
+
+--------------------------------------------------------------------
+3. SLOEJFEKOMPENSATION (Voltage-mode Type II &amp; Type III)
+--------------------------------------------------------------------
+
+TYPE II (Op til 90 gr. fasehaevning - 1 pol, 1 nul, 1 pol i 0):
+                   +---[ C2 ]---+
+
+                   |            |
+                   +-[R2]-[C1]--+
+
+                   |            |
+  Vout --[ R1 ]----+----|\      |
+
+                   |    | \     |
+                 [Rbot] |  &gt;----+---&gt; V_comp (til PWM-komparator)
+
+                   |  +-| /
+                  GND | |/
+                     Vref
+
+TYPE III (Op til 180 gr. fasehaevning - 2 poler, 2 nul, 1 pol i 0):
+                   +---[ C2 ]---+
+
+                   |            |
+                   +-[R2]-[C1]--+
+
+                   |            |
+  Vout -+-[ R1 ]---+----|\      |
+
+        |          |    | \     |
+        +-[R3][C3]-+    |  &gt;----+---&gt; V_comp
+
+                   |  +-| /
+                 [Rbot] |/
+                   |   Vref
+                  GND
+
+  K-faktor (Venable):
+    phi_boost = PM_oensket - 90 - fase(G_plant(f_c))
+    Type II:  K = tan(phi_boost / 2 + 45)
+    Type III: K = tan^2(phi_boost / 4 + 45)
+  Regel: Hold f_c &lt; f_sw / 5 (og f_c &lt; f_RHPZ / 3 for boost/flyback).
+
+
+--------------------------------------------------------------------
+4. RC-SNUBBER (Daempning af switch-ringning)
+--------------------------------------------------------------------
+
+  Switch-knude (V_sw) ---[ L_p (laek) ]---+---[ R_s ]---+
+
+                                          |             |
+                                        [C_p]         [C_s]
+
+                                          |             |
+  GND ------------------------------------+-------------+--- GND
+
+  Maalemetode (f0 uden C_add, f1 med kendt C_add):
+    C_p = C_add / ((f0 / f1)^2 - 1)
+    L_p = 1 / ((2 * pi * f0)^2 * C_p)
+  Dimensionering:
+    Z0  = sqrt(L_p / C_p),   R_s = k_R * Z0,   C_s = k_C * C_p
+    Tab i snubber: P = C_s * V^2 * f_sw
+
+
+--------------------------------------------------------------------
+5. TERMISK KAEDE &amp; FOSTER-NETVAERK (Pulserende last)
+--------------------------------------------------------------------
+
+TRANSIENT TERMISK MODEL (4-leds Foster J-C + interface + koeleplade):
+  [P_pk] -&gt; (T_J) -[R1||C1]-[R2||C2]-[R3||C3]-[R4||C4]-[R_cs]-[R_sa||C_sa]-&gt; (T_A)
+
+                    |&lt;------- R_thJC (normaliseret) ------&gt;|
+
+  Pulstog (P_pk, pulsbredde t_p, periode T):
+    Z_th(t)  = sum( R_i * (1 - exp(-t / tau_i)) )
+    dT_J,pk  = P_pk * sum( R_i * (1 - exp(-t_p/tau_i)) / (1 - exp(-T/tau_i)) )
+====================================================================</pre>
+</details>
+
 <p class="my-4 text-[15.5px] leading-[1.75] text-slate-700 dark:text-slate-300"><strong class="font-semibold text-slate-900 dark:text-slate-100">Formål.</strong> Hele vejen fra strømforsyningens effekttrin og regulering til forsyningsnettet på printet og den termiske dimensionering.</p>
 <p class="my-4 text-[15.5px] leading-[1.75] text-slate-700 dark:text-slate-300"><strong class="font-semibold text-slate-900 dark:text-slate-100">Under-faner:</strong> <em class="italic">PDN</em>, <em class="italic">SMPS-effekttrin</em>, <em class="italic">Kompensation</em>, <em class="italic">RC-snubber</em> og <em class="italic">Termik</em>.</p>
 
@@ -1697,6 +2728,171 @@ lazbuild -B --ws=cocoa --cpu=x86_64 --os=darwin EESuitePro.lpi</code></pre>
     <a href="#s7-4" class="opacity-0 group-hover:opacity-100 text-sky-500 text-sm font-mono transition" title="Direkte link til afsnit">#</a>
   </h3>
 </div>
+
+<div class="my-6 p-5 rounded-2xl border border-sky-200 dark:border-sky-900/60 bg-slate-50/90 dark:bg-slate-900/80 shadow-xs">
+  <div class="flex items-center justify-between mb-3">
+    <span class="text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400">EMC/ESD Topologi – Modul 4: Trapez-spektrum, Skærmning &amp; IEC 61000-4-2 ESD</span>
+    <span class="text-[11px] font-mono text-slate-400">SVG EMC Reference</span>
+  </div>
+  <svg viewBox="0 0 860 155" class="w-full h-auto mb-3 bg-white dark:bg-slate-950 rounded-xl p-2 border border-slate-200 dark:border-slate-800">
+    <text x="190" y="18" text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" fill="#0284c7">TRAPEZ-SPEKTRUM (-20 / -40 dB/dek)</text>
+    <line x1="35" y1="125" x2="365" y2="125" stroke="#475569" stroke-width="1.5"/>
+    <line x1="35" y1="30" x2="35" y2="125" stroke="#475569" stroke-width="1.5"/>
+    <polyline points="35,45 140,45 245,78 345,120" fill="none" stroke="#dc2626" stroke-width="2.5"/>
+    <line x1="140" y1="45" x2="140" y2="125" stroke="#94a3b8" stroke-dasharray="3 3"/>
+    <line x1="245" y1="78" x2="245" y2="125" stroke="#94a3b8" stroke-dasharray="3 3"/>
+    <text x="140" y="138" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">f1=1/(pi*tau)</text>
+    <text x="245" y="138" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">f2=1/(pi*tr)</text>
+
+    <line x1="400" y1="10" x2="400" y2="145" stroke="#cbd5e1" stroke-dasharray="4 4"/>
+
+    <text x="630" y="18" text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" fill="#0284c7">IEC 61000-4-2 ESD + TVS + IC-INDGANG</text>
+    <rect x="425" y="42" width="85" height="32" rx="5" fill="#fee2e2" stroke="#dc2626" stroke-width="1.5"/>
+    <text x="467" y="62" text-anchor="middle" font-family="monospace" font-size="10" font-weight="bold" fill="#7f1d1d">Heidler ESD</text>
+    <line x1="510" y1="58" x2="570" y2="58" stroke="#475569" stroke-width="2"/>
+    <rect x="570" y="48" width="65" height="20" fill="#e0f2fe" stroke="#0284c7"/>
+    <text x="602" y="62" text-anchor="middle" font-family="monospace" font-size="10" fill="#0c4a6e">L_trace</text>
+    <line x1="635" y1="58" x2="670" y2="58" stroke="#475569" stroke-width="2"/>
+    <rect x="670" y="48" width="50" height="20" fill="#e0f2fe" stroke="#0284c7"/>
+    <text x="695" y="62" text-anchor="middle" font-family="monospace" font-size="10" fill="#0c4a6e">R_s</text>
+    <line x1="720" y1="58" x2="775" y2="58" stroke="#475569" stroke-width="2"/>
+    <rect x="775" y="42" width="60" height="32" rx="5" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+    <text x="805" y="62" text-anchor="middle" font-family="monospace" font-size="10" font-weight="bold" fill="#14532d">IC Pin</text>
+    <line x1="545" y1="58" x2="545" y2="125" stroke="#475569" stroke-width="1.8"/>
+    <rect x="528" y="76" width="34" height="34" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+    <text x="545" y="97" text-anchor="middle" font-family="monospace" font-size="10" font-weight="bold" fill="#78350f">TVS</text>
+    <line x1="748" y1="58" x2="748" y2="125" stroke="#475569" stroke-width="1.8"/>
+    <rect x="731" y="76" width="34" height="34" fill="#e0f2fe" stroke="#0284c7"/>
+    <text x="748" y="97" text-anchor="middle" font-family="monospace" font-size="9" fill="#0c4a6e">C_pin</text>
+    <line x1="450" y1="125" x2="820" y2="125" stroke="#475569" stroke-width="2"/>
+  </svg>
+</div>
+
+<details open class="my-6 rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-slate-900 text-slate-100 shadow-sm overflow-hidden">
+  <summary class="px-4 py-3 bg-slate-800/95 border-b border-slate-700/80 cursor-pointer flex items-center justify-between text-xs font-mono text-sky-400 font-bold uppercase tracking-wider select-none">
+    <span>Skematiske Kredsløbsdiagrammer &amp; Formelsamling: EE-SUITE PRO - MODUL 4: EMC, EMI &amp; ESD</span>
+    <span class="text-slate-400 text-[11px]">Klik for at folde ind/ud</span>
+  </summary>
+  <pre class="p-4 text-[12.5px] leading-relaxed font-mono text-slate-100 overflow-x-auto">--------------------------------------------------------------------
+1. KNAEFREKVENS, KRITISK LAENGDE &amp; TRAPEZ-SPEKTRUM
+--------------------------------------------------------------------
+
+TRAPEZ-PULS (Periode T, pulsbredde tau, stigetid t_r):
+      A |      +-----------+
+        |     /             \
+      0 |----+               +-----------&gt; t
+
+             |&lt;-&gt;|           |&lt;-&gt;|
+              t_r             t_r
+
+             |&lt;----- tau -----&gt;|
+
+SPEKTRUM-OMHYLLINGSKURVE:
+  dBuV |--------+
+
+       |  0 dB  | \  -20 dB/dekade
+       |  /dek  |  +---------------+
+       |        |  |               | \  -40 dB/dekade
+       +--------+--+---------------+--+---&gt; log(f)
+                   f1              f2
+
+  f_knee = 0.5 / t_r               BW_-3dB ~= 0.35 / t_r
+  f1     = 1 / (pi * tau)          f2       = 1 / (pi * t_r)
+  l_krit ~= t_r / (6 * t_pd)       (over l_krit =&gt; transmissionslinje)
+
+
+--------------------------------------------------------------------
+2. DIFFERENTIAL-MODE (DM) &amp; COMMON-MODE (CM) UDSTRAALING
+--------------------------------------------------------------------
+
+DIFFERENTIAL-MODE (Stroemsloejfe A):
+  +---------[ Signal (I) ]---------+
+
+  |                                |  --&gt; Udstraaler ~ f^2 * A * I
+  +---------[ Retur (I)  ]---------+
+  E_DM = 263e-16 * f^2 * A * I / r   [V/m]
+
+COMMON-MODE (Kabel L virker som monopol-antenne):
+  [ Print / GND ] ====( Kabel L, I_CM )====&gt;  --&gt; Udstraaler ~ f * L * I_CM
+  E_CM = 1.257e-6 * f * L * I_CM / r  [V/m]  (gjaelder for L &lt;= lambda/4)
+
+  Sammenlignes med CISPR 32 / FCC Part 15 Klasse A og B (3 m / 10 m).
+
+
+--------------------------------------------------------------------
+3. CROSSTALK (NEXT &amp; FEXT mellem parallelle spor)
+--------------------------------------------------------------------
+
+  Aggressor:  ----[ W ]------------------------&gt; (Stigetid t_r)
+                     |  (Afstand S, laengde l)
+  Victim:     &lt;---[ NEXT ]--------------[ FEXT ]---&gt;
+
+  K_b  = 0.25 * (L_m/L + C_m/C)
+  NEXT = K_b   (maettes ved koblingslaengde)
+  FEXT = 0.5 * (C_m/C - L_m/L) * l * t_pd / t_r  (0 i homogen stripline)
+  3W-regel: Centerafstand &gt;= 3 * banebredde W daemper koblingen markant.
+
+
+--------------------------------------------------------------------
+4. ELEKTROMAGNETISK SKAERMNING (Schelkunoff + Aabninger)
+--------------------------------------------------------------------
+
+  Indfaldende ---&gt; |  R (Refleksion)   | ---&gt; Daempet
+  boelge           |  A (Absorption)   |      boelge
+
+                   |  B (Multirefl.)   |
+                   |&lt;--- Tykkelse t --&gt;|
+
+  SE_plade  = A + R + B  [dB],     A = 8.686 * (t / delta)  [dB]
+  Fjernfelt: R = 168 - 10 * log10(mu_r * f / sigma_r)  [dB]
+  Slids (laengde l): SE_slids ~= 20 * log10(lambda / (2 * l))  [dB]
+  n huller forvaerrer SE med 10 * log10(n)  [dB].
+
+
+--------------------------------------------------------------------
+5. FERRITPERLE (RLC-model, DC-bias &amp; LC-resonans)
+--------------------------------------------------------------------
+
+  Kilde ---[ Z_s ]---+---[ R_dc ]---[ L_fb || R_fb || C_fb ]---+---[ Z_L ]
+                                                               |
+                                                            [C_shunt]
+                                                               |
+                                                              GND
+  Bemaerk:
+  - Hoej DC-stroem maetter kernen og saenker impedansen (DC-bias).
+  - Ferritperle + lav-ESR keramisk C kan give LC-resonanstop (forstaerker
+    stoej!). Daemp evt. med serie-R eller elektrolyt med ESR.
+
+
+--------------------------------------------------------------------
+6. COMMON-MODE DROSSEL (CM-drossel)
+--------------------------------------------------------------------
+
+  L1 (Ind) ----o  )   (  o---- L1 (Ud)   CM-stroem (ens retning):
+                  ) | (                  Hoej impedans (L_CM)
+  L2 (Ind) ----o  ) | (  o---- L2 (Ud)   DM-stroem (modsat retning):
+                                         Lav impedans (kun L_laek)
+  L_laek er typisk 0.5 - 2 % af L_CM og virker som DM-filter.
+
+
+--------------------------------------------------------------------
+7. ESD-SIMULERING (IEC 61000-4-2 &amp; PCB-gnistgab)
+--------------------------------------------------------------------
+
+  [ IEC 61000-4-2 ] --+---[ L_forb ]---+---[ L_trace ]---[ R_s ]---+--&gt; IC
+  (Heidler-kilde)     |                |                           |
+  2/4/6/8 kV kontakt [C_A]           [TVS]                       [C_pin]
+  2/4/8/15 kV luft    |                |                           |
+                     GND              GND                         GND
+
+  Tommelfingerregel: 1 nH ledningsinduktans giver 30 V ved 30 A/ns!
+                     Placer TVS-dioden helt taet paa stikket.
+
+  PCB-GNISTGAB (Spark gap):
+    Signal ----|&gt;  &lt;|---- GND   (Gab d, feltforstaerkning eta)
+====================================================================</pre>
+</details>
+
 <p class="my-4 text-[15.5px] leading-[1.75] text-slate-700 dark:text-slate-300"><strong class="font-semibold text-slate-900 dark:text-slate-100">Formål.</strong> Førsteordens EMC-estimater tidligt i forløbet, så designvalg kan sammenlignes, og ESD-beskyttelse kan dimensioneres.</p>
 <p class="my-4 text-[15.5px] leading-[1.75] text-slate-700 dark:text-slate-300"><strong class="font-semibold text-slate-900 dark:text-slate-100">Under-faner:</strong> <em class="italic">Knæfrekvens</em>, <em class="italic">Udstråling</em>, <em class="italic">Crosstalk</em>, <em class="italic">Skærmning</em>, <em class="italic">Ferritperle</em>, <em class="italic">CM-drossel</em> og <em class="italic">ESD</em>.</p>
 
@@ -1808,6 +3004,130 @@ lazbuild -B --ws=cocoa --cpu=x86_64 --os=darwin EESuitePro.lpi</code></pre>
     <a href="#s7-5" class="opacity-0 group-hover:opacity-100 text-sky-500 text-sm font-mono transition" title="Direkte link til afsnit">#</a>
   </h3>
 </div>
+
+<div class="my-6 p-5 rounded-2xl border border-amber-300 dark:border-amber-800 bg-slate-50/90 dark:bg-slate-900/80 shadow-xs">
+  <div class="flex items-center justify-between mb-3">
+    <span class="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">Isolationsgeometri – Modul 5: Creepage, Clearance &amp; Printudfræsning (Slids)</span>
+    <span class="text-[11px] font-mono text-slate-400">IEC 60664-1 / 62368-1 / 60601-1</span>
+  </div>
+  <svg viewBox="0 0 860 165" class="w-full h-auto mb-3 bg-white dark:bg-slate-950 rounded-xl p-2 border border-slate-200 dark:border-slate-800">
+    <text x="430" y="18" text-anchor="middle" font-family="monospace" font-size="12" font-weight="bold" fill="#d97706">TVÆRSNIT AF PRINTUDFRÆSNING (SLIDS MED BREDDE w >= X)</text>
+    <rect x="60" y="65" width="270" height="55" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+    <rect x="130" y="51" width="200" height="14" fill="#f59e0b" stroke="#b45309" stroke-width="1.5"/>
+    <text x="230" y="43" text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" fill="#475569">Kobber A (Primær)</text>
+
+    <rect x="530" y="65" width="270" height="55" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+    <rect x="530" y="51" width="200" height="14" fill="#f59e0b" stroke="#b45309" stroke-width="1.5"/>
+    <text x="630" y="43" text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" fill="#475569">Kobber B (Sekundær)</text>
+
+    <line x1="335" y1="58" x2="525" y2="58" stroke="#0284c7" stroke-width="2" stroke-dasharray="5 3"/>
+    <text x="430" y="50" text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" fill="#0284c7">Clearance (Luftafstand d)</text>
+
+    <polyline points="330,68 330,126 530,126 530,68" fill="none" stroke="#dc2626" stroke-width="2.5"/>
+    <text x="430" y="146" text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" fill="#dc2626">Creepage-vej følger slidsens vægge (w &gt;= 0.25 / 1.0 / 1.5 mm)</text>
+  </svg>
+</div>
+
+<details open class="my-6 rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-slate-900 text-slate-100 shadow-sm overflow-hidden">
+  <summary class="px-4 py-3 bg-slate-800/95 border-b border-slate-700/80 cursor-pointer flex items-center justify-between text-xs font-mono text-sky-400 font-bold uppercase tracking-wider select-none">
+    <span>Skematiske Kredsløbsdiagrammer &amp; Formelsamling: EE-SUITE PRO - MODUL 5: HOEJSPAENDING &amp; SIKKERHEDSISOLATION</span>
+    <span class="text-slate-400 text-[11px]">Klik for at folde ind/ud</span>
+  </summary>
+  <pre class="p-4 text-[12.5px] leading-relaxed font-mono text-slate-100 overflow-x-auto">--------------------------------------------------------------------
+1. CREEPAGE (Krybeafstand) &amp; CLEARANCE (Luftafstand)
+--------------------------------------------------------------------
+
+  [ Kobber A ] &lt;--- Clearance (gennem luft) ---&gt; [ Kobber B ]
+  =============+                                +=============
+
+               | &lt;-- Creepage (langs overfl.) -&gt; |
+               +--------------------------------+  (Isolator / PCB)
+
+  Clearance (luftafstand):
+    - Korteste afstand gennem luft mellem ledende dele.
+    - Bestemmes af spidsspaending (U_peak) og transienter (OVC I-IV).
+    - Korrigeres for hoejde over havet over 2000 m (op til 5000 m).
+
+  Creepage (krybeafstand):
+    - Korteste afstand langs overfladen af isolationsmaterialet.
+    - Bestemmes af arbejdsspaending (U_rms), forureningsgrad (PD 1-3)
+      og materialegruppe (CTI: I &gt;= 600, II 400-599, IIIa 175-399,
+      IIIb 100-174; standard FR-4 er typisk CTI = 175 / Gruppe IIIa).
+    - Regel: Creepage kan aldrig vaere mindre end clearance.
+
+  Isolationsklasser:
+    - Funktionel:   Kun til kredsloebets funktion (ingen personbesk.)
+    - Basis:        Enkelt beskyttelseslag (1 MOOP / 1 MOPP)
+    - Supplerende:  Ekstra lag ud over basis
+    - Forstærket:   Dobbelt sikkerhed (svarer til 2x basis / 2 MOPP)
+
+  Standarder i modulet:
+    - IEC 62368-1 (IT &amp; Audio/Video, via IEC 60664-1)
+    - IEC 60601-1 (Medicinsk udstyr: MOOP og MOPP)
+    - IEC 61010-1 (Maale-, styre- og laboratorieudstyr)
+    - IPC-2221B   (Generelt printdesign, tabel 6-1)
+
+
+--------------------------------------------------------------------
+2. PRINTUDFRAESNINGER / SLIDSER (Forlaengelse af krybevej)
+--------------------------------------------------------------------
+
+SET FRA OVEN (Top view):
+  +----------------------------------------------------------+
+
+  |        Kobber A  [=======================]               |
+  |                         &lt;-- L_c --&gt;                      |
+  |  &lt;-- e --&gt; +-----------------------------------+ &lt;-- e -&gt;|
+  |  ==========|           Fraeset slids (w)       |=========|
+  |            +-----------------------------------+         |
+  |                                                          |
+  |        Kobber B  [=======================]               |
+  +----------------------------------------------------------+
+  e = Noedvendig forlaengelse af slidsen forbi kobberet.
+
+TVAERSNIT (Side view):
+  [ Kobber A ] &lt;--- Clearance (d) ---&gt; [ Kobber B ]
+  =============+                       +=============
+
+               |                       |
+               |   Slidsbredde w       |  &lt;- Printtykkelse t
+               +-----------------------+
+
+               |&lt;--- Creepage-vej ----&gt;| (gaar ned og op i slidsen)
+
+  Minimum slidsbredde X (under X taeller slidsen IKKE med):
+    - Forureningsgrad 1 (PD1): w &gt;= 0.25 mm
+    - Forureningsgrad 2 (PD2): w &gt;= 1.00 mm
+    - Forureningsgrad 3 (PD3): w &gt;= 1.50 mm
+
+
+--------------------------------------------------------------------
+3. PASCHENS LOV (Gennemslagsspaending i gasser)
+--------------------------------------------------------------------
+
+  Elektrode 1 (+)  ====================
+                           ^
+                           |  Gab d, Gas (Luft, N2, SF6, He, Ar...),
+                           |  Tryk p (eller hoejde h op til 32 km)
+                           v
+  Elektrode 2 (-)  ====================
+
+  Formel:
+    V_b = (B * p * d) / (ln(A * p * d) - ln(ln(1 + 1/gamma)))
+
+  Paschen-minimum:
+    - Under ca. 327 V i luft kan der ikke opstaa gnistoverslag
+      uanset hvor lille gabet d goeres.
+    - Ved 1 atm og d = 1 mm i luft giver formlen 5035 V (maalt ~4.5 kV).
+
+--------------------------------------------------------------------
+VIGTIGT SIKKERHEDSFORBEHOLD:
+  Normtabellerne er baseret paa sekundaere kilder og erstatter IKKE
+  de koebte standarder eller godkendelse hos et akkrediteret testhus.
+  Laeg altid 10-20 % produktionsmargin til fraese- og loddetolerancer.
+====================================================================</pre>
+</details>
+
 <p class="my-4 text-[15.5px] leading-[1.75] text-slate-700 dark:text-slate-300"><strong class="font-semibold text-slate-900 dark:text-slate-100">Formål.</strong> Planlægge creepage og clearance, vurdere fræsede slidser og regne gennemslagsspænding i gasser.</p>
 <p class="my-4 text-[15.5px] leading-[1.75] text-slate-700 dark:text-slate-300"><strong class="font-semibold text-slate-900 dark:text-slate-100">Under-faner:</strong> <em class="italic">Creepage &amp; clearance</em>, <em class="italic">Slids / fræsning</em> og <em class="italic">Paschen</em>.</p>
 
@@ -1864,6 +3184,131 @@ lazbuild -B --ws=cocoa --cpu=x86_64 --os=darwin EESuitePro.lpi</code></pre>
     <a href="#s7-6" class="opacity-0 group-hover:opacity-100 text-sky-500 text-sm font-mono transition" title="Direkte link til afsnit">#</a>
   </h3>
 </div>
+
+<div class="my-6 p-5 rounded-2xl border border-sky-200 dark:border-sky-900/60 bg-slate-50/90 dark:bg-slate-900/80 shadow-xs">
+  <div class="flex items-center justify-between mb-3">
+    <span class="text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400">RF-Arkitektur – Modul 6: Impedanstilpasning, Fresnel-zone &amp; Friis Kaskade</span>
+    <span class="text-[11px] font-mono text-slate-400">SVG RF Reference</span>
+  </div>
+  <svg viewBox="0 0 860 150" class="w-full h-auto mb-3 bg-white dark:bg-slate-950 rounded-xl p-2 border border-slate-200 dark:border-slate-800">
+    <text x="200" y="18" text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" fill="#0284c7">1. FRESNEL-ZONE (Min. 60% fri sigte)</text>
+    <circle cx="45" cy="78" r="6" fill="#0284c7"/>
+    <text x="45" y="100" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">TX</text>
+    <circle cx="355" cy="78" r="6" fill="#16a34a"/>
+    <text x="355" y="100" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">RX</text>
+    <ellipse cx="200" cy="78" rx="155" ry="34" fill="#e0f2fe" fill-opacity="0.5" stroke="#0284c7" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <line x1="45" y1="78" x2="355" y2="78" stroke="#475569" stroke-width="1.5"/>
+    <line x1="200" y1="44" x2="200" y2="78" stroke="#dc2626" stroke-width="1.8"/>
+    <text x="210" y="64" font-family="monospace" font-size="10" font-weight="bold" fill="#dc2626">r</text>
+
+    <line x1="400" y1="10" x2="400" y2="140" stroke="#cbd5e1" stroke-dasharray="4 4"/>
+
+    <text x="630" y="18" text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" fill="#0284c7">RF-KASKADE (Friis NF &amp; IIP3)</text>
+    <text x="422" y="82" font-family="monospace" font-size="10" font-weight="bold" fill="#475569">Ant</text>
+    <line x1="445" y1="78" x2="465" y2="78" stroke="#475569" stroke-width="2"/>
+    <rect x="465" y="54" width="85" height="48" rx="6" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+    <text x="507" y="74" text-anchor="middle" font-family="monospace" font-size="10" font-weight="bold" fill="#78350f">Filter</text>
+    <text x="507" y="90" text-anchor="middle" font-family="monospace" font-size="9" fill="#92400e">G1, NF1</text>
+    <line x1="550" y1="78" x2="575" y2="78" stroke="#475569" stroke-width="2"/>
+    <rect x="575" y="54" width="85" height="48" rx="6" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+    <text x="617" y="74" text-anchor="middle" font-family="monospace" font-size="10" font-weight="bold" fill="#14532d">LNA</text>
+    <text x="617" y="90" text-anchor="middle" font-family="monospace" font-size="9" fill="#166534">G2, NF2</text>
+    <line x1="660" y1="78" x2="685" y2="78" stroke="#475569" stroke-width="2"/>
+    <rect x="685" y="54" width="85" height="48" rx="6" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+    <text x="727" y="74" text-anchor="middle" font-family="monospace" font-size="10" font-weight="bold" fill="#0c4a6e">Mixer</text>
+    <text x="727" y="90" text-anchor="middle" font-family="monospace" font-size="9" fill="#0369a1">G3, OIP3</text>
+    <line x1="770" y1="78" x2="800" y2="78" stroke="#475569" stroke-width="2"/>
+    <text x="805" y="82" font-family="monospace" font-size="10" font-weight="bold" fill="#0284c7">IF</text>
+  </svg>
+</div>
+
+<details open class="my-6 rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-slate-900 text-slate-100 shadow-sm overflow-hidden">
+  <summary class="px-4 py-3 bg-slate-800/95 border-b border-slate-700/80 cursor-pointer flex items-center justify-between text-xs font-mono text-sky-400 font-bold uppercase tracking-wider select-none">
+    <span>Skematiske Kredsløbsdiagrammer &amp; Formelsamling: EE-SUITE PRO - MODUL 6: RF, IMPEDANSTILPASNING &amp; LINK BUDGET</span>
+    <span class="text-slate-400 text-[11px]">Klik for at folde ind/ud</span>
+  </summary>
+  <pre class="p-4 text-[12.5px] leading-relaxed font-mono text-slate-100 overflow-x-auto">--------------------------------------------------------------------
+1. IMPEDANSTILPASNING (Konjugeret tilpasning: Z_in = Z_S*)
+--------------------------------------------------------------------
+
+  [ Kilde: Z_S = R_S + jX_S ] ---&gt; [ Netvaerk ] ---&gt; [ Last: Z_L = R_L + jX_L ]
+
+L-NETVAERK (2 komponenter, Q fastlagt af impedansforholdet):
+  Loeb 1 (R_S &lt; R_L):              Loeb 2 (R_S &gt; R_L):
+  o---[ jX_serie ]---+---o         o---+---[ jX_serie ]---o
+
+                     |                 |
+                [jB_shunt]        [jB_shunt]
+
+                     |                 |
+  GND ---------------+---GND       GND-+------------------GND
+
+  Q        = sqrt(R_hoej / R_lav - 1)
+  X_serie  = Q * R_lav,      X_shunt = R_hoej / Q
+
+PI-NETVAERK (3 komp., frit Q &gt; Q_min):  T-NETVAERK (3 komp., frit Q &gt; Q_min):
+  o---+---[ jX2 ]---+---o               o---[ jX1 ]---+---[ jX2 ]---o
+
+      |             |                                 |
+    [jB1]         [jB3]                             [jB3]
+
+      |             |                                 |
+  GND-+-------------+---GND             GND-----------+-----------GND
+
+  Baandbredde:  BW ~= f0 / Q_belastet
+  Refleksion:   VSWR = (1 + |Gamma|) / (1 - |Gamma|)
+                RL   = -20 * log10(|Gamma|)  [dB]
+  Smith-diagram: Viser vejen fra Z_L til Z_S* ved f0 komponent for komponent.
+
+
+--------------------------------------------------------------------
+2. TRAADLOEST LINK BUDGET &amp; 1. FRESNEL-ZONE
+--------------------------------------------------------------------
+
+  [ TX ] -[L_tx]-&gt; (Ant TX) ~~~~ Luftvej (PL) ~~~~&gt; (Ant RX) -[L_rx]-&gt; [ RX ]
+   P_tx             G_tx         Afstand d           G_rx               NF, B
+
+  1. FRESNEL-ZONE (Sigtekorridor mellem antenner):
+               _..---.._
+    (TX) ----&#x27;    | r   &#x27;---- (RX)   &lt;- Hold mindst 60% af 1. Fresnel-zone
+             &#x27;._  |   _.&#x27;               fri for forhindringer!
+                &#x27;&#x27;---&#x27;&#x27;
+
+             |&lt;d1&gt;|&lt;d2&gt;|
+             |&lt;--- d ---&gt;|
+
+  Formler:
+    EIRP     = P_tx + G_tx - L_kabel,tx  [dBm]
+    Fri rum:   FSPL = 20 * log10(4 * pi * d / lambda)  [dB]
+    Log-afst.: PL(d) = PL(d0) + 10 * n * log10(d / d0)  [dB]
+    To-straale: PL = 40*log10(d) - 20*log10(h_t*h_r) (over d_c = 4*pi*h_t*h_r/lambda)
+    Stoejgulv: N = -174 dBm/Hz + 10 * log10(B) + NF  [dBm]
+    Fresnel:   r = 17.32 * sqrt((d1 * d2) / (f_GHz * d_km))  [m]
+
+
+--------------------------------------------------------------------
+3. RF-KASKADEANALYSE (Friis&#x27; stoej- og linearitetsformler)
+--------------------------------------------------------------------
+
+  Ant -&gt; [ Trin 1: Filter ] -&gt; [ Trin 2: LNA ] -&gt; [ Trin 3: Mixer ] -&gt; ...
+           G1, NF1, OIP3_1       G2, NF2, OIP3_2    G3, NF3, OIP3_3
+
+  Samlet stoejfaktor (Friis):
+    F = F1 + (F2 - 1)/G1 + (F3 - 1)/(G1*G2) + ...   (lineaer skala)
+
+  Samlet 3. ordens intercept-punkt (IIP3):
+    1/IIP3 = 1/IIP3_1 + G1/IIP3_2 + (G1*G2)/IIP3_3 + ...  (lineaer effekt)
+
+  Foelsomhed &amp; Dynamikomraade:
+    MDS  = -174 + 10 * log10(B) + NF  [dBm]
+    SFDR = (2 / 3) * (IIP3 - MDS)     [dB]
+
+  Tommelfingerregel:
+    Et passivt trin foer LNA&#x27;en (filter/kabel) laegger sit tab direkte
+    til systemets stoejtal. Placer LNA&#x27;en saa taet paa antennen som muligt!
+====================================================================</pre>
+</details>
+
 <p class="my-4 text-[15.5px] leading-[1.75] text-slate-700 dark:text-slate-300"><strong class="font-semibold text-slate-900 dark:text-slate-100">Formål.</strong> Tilpasningsnetværk med indkøbbare komponenter, trådløst link budget og RF-kaskadeanalyse.</p>
 <p class="my-4 text-[15.5px] leading-[1.75] text-slate-700 dark:text-slate-300"><strong class="font-semibold text-slate-900 dark:text-slate-100">Under-faner:</strong> <em class="italic">Impedanstilpasning</em>, <em class="italic">Link budget</em> og <em class="italic">Kaskade (NF / IP3)</em>.</p>
 
@@ -1936,6 +3381,132 @@ lazbuild -B --ws=cocoa --cpu=x86_64 --os=darwin EESuitePro.lpi</code></pre>
     <a href="#s7-7" class="opacity-0 group-hover:opacity-100 text-sky-500 text-sm font-mono transition" title="Direkte link til afsnit">#</a>
   </h3>
 </div>
+
+<div class="my-6 p-5 rounded-2xl border border-sky-200 dark:border-sky-900/60 bg-slate-50/90 dark:bg-slate-900/80 shadow-xs">
+  <div class="flex items-center justify-between mb-3">
+    <span class="text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400">Mixed-Signal Kredsløb – Modul 7: Anti-Aliasing &amp; Sample-and-Hold (S&amp;H)</span>
+    <span class="text-[11px] font-mono text-slate-400">SVG ADC Frontend</span>
+  </div>
+  <svg viewBox="0 0 860 150" class="w-full h-auto mb-3 bg-white dark:bg-slate-950 rounded-xl p-2 border border-slate-200 dark:border-slate-800">
+    <text x="430" y="18" text-anchor="middle" font-family="monospace" font-size="12" font-weight="bold" fill="#0284c7">TOPOLET ADC DRIVER, ANTI-ALIASING FILTER &amp; SAMPLE-AND-HOLD NETVÆRK</text>
+    <text x="50" y="64" font-family="monospace" font-size="11" font-weight="bold" fill="#475569">V_in</text>
+    <line x1="85" y1="60" x2="120" y2="60" stroke="#475569" stroke-width="2"/>
+    <rect x="120" y="48" width="75" height="24" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+    <text x="157" y="64" text-anchor="middle" font-family="monospace" font-size="10" fill="#0c4a6e">R_out</text>
+    <line x1="195" y1="60" x2="245" y2="60" stroke="#475569" stroke-width="2"/>
+    <rect x="245" y="48" width="85" height="24" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+    <text x="287" y="64" text-anchor="middle" font-family="monospace" font-size="10" fill="#78350f">R701 (filt)</text>
+    <line x1="330" y1="60" x2="430" y2="60" stroke="#475569" stroke-width="2"/>
+    <line x1="380" y1="60" x2="380" y2="128" stroke="#475569" stroke-width="1.8"/>
+    <rect x="355" y="80" width="50" height="28" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+    <text x="380" y="98" text-anchor="middle" font-family="monospace" font-size="10" font-weight="bold" fill="#14532d">C701</text>
+    <circle cx="430" cy="60" r="4" fill="#0284c7"/>
+    <line x1="430" y1="60" x2="475" y2="42" stroke="#dc2626" stroke-width="2.2"/>
+    <circle cx="480" cy="60" r="4" fill="#0284c7"/>
+    <text x="455" y="36" text-anchor="middle" font-family="monospace" font-size="10" fill="#dc2626">S&amp;H</text>
+    <line x1="480" y1="60" x2="530" y2="60" stroke="#475569" stroke-width="2"/>
+    <rect x="530" y="48" width="75" height="24" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+    <text x="567" y="64" text-anchor="middle" font-family="monospace" font-size="10" fill="#0c4a6e">R_on</text>
+    <line x1="605" y1="60" x2="680" y2="60" stroke="#475569" stroke-width="2"/>
+    <line x1="660" y1="60" x2="660" y2="128" stroke="#475569" stroke-width="1.8"/>
+    <rect x="635" y="80" width="50" height="28" fill="#fee2e2" stroke="#dc2626" stroke-width="1.5"/>
+    <text x="660" y="98" text-anchor="middle" font-family="monospace" font-size="10" font-weight="bold" fill="#7f1d1d">C_SH</text>
+    <line x1="85" y1="128" x2="720" y2="128" stroke="#475569" stroke-width="2"/>
+    <text x="765" y="75" font-family="monospace" font-size="10" fill="#0284c7">C701 &gt;= 20*C_SH</text>
+    <text x="765" y="95" font-family="monospace" font-size="10" fill="#475569">t_settle &lt; t_acq</text>
+  </svg>
+</div>
+
+<details open class="my-6 rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-slate-900 text-slate-100 shadow-sm overflow-hidden">
+  <summary class="px-4 py-3 bg-slate-800/95 border-b border-slate-700/80 cursor-pointer flex items-center justify-between text-xs font-mono text-sky-400 font-bold uppercase tracking-wider select-none">
+    <span>Skematiske Kredsløbsdiagrammer &amp; Formelsamling: EE-SUITE PRO - MODUL 7: ADC, DAC &amp; MIXED-SIGNAL-GRAENSEFLADER</span>
+    <span class="text-slate-400 text-[11px]">Klik for at folde ind/ud</span>
+  </summary>
+  <pre class="p-4 text-[12.5px] leading-relaxed font-mono text-slate-100 overflow-x-auto">--------------------------------------------------------------------
+1. ADC-DIMENSIONERING, ENOB-BUDGET &amp; APERTURE JITTER
+--------------------------------------------------------------------
+
+  [ Signal: f_in ] ---&gt; +-------------+
+
+                        |  N-bit ADC  | ---&gt; Digital udgang (ENOB)
+  [ Clock: t_j ] -----&gt; +-------------+
+
+  Stoej- og forvraengningsbidrag (laegges sammen som uafhaengige effekter):
+    Kvantisering: SNR_q = 6.02 * N + 1.76  [dB]
+    Jitter:       SNR_j = -20 * log10(2 * pi * f_in * t_j)  [dB]
+    Samlet SNR:   SNR   = -10 * log10( sum(10^(-SNR_i / 10)) )  [dB]
+    SINAD:        SINAD = -10 * log10( 10^(-SNR/10) + 10^(-SFDR/10) )
+    ENOB:         ENOB  = (SINAD - 1.76) / 6.02  [bit]
+
+  Tommelfingerregel:
+    1 ps RMS jitter begraenser SNR til 64 dB ved 100 MHz (~10.3 bit).
+
+
+--------------------------------------------------------------------
+2. ANTI-ALIASING &amp; SAMPLE-AND-HOLD (S&amp;H) INDSVINGNING
+--------------------------------------------------------------------
+
+  Driver                  Anti-aliasing        ADC Sample &amp; Hold
+  (V_in) --[ R_out ]--+---[ R701 ]---+-------o / o---[ R_on ]---+
+
+                      |              |        S&amp;H               |
+                      |            [C701]    kontakt          [C_SH]
+
+                      |              |                          |
+                     GND            GND                        GND
+
+  Kickback-dyk ved kontaktlukning:
+    dV ~= V * C_SH / (C701 + C_SH)
+
+  Indsvingningstid til 1/2 LSB (1-polet tilnaermelse):
+    t_settle = tau * ln(2^(N + 1))   (~= 11.8 * tau ved 16 bit)
+
+  Tommelfingerregel:
+    Vaelg C701 &gt;= 20 * C_SH for et lille spaendingsdyk, og goer R701
+    lille nok til, at spaendingen falder til ro inden for t_acq.
+
+
+--------------------------------------------------------------------
+3. SPAENDINGSREFERENCE-DRIFT (Fejlbudget)
+--------------------------------------------------------------------
+
+  [ V_ref ] ---&gt; (ADC Reference-indgang)
+    |-- Initial tolerance (kan evt. kalibreres ud ved produktion)
+    |-- Temperaturdrift (TC [ppm/C] * dT)
+    |-- Langtidsdrift ([ppm/sqrt(kh)] * sqrt(tid))
+    |-- Termisk hysterese &amp; line/load-regulering (PSRR)
+    +-- Referencestoej (RMS)
+
+  Samlet fejl:
+    Vaerste tilfaelde: E_vaerst = sum(|e_i|)
+    Statistisk (RSS):  E_RSS    = sqrt(sum(e_i^2))
+    1 LSB i ppm:       1 LSB    = 10^6 / 2^N  [ppm]  (15.26 ppm @ 16 bit)
+
+
+--------------------------------------------------------------------
+4. OVERSAMPLING &amp; DITHER (Foroegelse af oploesning)
+--------------------------------------------------------------------
+
+  [ Analogt signal ] + [ Dither-stoej ] ---&gt; [ ADC (f_s) ]
+                                                   |
+                                            [ Summer OSR ]
+                                                   |
+                                            [ Hoejreskift ]
+                                                   v
+                                        Ny datarate = f_s / OSR
+                                        Oploesning  = N + dN bit
+
+  Formler:
+    Ekstra bit:       dN  = 0.5 * log2(OSR)   =&gt;   OSR = 4^dN
+    Min. gaussisk     sigma_min = LSB * sqrt( ln(2^(w+1) / pi) / (2*pi^2) )
+    dither-stoej:     (eller ligefordelt dither paa 1 LSB top-top)
+
+  Bemaerk:
+    Oversampling kraever nok stoej/dither til at sloere kvantiseringstrin,
+    og det fjerner IKKE systematiske fejl som INL.
+====================================================================</pre>
+</details>
+
 <p class="my-4 text-[15.5px] leading-[1.75] text-slate-700 dark:text-slate-300"><strong class="font-semibold text-slate-900 dark:text-slate-100">Formål.</strong> Dimensionere et ADC-system: hvor mange effektive bit der er tilbage, om driveren og RC-filteret når at falde til ro, hvor stor referencefejlen er, og hvad oversampling og dither kan give.</p>
 <p class="my-4 text-[15.5px] leading-[1.75] text-slate-700 dark:text-slate-300"><strong class="font-semibold text-slate-900 dark:text-slate-100">Under-faner:</strong> <em class="italic">ENOB-budget</em>, <em class="italic">Anti-aliasing &amp; S/H</em>, <em class="italic">Referencedrift</em> og <em class="italic">Oversampling</em>.</p>
 
@@ -2021,6 +3592,167 @@ lazbuild -B --ws=cocoa --cpu=x86_64 --os=darwin EESuitePro.lpi</code></pre>
     <a href="#s7-8" class="opacity-0 group-hover:opacity-100 text-sky-500 text-sm font-mono transition" title="Direkte link til afsnit">#</a>
   </h3>
 </div>
+
+<div class="my-6 p-5 rounded-2xl border border-sky-200 dark:border-sky-900/60 bg-slate-50/90 dark:bg-slate-900/80 shadow-xs">
+  <div class="flex items-center justify-between mb-3">
+    <span class="text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400">Sensor- &amp; Brokoblinger – Modul 8: Wheatstone-bro &amp; Lineariseret NTC-deler</span>
+    <span class="text-[11px] font-mono text-slate-400">SVG Sensor Reference</span>
+  </div>
+  <svg viewBox="0 0 860 175" class="w-full h-auto mb-3 bg-white dark:bg-slate-950 rounded-xl p-2 border border-slate-200 dark:border-slate-800">
+    <text x="200" y="18" text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" fill="#0284c7">WHEATSTONE-BRO (Kvart / Halv / Fuld)</text>
+    <text x="200" y="34" text-anchor="middle" font-family="monospace" font-size="10" font-weight="bold" fill="#dc2626">V_exc</text>
+    <line x1="120" y1="42" x2="280" y2="42" stroke="#475569" stroke-width="2"/>
+    <line x1="120" y1="42" x2="120" y2="148" stroke="#475569" stroke-width="1.8"/>
+    <line x1="280" y1="42" x2="280" y2="148" stroke="#475569" stroke-width="1.8"/>
+    <rect x="102" y="54" width="36" height="28" fill="#e0f2fe" stroke="#0284c7"/>
+    <text x="120" y="72" text-anchor="middle" font-family="monospace" font-size="10" fill="#0c4a6e">R1</text>
+    <rect x="262" y="54" width="36" height="28" fill="#e0f2fe" stroke="#0284c7"/>
+    <text x="280" y="72" text-anchor="middle" font-family="monospace" font-size="10" fill="#0c4a6e">R3</text>
+    <rect x="96" y="108" width="48" height="28" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+    <text x="120" y="126" text-anchor="middle" font-family="monospace" font-size="10" font-weight="bold" fill="#78350f">R2(akt)</text>
+    <rect x="262" y="108" width="36" height="28" fill="#e0f2fe" stroke="#0284c7"/>
+    <text x="280" y="126" text-anchor="middle" font-family="monospace" font-size="10" fill="#0c4a6e">R4</text>
+    <line x1="120" y1="95" x2="165" y2="95" stroke="#16a34a" stroke-width="2"/>
+    <text x="200" y="99" text-anchor="middle" font-family="monospace" font-size="10" font-weight="bold" fill="#16a34a">V_out(+/-)</text>
+    <line x1="235" y1="95" x2="280" y2="95" stroke="#16a34a" stroke-width="2"/>
+    <line x1="120" y1="148" x2="280" y2="148" stroke="#475569" stroke-width="2"/>
+
+    <line x1="420" y1="10" x2="420" y2="165" stroke="#cbd5e1" stroke-dasharray="4 4"/>
+
+    <text x="640" y="18" text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" fill="#0284c7">NTC SPÆNDINGSDELER (Med R_par linearisering)</text>
+    <text x="610" y="34" text-anchor="middle" font-family="monospace" font-size="10" font-weight="bold" fill="#dc2626">V_ref</text>
+    <line x1="610" y1="40" x2="610" y2="88" stroke="#475569" stroke-width="2"/>
+    <rect x="586" y="48" width="48" height="26" fill="#e0f2fe" stroke="#0284c7"/>
+    <text x="610" y="65" text-anchor="middle" font-family="monospace" font-size="10" fill="#0c4a6e">R807</text>
+    <line x1="610" y1="88" x2="720" y2="88" stroke="#0284c7" stroke-width="2"/>
+    <text x="726" y="92" font-family="monospace" font-size="10" font-weight="bold" fill="#0284c7">V_adc</text>
+    <line x1="575" y1="88" x2="645" y2="88" stroke="#475569" stroke-width="1.8"/>
+    <line x1="575" y1="88" x2="575" y2="148" stroke="#475569" stroke-width="1.8"/>
+    <line x1="645" y1="88" x2="645" y2="148" stroke="#475569" stroke-width="1.8"/>
+    <rect x="551" y="104" width="48" height="28" fill="#fee2e2" stroke="#dc2626" stroke-width="1.5"/>
+    <text x="575" y="122" text-anchor="middle" font-family="monospace" font-size="10" font-weight="bold" fill="#7f1d1d">RT801</text>
+    <rect x="621" y="104" width="48" height="28" fill="#fef3c7" stroke="#d97706"/>
+    <text x="645" y="122" text-anchor="middle" font-family="monospace" font-size="10" fill="#78350f">R808</text>
+    <line x1="560" y1="148" x2="660" y2="148" stroke="#475569" stroke-width="2"/>
+  </svg>
+</div>
+
+<details open class="my-6 rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-slate-900 text-slate-100 shadow-sm overflow-hidden">
+  <summary class="px-4 py-3 bg-slate-800/95 border-b border-slate-700/80 cursor-pointer flex items-center justify-between text-xs font-mono text-sky-400 font-bold uppercase tracking-wider select-none">
+    <span>Skematiske Kredsløbsdiagrammer &amp; Formelsamling: EE-SUITE PRO - MODUL 8: SENSORER, MAALEBROER &amp; SIGNALKONDITIONERING</span>
+    <span class="text-slate-400 text-[11px]">Klik for at folde ind/ud</span>
+  </summary>
+  <pre class="p-4 text-[12.5px] leading-relaxed font-mono text-slate-100 overflow-x-auto">--------------------------------------------------------------------
+1. WHEATSTONE-BRO &amp; STRAIN GAUGE
+--------------------------------------------------------------------
+
+                    V_exc (V_b)
+                         |
+                 +-------+-------+
+
+                 |               |
+               [ R1 ]          [ R3 ]
+
+                 |               |
+        V_out(+) +-------o-------+ V_out(-)
+
+                 |               |
+        [ R2 (aktiv) ]         [ R4 ]
+
+                 |               |
+                 +-------+-------+
+                         |
+                        GND
+
+  Udgangsspaending:
+    V_out = V_b * ( R2 / (R1 + R2) - R4 / (R3 + R4) )
+    Lineaer tilnaermelse: V_out ~= V_exc * GF * eps * (k / 4)
+    (k = 1 kvartbro, k = 2 halvbro, k = 4 fuldbro; GF = Gauge Factor)
+
+  Ledningskobling (R_L = ledningsmodstand pr. leder):
+    - Kvartbro 2-leder: Gauge-arm faar 2*R_L i serie (offset + drift).
+    - Kvartbro 3-leder: Gauge + nabo-arm faar hver R_L (kompenserer).
+    - 4-/6-leder sense: Excitation maales ved broen (ingen daempning).
+
+  Trim &amp; Shunt-kalibrering:
+    Nul-trim (parallel): R_p   = R0 * (R0 - dR) / dR
+    Shunt-kalibrering:   R_cal = R0 / (GF * eps_cal) - R0
+
+
+--------------------------------------------------------------------
+2. TEMPERATURSENSORER (NTC, Pt100/Pt1000 &amp; Termoelement)
+--------------------------------------------------------------------
+
+NTC SPAENDINGSDELER (Med valgfri parallel-linearisering R808):
+       V_ref
+         |
+     [ R807 ]  (R_serie, 0 = auto E96)
+         |
+         +-------&gt; V_adc (til ADC)
+         |
+     +---+---+
+
+     |       |
+  [RT801] [R808]  (RT801 = NTC, R808 = valgfri R_par)
+
+     |       |
+     +---+---+
+         |
+        GND
+
+  Beta-model:      R(T) = R0 * exp(beta * (1/T - 1/T0))  [T i Kelvin]
+  Steinhart-Hart:  1/T  = A + B * ln(R) + C * (ln(R))^3
+  Linearisering:   R_par = R_T0 * (beta - 2*T0) / (beta + 2*T0)
+  Selvopvarmning:  dT = P_NTC / delta  (delta = dissipationskonstant)
+
+PT100 / PT1000 (IEC 60751, Callendar-Van Dusen):
+  T &gt;= 0 C: R = R0 * (1 + A*T + B*T^2)
+  T &lt;  0 C: R = R0 * (1 + A*T + B*T^2 + C*(T - 100)*T^3)
+  2-leder: +2*R_L fejl | 3-leder: kompenseret | 4-leder: noejagtig
+
+TERMOELEMENT (Type K, J, T, E, N - NIST ITS-90):
+  Varmt maale-      (+) ========[ Leder A ]========+--&gt; (+)
+  sted (T_varm)      X                             |     V_maalt
+                    (-) ========[ Leder B ]========+--&gt; (-)
+                                             Koldt loddested (T_kold)
+  V_maalt = E(T_varm) - E(T_kold)  (husk CJC-kompensation ved klemmer)
+
+
+--------------------------------------------------------------------
+3. 4-20 mA STROEMSLOEJFE (Compliance &amp; NAMUR NE43)
+--------------------------------------------------------------------
+
+  [ V_forsyning ] ---&gt; [ Transmitter ] ====( Kabel: 2*L*r )====+
+
+                       (Min. V_tx,min)                         |
+                                                           [ R_oevrig ]
+                                                               |
+  GND &lt;------------------------------------[ R809 (Shunt) ]----+
+                                             |--&gt; V_shunt til ADC
+
+  Sløjfebudget:
+    R_sloejfe,max = (V_s,min - V_tx,min) / I_max
+    R_shunt      &lt;= R_sloejfe,max - 2*L*r - R_oevrig
+  NAMUR NE43: Maaleomraade 3.8 - 20.5 mA (&lt;=3.6 mA eller &gt;=21 mA = fejl)
+
+
+--------------------------------------------------------------------
+4. LAVNIVEAU-STOEJ &amp; LOCK-IN FORSTAERKER
+--------------------------------------------------------------------
+
+  DC-maaling:      Samler al 1/f-stoej op ved lave frekvenser.
+  Lock-in (f_m):   Modulerer signalet langt over 1/f-knaekket f_c og
+                   demodulerer synkront i et smalt baand (ENBW):
+
+  [ Signal ] ---&gt; ( Modulator f_m ) ---&gt; [ Forst. ] ---&gt; ( Demod. f_m )
+                                                               |
+  Udgang &lt;--- [ Lavpasfilter (tau, orden 1..4) ] &lt;-------------+
+
+  Stoejtaethed: e_n^2(f) = (4*k*T*R + e_amp^2 + (i_amp*R)^2)*(1 + f_c/f)
+  Lock-in stoej: V_n = e_n(f_m) * sqrt(ENBW)   (ENBW_1 = 1 / (4*tau))
+====================================================================</pre>
+</details>
+
 <p class="my-4 text-[15.5px] leading-[1.75] text-slate-700 dark:text-slate-300"><strong class="font-semibold text-slate-900 dark:text-slate-100">Formål.</strong> Målebroer, temperatursensorer, strømsløjfer og lavniveaumålinger med lock-in.</p>
 <p class="my-4 text-[15.5px] leading-[1.75] text-slate-700 dark:text-slate-300"><strong class="font-semibold text-slate-900 dark:text-slate-100">Under-faner:</strong> <em class="italic">Wheatstone-bro</em>, <em class="italic">Temperatur</em> (med under-fanerne <em class="italic">NTC</em>, <em class="italic">Pt100 / Pt1000</em> og <em class="italic">Termoelement</em>), <em class="italic">4-20 mA</em> og <em class="italic">Støj &amp; lock-in</em>.</p>
 
@@ -2117,6 +3849,176 @@ lazbuild -B --ws=cocoa --cpu=x86_64 --os=darwin EESuitePro.lpi</code></pre>
     <a href="#s7-9" class="opacity-0 group-hover:opacity-100 text-sky-500 text-sm font-mono transition" title="Direkte link til afsnit">#</a>
   </h3>
 </div>
+
+<div class="my-6 p-5 rounded-2xl border border-sky-200 dark:border-sky-900/60 bg-slate-50/90 dark:bg-slate-900/80 shadow-xs">
+  <div class="flex items-center justify-between mb-3">
+    <span class="text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400">Diskrete Kredsløb – Modul 9: Pierce-oscillator &amp; LDO med formodstand</span>
+    <span class="text-[11px] font-mono text-slate-400">SVG Discrete &amp; Timing</span>
+  </div>
+  <svg viewBox="0 0 860 165" class="w-full h-auto mb-3 bg-white dark:bg-slate-950 rounded-xl p-2 border border-slate-200 dark:border-slate-800">
+    <text x="205" y="18" text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" fill="#0284c7">PIERCE-OSCILLATOR (|R_neg|/ESR &gt;= 5)</text>
+    <polygon points="165,55 165,95 205,75" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.8"/>
+    <circle cx="210" cy="75" r="4" fill="#ffffff" stroke="#0284c7" stroke-width="1.8"/>
+    <line x1="120" y1="75" x2="165" y2="75" stroke="#475569" stroke-width="2"/>
+    <line x1="214" y1="75" x2="235" y2="75" stroke="#475569" stroke-width="2"/>
+    <rect x="235" y="66" width="44" height="18" fill="#fef3c7" stroke="#d97706"/>
+    <text x="257" y="79" text-anchor="middle" font-family="monospace" font-size="9" fill="#78350f">R_ser</text>
+    <line x1="279" y1="75" x2="300" y2="75" stroke="#475569" stroke-width="2"/>
+    <polyline points="120,75 120,115 185,115" fill="none" stroke="#475569" stroke-width="1.8"/>
+    <rect x="185" y="104" width="50" height="22" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+    <text x="210" y="119" text-anchor="middle" font-family="monospace" font-size="10" font-weight="bold" fill="#14532d">Y901</text>
+    <polyline points="235,115 300,115 300,75" fill="none" stroke="#475569" stroke-width="1.8"/>
+    <line x1="120" y1="115" x2="120" y2="148" stroke="#475569" stroke-width="1.8"/>
+    <text x="95" y="138" font-family="monospace" font-size="10" fill="#0284c7">C901</text>
+    <line x1="300" y1="115" x2="300" y2="148" stroke="#475569" stroke-width="1.8"/>
+    <text x="325" y="138" font-family="monospace" font-size="10" fill="#0284c7">C902</text>
+
+    <line x1="420" y1="10" x2="420" y2="155" stroke="#cbd5e1" stroke-dasharray="4 4"/>
+
+    <text x="640" y="18" text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" fill="#0284c7">LDO REGULATOR MED FORMODSTAND (R908)</text>
+    <text x="455" y="64" font-family="monospace" font-size="10" fill="#475569">V_in</text>
+    <line x1="485" y1="60" x2="515" y2="60" stroke="#475569" stroke-width="2"/>
+    <rect x="515" y="48" width="60" height="24" fill="#fef3c7" stroke="#d97706"/>
+    <text x="545" y="64" text-anchor="middle" font-family="monospace" font-size="10" fill="#78350f">R908</text>
+    <line x1="575" y1="60" x2="615" y2="60" stroke="#475569" stroke-width="2"/>
+    <rect x="615" y="44" width="85" height="32" rx="6" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+    <text x="657" y="64" text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" fill="#0c4a6e">LDO U902</text>
+    <line x1="700" y1="60" x2="775" y2="60" stroke="#475569" stroke-width="2"/>
+    <text x="780" y="64" font-family="monospace" font-size="10" font-weight="bold" fill="#16a34a">V_out</text>
+    <line x1="657" y1="76" x2="657" y2="128" stroke="#475569" stroke-width="1.8"/>
+    <line x1="485" y1="128" x2="775" y2="128" stroke="#475569" stroke-width="2"/>
+  </svg>
+</div>
+
+<details open class="my-6 rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-slate-900 text-slate-100 shadow-sm overflow-hidden">
+  <summary class="px-4 py-3 bg-slate-800/95 border-b border-slate-700/80 cursor-pointer flex items-center justify-between text-xs font-mono text-sky-400 font-bold uppercase tracking-wider select-none">
+    <span>Skematiske Kredsløbsdiagrammer &amp; Formelsamling: EE-SUITE PRO - MODUL 9: DISKRETE HALVLEDERE, MAGNETIK &amp; TIDSKREDSLOEB</span>
+    <span class="text-slate-400 text-[11px]">Klik for at folde ind/ud</span>
+  </summary>
+  <pre class="p-4 text-[12.5px] leading-relaxed font-mono text-slate-100 overflow-x-auto">--------------------------------------------------------------------
+1. MOSFET GATE-CHARGE, SWITCHTAB &amp; BJT-MAETNING
+--------------------------------------------------------------------
+
+MOSFET SWITCHTRIN (Klampet induktiv last):
+                 V_DS (bus)
+                     |
+                  [ Last ] (I_D, frihjul)
+                     |
+                   |-+ Drain
+  Driver           | |
+  (V_drv) -[R_drv]-[R901]-[R_g,int]-| |  MOSFET (C_gs, C_gd, C_oss)
+                   |-+ Source
+                     |
+                    GND
+
+  R_tot  = R_drv + R901 + R_g,int
+  Taend:   t_ri = tau1 * ln((V_drv - V_th)/(V_drv - V_gp)), tau1=R_tot*C1
+  Miller:  t_fv = Q_gd * R_tot / (V_drv - V_gp)
+  Sluk:    t_rv = Q_gd * R_tot / V_gp,   t_fi = tau1 * ln(V_gp / V_th)
+  Tab:     P_cond = I_D^2 * D * R_DS(on)(T_J)
+           P_sw   = 0.5*V_DS*I_D*(t_ri+t_fv+t_rv+t_fi)*f_sw + 0.5*C_oss*V_DS^2*f_sw
+           P_gate = Q_g * V_drv * f_sw  (afsaettes i gate-modstandene)
+
+BJT SOM KONTAKT (Tvungen maetning):
+                 V_CC
+                  |
+               [ Last ] (I_C)
+                  |
+                |/  Collector
+  V_in -[ R_B ]-+|   NPN
+                |\  Emitter
+
+                | |
+             [R903] GND   (R903 = valgfri R_BE til GND)
+                |
+               GND
+
+  I_B,krav = I_C / beta_forced + V_BE(sat) / R_BE   (beta_forced ~ 10-20)
+  R_B     &lt;= (V_in,min - V_BE) / I_B,krav
+
+
+--------------------------------------------------------------------
+2. SPOLER &amp; TRANSFORMATORER (A_L, Luftgab, Maetning &amp; Litz-traad)
+--------------------------------------------------------------------
+
+KERNE MED LUFTGAB (l_g):
+  +-----------------------+
+
+  |   +---------------+   |
+  |   |   Vindue A_w  |   |   N    = Antal vindinger
+  |   |   (Hoejde G)  |   |   A_e  = Effektivt kernetvaersnit
+  |   +---------------+   |   l_e  = Magnetisk vejlaengde
+  +-------++     ++-------+   l_g  = Luftgab (forhindrer maetning)
+          ||&lt;-l_g&gt;|
+
+  Flux:      B_pk = (L * I_pk) / (N * A_e) &lt; B_max
+  Induktans: L    = F * mu0 * N^2 * A_e / (l_g + l_e / mu_r)
+  A_L-met.:  N    = ceil(sqrt(L / A_L))
+  Skin-dybde: delta = sqrt(rho / (pi * f * mu0))  (Cu: ~0.21 mm @ 100 kHz)
+  Litz-traad anbefales naar traaddiameter d &gt; 2 * delta (streng &lt;= delta).
+
+
+--------------------------------------------------------------------
+3. PIERCE-OSCILLATOR &amp; NE555 / CMOS-555
+--------------------------------------------------------------------
+
+PIERCE-OSCILLATOR (Krystal Y901):
+         +---------[ R_f (intern) ]---------+
+
+         |                                  |
+         |             |\                   |
+         +-------------| &gt;O---[ R_serie ]---+
+
+         |             |/                   |
+         +-------------[ Y901 ]-------------+
+
+         |         (C0, Cm, ESR, C_L)       |
+      [ C901 ]                           [ C902 ]
+
+         |                                  |
+        GND                                GND
+
+  Lastkapacitet: C_L = (C901 * C902) / (C901 + C902) + C_stray
+  Startmargin:   |R_neg| / ESR &gt;= 5  og  g_m / g_m,crit &gt;= 5
+  Drive level:   DL = ESR * (pi * f * (C0 + C_L) * V_pp)^2 / 2
+
+555 ASTABIL MED DIODE OVER R_B (Duty &lt; 50 % mulig):
+       V_CC
+        |
+      [ R_A ]
+        |
+        +-----+---&gt; DISCH (ben 7)
+
+        |     |
+      [ R_B ] [D] (Diode kortslutter R_B under opladning)
+
+        |     |
+        +-----+---&gt; THRES / TRIG (ben 2, 6)
+        |
+     [ C903 ]
+        |
+       GND   (Med diode: t_H styres af R_A, t_L styres af R_B)
+
+
+--------------------------------------------------------------------
+4. ZENER-SHUNT &amp; LDO-REGULATOR
+--------------------------------------------------------------------
+
+ZENER-SHUNT:                       LDO (Med valgfri formodstand R908):
+  V_in ---[ R907 ]---+---&gt; V_out     V_in -[ R908 ]-[ LDO ]-+-&gt; V_out
+
+                     |      (I_L)                    |      |
+                   [D901] (Zener)                  [C_in] [C_out]
+
+                     |                               |      |
+  GND ---------------+--- GND        GND ------------+------+-- GND
+
+  Zener: R_s,max = (V_in,min - V_Z,max) / (I_L,max + I_Z,min)
+  LDO:   P_LDO   = (V_in - V_out) * I_out + V_in * I_q
+         T_J     = T_a + R_thJA * P_LDO
+====================================================================</pre>
+</details>
+
 <p class="my-4 text-[15.5px] leading-[1.75] text-slate-700 dark:text-slate-300"><strong class="font-semibold text-slate-900 dark:text-slate-100">Formål.</strong> Gatedrev og tab i MOSFET&#x27;er, BJT som kontakt, spoler og transformatorer, krystaloscillatorer, 555-timere og simple regulatorer.</p>
 <p class="my-4 text-[15.5px] leading-[1.75] text-slate-700 dark:text-slate-300"><strong class="font-semibold text-slate-900 dark:text-slate-100">Under-faner:</strong> <em class="italic">MOSFET &amp; BJT</em>, <em class="italic">Spoler &amp; magnetik</em>, <em class="italic">Pierce &amp; 555</em> og <em class="italic">Zener &amp; LDO</em>. SPICE-eksporten følger den aktive under-fane.</p>
 
@@ -2207,6 +4109,184 @@ lazbuild -B --ws=cocoa --cpu=x86_64 --os=darwin EESuitePro.lpi</code></pre>
     <a href="#s7-10" class="opacity-0 group-hover:opacity-100 text-sky-500 text-sm font-mono transition" title="Direkte link til afsnit">#</a>
   </h3>
 </div>
+
+<div class="my-6 p-5 rounded-2xl border border-sky-200 dark:border-sky-900/60 bg-slate-50/90 dark:bg-slate-900/80 shadow-xs">
+  <div class="flex items-center justify-between mb-3">
+    <span class="text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400">Digitale Interfaces – Modul 10: Bidirektionel N-MOSFET Niveauskifter &amp; CAN Terminering</span>
+    <span class="text-[11px] font-mono text-slate-400">SVG Digital I/O</span>
+  </div>
+  <svg viewBox="0 0 860 165" class="w-full h-auto mb-3 bg-white dark:bg-slate-950 rounded-xl p-2 border border-slate-200 dark:border-slate-800">
+    <text x="200" y="18" text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" fill="#0284c7">N-MOSFET NIVEAUSKIFTER (Q1021)</text>
+    <text x="105" y="36" text-anchor="middle" font-family="monospace" font-size="10" font-weight="bold" fill="#16a34a">V_DD,L</text>
+    <text x="295" y="36" text-anchor="middle" font-family="monospace" font-size="10" font-weight="bold" fill="#dc2626">V_DD,H</text>
+    <line x1="105" y1="42" x2="105" y2="112" stroke="#475569" stroke-width="1.8"/>
+    <rect x="88" y="54" width="34" height="28" fill="#e0f2fe" stroke="#0284c7"/>
+    <text x="105" y="72" text-anchor="middle" font-family="monospace" font-size="10" fill="#0c4a6e">R_L</text>
+    <line x1="295" y1="42" x2="295" y2="112" stroke="#475569" stroke-width="1.8"/>
+    <rect x="278" y="54" width="34" height="28" fill="#fef3c7" stroke="#d97706"/>
+    <text x="295" y="72" text-anchor="middle" font-family="monospace" font-size="10" fill="#78350f">R_H</text>
+    <line x1="45" y1="112" x2="165" y2="112" stroke="#475569" stroke-width="2"/>
+    <line x1="235" y1="112" x2="355" y2="112" stroke="#475569" stroke-width="2"/>
+    <rect x="165" y="96" width="70" height="32" rx="5" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+    <text x="200" y="116" text-anchor="middle" font-family="monospace" font-size="10" font-weight="bold" fill="#14532d">Q1021</text>
+    <polyline points="200,96 200,44 135,44" fill="none" stroke="#16a34a" stroke-width="1.5" stroke-dasharray="3 2"/>
+    <text x="35" y="116" text-anchor="end" font-family="monospace" font-size="10" fill="#475569">3.3V</text>
+    <text x="362" y="116" font-family="monospace" font-size="10" fill="#475569">5.0V</text>
+
+    <line x1="415" y1="10" x2="415" y2="155" stroke="#cbd5e1" stroke-dasharray="4 4"/>
+
+    <text x="640" y="18" text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" fill="#0284c7">CAN DELT TERMINERING (ISO 11898-2)</text>
+    <text x="445" y="54" font-family="monospace" font-size="10" font-weight="bold" fill="#475569">CAN_H</text>
+    <line x1="485" y1="50" x2="775" y2="50" stroke="#0284c7" stroke-width="2"/>
+    <text x="445" y="124" font-family="monospace" font-size="10" font-weight="bold" fill="#475569">CAN_L</text>
+    <line x1="485" y1="120" x2="775" y2="120" stroke="#dc2626" stroke-width="2"/>
+    <rect x="520" y="58" width="44" height="22" fill="#fef3c7" stroke="#d97706"/>
+    <text x="542" y="73" text-anchor="middle" font-family="monospace" font-size="9" fill="#78350f">Z0/2</text>
+    <rect x="520" y="90" width="44" height="22" fill="#fef3c7" stroke="#d97706"/>
+    <text x="542" y="105" text-anchor="middle" font-family="monospace" font-size="9" fill="#78350f">Z0/2</text>
+    <line x1="564" y1="85" x2="625" y2="85" stroke="#475569" stroke-width="1.8"/>
+    <rect x="625" y="73" width="60" height="24" fill="#e0f2fe" stroke="#0284c7"/>
+    <text x="655" y="89" text-anchor="middle" font-family="monospace" font-size="9" fill="#0c4a6e">C_split</text>
+    <line x1="685" y1="85" x2="720" y2="85" stroke="#475569" stroke-width="1.8"/>
+    <text x="726" y="89" font-family="monospace" font-size="10" fill="#475569">GND</text>
+  </svg>
+</div>
+
+<details open class="my-6 rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-slate-900 text-slate-100 shadow-sm overflow-hidden">
+  <summary class="px-4 py-3 bg-slate-800/95 border-b border-slate-700/80 cursor-pointer flex items-center justify-between text-xs font-mono text-sky-400 font-bold uppercase tracking-wider select-none">
+    <span>Skematiske Kredsløbsdiagrammer &amp; Formelsamling: EE-SUITE PRO - MODUL 10: DIGITALE INTERFACES, TIMING &amp; LOGIKNIVEAUER</span>
+    <span class="text-slate-400 text-[11px]">Klik for at folde ind/ud</span>
+  </summary>
+  <pre class="p-4 text-[12.5px] leading-relaxed font-mono text-slate-100 overflow-x-auto">--------------------------------------------------------------------
+1. I2C PULL-UP-DIMENSIONERING &amp; BUSKAPACITANS
+--------------------------------------------------------------------
+
+           V_DD
+            |
+         [ R_p ]  (Pull-up paa SDA / SCL)
+            |
+  Master ---+--- Slave 1 --- Slave 2 ---+--- (C_b = spor + pins)
+  (Open-    |                           |
+   drain)  GND                        [C_b]
+                                        |
+                                       GND
+
+  Graenser (NXP UM10204):
+    R_p,min = (V_DD - V_OL,max) / I_OL      (saenkestroem-graense)
+    R_p,max = t_r / (0.8473 * C_b)          (stigetid 30% -&gt; 70%)
+    Anbefaling: Stoerste E-serie mellem R_p,min og 80% af R_p,max.
+
+  Standard-tilstande:
+    Sm  (100 kHz): t_r &lt;= 1000 ns, I_OL =  3 mA, C_b &lt;= 400 pF
+    Fm  (400 kHz): t_r &lt;=  300 ns, I_OL =  3 mA, C_b &lt;= 400 pF
+    Fm+ (  1 MHz): t_r &lt;=  120 ns, I_OL = 20 mA, C_b &lt;= 550 pF
+
+
+--------------------------------------------------------------------
+2. RS-485 &amp; CAN (Terminering, Fail-safe &amp; Kabellaengde)
+--------------------------------------------------------------------
+
+RS-485 BUS MED FAIL-SAFE BIAS (Tomgang V_AB &gt; 200 mV):
+                  V_CC
+                   |
+                [ R_pu ] (Fail-safe pull-up)
+                   |
+  A (D+) o----+----+---------( Kablets Z0 = 120 Ohm )---------+----o A
+
+              |                                               |
+           [ R_T1 ]  (Terminering)                         [ R_T2 ]
+
+              |                                               |
+  B (D-) o----+----+------------------------------------------+----o B
+                   |
+                [ R_pd ] (Fail-safe pull-down)
+                   |
+                  GND
+
+  RS-485 formler:
+    V_AB = V_CC * R_L / (2*R_b + R_L),   R_L = R_T1 || R_T2 || R_rx
+    Tilpasset ende: R_T1 || 2*R_b = Z0,  R_rx = 24 kOhm / UL_total
+    Samlet driverlast &gt;= 54 Ohm (maks. 32 unit loads).
+    Kabellaengde: bitrate * L &lt;= 1e8 bit*m/s (og L &lt;= 1200 m).
+
+CAN BUS MED DELT TERMINERING (Split termination, ISO 11898-2):
+  CAN_H o----+---[ Z0/2 ]---+---( Kabel Z0 )---+---[ Z0/2 ]---+----o CAN_H
+
+                            |                  |
+                         [C_split]          [C_split]  (typ. 4.7 nF)
+
+                            |                  |
+                           GND                GND
+  CAN_L o----+---[ Z0/2 ]---+------------------+---[ Z0/2 ]---+----o CAN_L
+
+  CAN formler:
+    L_max = (SP * t_bit / 2 - t_loop) / t_p   (SP = samplepunkt)
+    Knækfrekvens CM-stoej: f_c = 1 / (2 * pi * (Z0 / 4) * C_split)
+
+
+--------------------------------------------------------------------
+3. LOGIKNIVEAUER &amp; BIDIREKTIONEL N-MOSFET-NIVEAUSKIFTER
+--------------------------------------------------------------------
+
+STOJMARGINER (Driver -&gt; Modtager):
+  V_OH,min (driver) ----+  } NM_H = V_OH,min - V_IH,min  (skal vaere &gt; 0)
+  V_IH,min (modt.)  ----+
+  ...
+  V_IL,max (modt.)  ----+  } NM_L = V_IL,max - V_OL,max  (skal vaere &gt; 0)
+  V_OL,max (driver) ----+
+
+BIDIREKTIONEL N-MOSFET-NIVEAUSKIFTER (Q1021):
+             V_DD,L                     V_DD,H
+
+               |                          |
+            [ R_L ]   +--- V_DD,L      [ R_H ]
+
+               |      | (Gate)            |
+               |     ===                  |
+  Lav side o---+----|-+-|-----------------+----o Hoej side
+  (fx 3.3 V)   |   Source               Drain    (fx 5.0 V)
+             [C_L]                      [C_H]
+
+               |                          |
+              GND                        GND
+
+  Krav til MOSFET: V_DD,L &gt;= V_GS(th),max + 0.4 V
+  Pull-ups:        R &lt;= t_r / (0.8473 * C)  paa hver side
+  Saenkestroem:    I_sink = V_DD,L / R_L + V_DD,H / R_H &lt;= I_OL
+
+
+--------------------------------------------------------------------
+4. RC-DEBOUNCE (Med Schmitt-trigger) &amp; RC-RESET
+--------------------------------------------------------------------
+
+RC-DEBOUNCE (Trykknap / relae til GND):
+                 V_DD
+                  |
+               [ R1 ] (Pull-up)
+                  |
+  Knap ---+-------+---[ R2 ]---+---&gt; Schmitt-indgang (U1031)
+
+          |                    |     (Taerskler V_T+ og V_T-)
+         o/o                 [ C ]
+
+          |                    |
+         GND                  GND
+
+  Tider (vaerste tilfaelde):
+    t_tryk = R2 * C * ln(V_DD / V_T-,max)
+    t_slip = (R1 + R2) * C * ln(V_DD / (V_DD - V_T+,min))
+    Begge tider skal vaere laengere end kontaktens prelletid!
+
+RC-RESET:
+  V_DD ---[ R_ext (|| R_pu,int) ]---+---&gt; RESET-ben (taerskel V_th)
+                                    |
+                                  [ C ]
+                                    |
+                                   GND
+  t_reset = R * C * ln(V_DD / (V_DD - V_th))
+====================================================================</pre>
+</details>
+
 <p class="my-4 text-[15.5px] leading-[1.75] text-slate-700 dark:text-slate-300"><strong class="font-semibold text-slate-900 dark:text-slate-100">Formål.</strong> Dimensionere busser og grænseflader mellem logikfamilier, så timing og støjmargin holder.</p>
 <p class="my-4 text-[15.5px] leading-[1.75] text-slate-700 dark:text-slate-300"><strong class="font-semibold text-slate-900 dark:text-slate-100">Under-faner:</strong> <em class="italic">I²C pull-up</em>, <em class="italic">RS-485 / CAN</em>, <em class="italic">Logikniveauer</em> og <em class="italic">Reset &amp; debounce</em>.</p>
 
@@ -2281,6 +4361,152 @@ lazbuild -B --ws=cocoa --cpu=x86_64 --os=darwin EESuitePro.lpi</code></pre>
     <a href="#s7-11" class="opacity-0 group-hover:opacity-100 text-sky-500 text-sm font-mono transition" title="Direkte link til afsnit">#</a>
   </h3>
 </div>
+
+<div class="my-6 p-5 rounded-2xl border border-sky-200 dark:border-sky-900/60 bg-slate-50/90 dark:bg-slate-900/80 shadow-xs">
+  <div class="flex items-center justify-between mb-3">
+    <span class="text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400">Batteri &amp; Lavenergi – Modul 11: Peak-Shaving Bufferkondensator &amp; JEITA NTC-vindue</span>
+    <span class="text-[11px] font-mono text-slate-400">SVG Low-Power Reference</span>
+  </div>
+  <svg viewBox="0 0 860 155" class="w-full h-auto mb-3 bg-white dark:bg-slate-950 rounded-xl p-2 border border-slate-200 dark:border-slate-800">
+    <text x="200" y="18" text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" fill="#0284c7">PULSLAST &amp; PEAK-SHAVING (C1101)</text>
+    <rect x="25" y="45" width="65" height="34" rx="5" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+    <text x="57" y="66" text-anchor="middle" font-family="monospace" font-size="10" font-weight="bold" fill="#14532d">V_oc</text>
+    <line x1="90" y1="62" x2="115" y2="62" stroke="#475569" stroke-width="2"/>
+    <rect x="115" y="51" width="58" height="22" fill="#fee2e2" stroke="#dc2626"/>
+    <text x="144" y="66" text-anchor="middle" font-family="monospace" font-size="10" fill="#7f1d1d">R_int</text>
+    <line x1="173" y1="62" x2="295" y2="62" stroke="#475569" stroke-width="2"/>
+    <rect x="295" y="45" width="80" height="34" rx="5" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+    <text x="335" y="66" text-anchor="middle" font-family="monospace" font-size="10" font-weight="bold" fill="#78350f">RF Burst</text>
+    <line x1="230" y1="62" x2="230" y2="128" stroke="#475569" stroke-width="1.8"/>
+    <rect x="202" y="78" width="56" height="32" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+    <text x="230" y="98" text-anchor="middle" font-family="monospace" font-size="10" font-weight="bold" fill="#0c4a6e">C1101</text>
+    <line x1="45" y1="128" x2="365" y2="128" stroke="#475569" stroke-width="2"/>
+
+    <line x1="415" y1="10" x2="415" y2="145" stroke="#cbd5e1" stroke-dasharray="4 4"/>
+
+    <text x="640" y="18" text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" fill="#0284c7">JEITA NTC-VINDUE (0 / 10 / 45 / 60 °C)</text>
+    <text x="585" y="34" text-anchor="middle" font-family="monospace" font-size="10" font-weight="bold" fill="#dc2626">V_ref</text>
+    <line x1="585" y1="40" x2="585" y2="82" stroke="#475569" stroke-width="2"/>
+    <rect x="562" y="46" width="46" height="22" fill="#e0f2fe" stroke="#0284c7"/>
+    <text x="585" y="61" text-anchor="middle" font-family="monospace" font-size="10" fill="#0c4a6e">R_T1</text>
+    <line x1="585" y1="82" x2="695" y2="82" stroke="#0284c7" stroke-width="2"/>
+    <text x="702" y="86" font-family="monospace" font-size="10" font-weight="bold" fill="#0284c7">TS-ben</text>
+    <line x1="550" y1="82" x2="620" y2="82" stroke="#475569" stroke-width="1.8"/>
+    <line x1="550" y1="82" x2="550" y2="132" stroke="#475569" stroke-width="1.8"/>
+    <line x1="620" y1="82" x2="620" y2="132" stroke="#475569" stroke-width="1.8"/>
+    <rect x="526" y="94" width="48" height="24" fill="#fee2e2" stroke="#dc2626"/>
+    <text x="550" y="110" text-anchor="middle" font-family="monospace" font-size="9" fill="#7f1d1d">RT1101</text>
+    <rect x="598" y="94" width="44" height="24" fill="#fef3c7" stroke="#d97706"/>
+    <text x="620" y="110" text-anchor="middle" font-family="monospace" font-size="9" fill="#78350f">R_T2</text>
+    <line x1="535" y1="132" x2="635" y2="132" stroke="#475569" stroke-width="2"/>
+  </svg>
+</div>
+
+<details open class="my-6 rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-slate-900 text-slate-100 shadow-sm overflow-hidden">
+  <summary class="px-4 py-3 bg-slate-800/95 border-b border-slate-700/80 cursor-pointer flex items-center justify-between text-xs font-mono text-sky-400 font-bold uppercase tracking-wider select-none">
+    <span>Skematiske Kredsløbsdiagrammer &amp; Formelsamling: EE-SUITE PRO - MODUL 11: BATTERI, ENERGY HARVESTING &amp; LAVENERGI</span>
+    <span class="text-slate-400 text-[11px]">Klik for at folde ind/ud</span>
+  </summary>
+  <pre class="p-4 text-[12.5px] leading-relaxed font-mono text-slate-100 overflow-x-auto">--------------------------------------------------------------------
+1. STROEMPROFIL, REGULATOR &amp; BATTERILEVETID
+--------------------------------------------------------------------
+
+  [ Batteri ] ------&gt; [ Regulator ] ------&gt; [ Last (op til 10 trin) ]
+  (C_nom, N_p,        Lineaer (I_Q)         - Tilstand 0 (Deep sleep)
+   k_T(T),            eller Switch          - Tilstand 1 (Aktiv, t1/T1)
+   selvafladning)     (eta, I_Q)            - Tilstand 2 (Radio, t2/T2)
+
+  STROEMPROFIL OVER TID:
+    I ^
+   I2 |       +--+
+   I1 |  +--+ |  |
+   I0 |--+  +-+  +-------------&gt; t   (d_0 = 1 - sum(d_k), d_k = t_k/T_k)
+
+  Formler:
+    Last-gennemsnit: I_last,avg = sum(I_k * d_k)
+    Lineaer reg.:    I_bat      = I_last + I_Q
+    Switch-reg.:     I_bat      = (I_last * V_last) / (eta * V_bat) + I_Q
+    Brugbar kap.:    Q_0        = C_nom * N_p * k_T(T) * (1 - reserve)
+    Levetid:         t_liv      = ln(1 + lambda * Q_0 / I_bat) / lambda
+                     (for lambda -&gt; 0: t_liv = Q_0 / I_bat)
+
+
+--------------------------------------------------------------------
+2. PULSLAST &amp; PEAK-SHAVING (Bufferkondensator C1101)
+--------------------------------------------------------------------
+
+  Batteri                   Bufferkondensator
+  (V_oc) ---[ R_int ]---+---------[ ESR ]---------+---&gt; [ Pulslast ]
+
+                        |                         |     (I_hvile + dI
+                        +---------[ C1101 ]-------+      i tid t_puls)
+                        |
+                       GND
+
+  SPAENDINGSDYK UNDER RADIO-/GSM-BURST:
+    V ^
+  V_oc|----+
+      |     \  Med C1101 (holder V_min &gt; V_brownout)
+      |      &#x27;----+
+
+      |      |    |    /--- Genopladning i pausen
+      |      |    &#x27;---&#x27;
+  V_bo| - - -|- - - - - - - - - (Brown-out graense)
+      |       \ (Uden C: dV = I_peak * R_int -&gt; reset!)
+      +------------------------&gt; t
+
+  Formler:
+    Uden C:  dV    = I_peak * R_int
+    Med C:   dV(t) = dI * (R_p + (R_int - R_p) * (1 - exp(-t / tau)))
+             R_p   = R_int || ESR,     tau = C * (R_int + ESR)
+    Valg:    C_nom &gt;= C_min / (1 - tolerance)  (dimensioner ved kulde!)
+
+
+--------------------------------------------------------------------
+3. OPLADNING (R_prog), JEITA NTC-VINDUE &amp; UVLO
+--------------------------------------------------------------------
+
+LADE-IC (MCP73831, TP4056, LTC4054, bq2407x):
+  V_in ---&gt; [ Lade-IC ] ---&gt; V_bat   (Tab: P = (V_in - V_bat) * I_lad)
+                 |
+            [ R_prog ]               (Ladestroem: I_lad = K / R_prog)
+                 |
+                GND
+
+JEITA NTC-VINDUE (Temperaturovervaagning paa TS-ben):
+       V_ref
+         |
+     [ R_T1 ]
+         |
+         +-------&gt; TS-ben (skifter ved 0 / 10 / 45 / 60 C)
+         |
+     +---+---+
+
+     |       |
+  [RT1101] [R_T2]  (RT1101 = NTC, R_T2 = parallel-tilpasning)
+
+     |       |
+     +---+---+
+         |
+        GND
+
+  a = 1/k - 1 (k = V_TS / V_ref)
+  R_T1 = (a_kold - a_varm) / (1/R_kold - 1/R_varm)
+  1/R_T2 = a_kold / R_T1 - 1 / R_kold
+
+UVLO MED HYSTERESE (EN-ben med hysterese-stroem I_hys):
+       V_bat
+         |
+      [ R1 ]   (R1 = (V_start - V_stop) / I_hys)
+         |
+         +-------&gt; EN-ben (taerskel V_th, kilde/draen I_hys)
+         |
+      [ R2 ]   (Kilde: R2 = R1*V_th/(V_start - V_th))
+         |     (Draen: R2 = R1*V_th/(V_stop  - V_th))
+        GND
+====================================================================</pre>
+</details>
+
 <p class="my-4 text-[15.5px] leading-[1.75] text-slate-700 dark:text-slate-300"><strong class="font-semibold text-slate-900 dark:text-slate-100">Formål.</strong> Levetid for batteridrevne enheder, dimensionering af bufferkondensatorer til pulslast og opsætning af ladeIC, NTC-vindue og underspændingsbeskyttelse.</p>
 <p class="my-4 text-[15.5px] leading-[1.75] text-slate-700 dark:text-slate-300"><strong class="font-semibold text-slate-900 dark:text-slate-100">Under-faner:</strong> <em class="italic">Strømprofil &amp; levetid</em>, <em class="italic">Pulslast &amp; peak-shaving</em> og <em class="italic">Ladning, NTC &amp; UVLO</em>.</p>
 
@@ -2347,6 +4573,138 @@ lazbuild -B --ws=cocoa --cpu=x86_64 --os=darwin EESuitePro.lpi</code></pre>
     <a href="#s7-12" class="opacity-0 group-hover:opacity-100 text-sky-500 text-sm font-mono transition" title="Direkte link til afsnit">#</a>
   </h3>
 </div>
+
+<div class="my-6 p-5 rounded-2xl border border-sky-200 dark:border-sky-900/60 bg-slate-50/90 dark:bg-slate-900/80 shadow-xs">
+  <div class="flex items-center justify-between mb-3">
+    <span class="text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400">Regulering &amp; PLL-diagrammer – Modul 12: PID-sløjfe &amp; 3. ordens PLL Loop-filter</span>
+    <span class="text-[11px] font-mono text-slate-400">Control &amp; Phase-Locked Loop</span>
+  </div>
+  <svg viewBox="0 0 860 165" class="w-full h-auto mb-3 bg-white dark:bg-slate-950 rounded-xl p-2 border border-slate-200 dark:border-slate-800">
+    <text x="200" y="18" text-anchor="middle" font-family="monospace" font-size="12" font-weight="bold" fill="#0284c7">LUKKET PID-REGULERINGSSLØJFE</text>
+    <text x="15" y="74" font-family="monospace" font-size="11" fill="#475569">Ref</text>
+    <line x1="40" y1="70" x2="68" y2="70" stroke="#475569" stroke-width="2"/>
+    <circle cx="80" cy="70" r="12" fill="#f8fafc" stroke="#475569" stroke-width="2"/>
+    <text x="80" y="74" text-anchor="middle" font-family="monospace" font-size="12" fill="#16a34a">+</text>
+    <line x1="92" y1="70" x2="130" y2="70" stroke="#475569" stroke-width="2"/>
+    <text x="111" y="63" text-anchor="middle" font-family="monospace" font-size="10" fill="#dc2626">e(t)</text>
+    <rect x="130" y="50" width="85" height="40" rx="6" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.8"/>
+    <text x="172" y="74" text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" fill="#0c4a6e">PID C(s)</text>
+    <line x1="215" y1="70" x2="255" y2="70" stroke="#475569" stroke-width="2"/>
+    <text x="235" y="63" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">u(t)</text>
+    <rect x="255" y="50" width="95" height="40" rx="6" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8"/>
+    <text x="302" y="74" text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" fill="#14532d">Proces G(s)</text>
+    <line x1="350" y1="70" x2="395" y2="70" stroke="#475569" stroke-width="2"/>
+    <text x="398" y="74" font-family="monospace" font-size="11" font-weight="bold" fill="#475569">y(t)</text>
+    <polyline points="370,70 370,125 80,125 80,82" fill="none" stroke="#475569" stroke-width="1.8"/>
+    <text x="92" y="95" font-family="monospace" font-size="11" fill="#dc2626">-</text>
+
+    <line x1="435" y1="10" x2="435" y2="155" stroke="#cbd5e1" stroke-dasharray="4 4"/>
+
+    <text x="650" y="18" text-anchor="middle" font-family="monospace" font-size="12" font-weight="bold" fill="#0284c7">PASSIVT PLL LOOP-FILTER (2. &amp; 3. ORDEN)</text>
+    <text x="455" y="54" font-family="monospace" font-size="11" font-weight="bold" fill="#475569">I_CP</text>
+    <line x1="488" y1="50" x2="650" y2="50" stroke="#475569" stroke-width="2"/>
+    <rect x="650" y="40" width="75" height="20" fill="#fef3c7" stroke="#d97706"/>
+    <text x="687" y="54" text-anchor="middle" font-family="monospace" font-size="10" fill="#78350f">R3 (3.ord)</text>
+    <line x1="725" y1="50" x2="795" y2="50" stroke="#475569" stroke-width="2"/>
+    <text x="800" y="54" font-family="monospace" font-size="11" font-weight="bold" fill="#0284c7">V_tune</text>
+    <line x1="525" y1="50" x2="525" y2="135" stroke="#475569" stroke-width="1.8"/>
+    <rect x="510" y="75" width="30" height="25" fill="#e0f2fe" stroke="#0284c7"/>
+    <text x="525" y="91" text-anchor="middle" font-family="monospace" font-size="10" fill="#0c4a6e">C1</text>
+    <line x1="600" y1="50" x2="600" y2="135" stroke="#475569" stroke-width="1.8"/>
+    <rect x="583" y="62" width="34" height="22" fill="#fef3c7" stroke="#d97706"/>
+    <text x="600" y="76" text-anchor="middle" font-family="monospace" font-size="10" fill="#78350f">R2</text>
+    <rect x="583" y="96" width="34" height="22" fill="#e0f2fe" stroke="#0284c7"/>
+    <text x="600" y="110" text-anchor="middle" font-family="monospace" font-size="10" fill="#0c4a6e">C2</text>
+    <line x1="755" y1="50" x2="755" y2="135" stroke="#475569" stroke-width="1.8"/>
+    <rect x="738" y="75" width="34" height="25" fill="#e0f2fe" stroke="#0284c7"/>
+    <text x="755" y="91" text-anchor="middle" font-family="monospace" font-size="10" fill="#0c4a6e">C3</text>
+    <line x1="488" y1="135" x2="795" y2="135" stroke="#475569" stroke-width="2"/>
+  </svg>
+</div>
+
+<details open class="my-6 rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-slate-900 text-slate-100 shadow-sm overflow-hidden">
+  <summary class="px-4 py-3 bg-slate-800/95 border-b border-slate-700/80 cursor-pointer flex items-center justify-between text-xs font-mono text-sky-400 font-bold uppercase tracking-wider select-none">
+    <span>Skematiske Kredsløbsdiagrammer &amp; Formelsamling: EE-SUITE PRO - MODUL 12: KONTROLTEORI, PID &amp; FASELAAST SLOEJFE (PLL)</span>
+    <span class="text-slate-400 text-[11px]">Klik for at folde ind/ud</span>
+  </summary>
+  <pre class="p-4 text-[12.5px] leading-relaxed font-mono text-slate-100 overflow-x-auto">--------------------------------------------------------------------
+1. ANALOG &amp; DIGITAL PID-REGULATOR
+--------------------------------------------------------------------
+
+LUKKET REGULERINGSSLOEJFE:
+  Setpunkt ---&gt; ( + ) --- e(t) ---&gt; [ PID: C(s) ] --- u(t) ---&gt; [ Proces: G(s) ] --+--&gt; Maaling
+                  ^                                                                |
+                  +------------------------------- ( - ) --------------------------+
+
+  Regulator (parallel- / standardform med derivatfilter Tf = Td/N):
+    C(s) = Kp + Ki/s + (Kd * s) / (Tf * s + 1)
+    Ki   = Kp / Ti,    Kd = Kp * Td
+
+  Procesmodel (1. eller 2. orden med doedtid theta):
+    1. orden: G(s) = (K / (tau * s + 1)) * exp(-theta * s)
+    2. orden: G(s) = (K * wn^2 / (s^2 + 2*zeta*wn*s + wn^2)) * exp(-theta * s)
+
+ANALOG OP-AMP-REALISERING (Enkelt op-amp + inverter):
+                   +---[ R2 ]---[ C2 ]---+
+
+                   |                     |
+      +---[ R1 ]---+---------|\          |
+
+      |            |         | \         |
+  e --+-[Rd]-[C1]--+         |  &gt;--------+---&gt; [ Inverter (-1) ] ---&gt; u
+
+                           +-| /
+                          GND|/
+
+  Z_in = R1 || (Rd + 1/(s*C1)),     Z_f = R2 + 1/(s*C2)
+
+DIGITAL REALISERING (Tustin eller Backward Euler ved fs):
+  u[k] = B0*e[k] + B1*e[k-1] + B2*e[k-2] - A1*u[k-1] - A2*u[k-2]
+
+  Anti-windup i firmware (betinget integration / clamping):
+    Begraens u til [U_MIN, U_MAX], og gem den begraensede u i u1
+    for at undgaa integrator-windup ved aktuatormaetning.
+
+
+--------------------------------------------------------------------
+2. FASELAAST SLOEJFE (PLL LOOP-FILTER: 2. &amp; 3. ORDEN)
+--------------------------------------------------------------------
+
+PLL-BLOKDIAGRAM:
+  f_ref ---&gt; [ / R ] --- f_PFD ---&gt; [ PFD / CP ] --- I_CP ---&gt; [ Loop-filter ]
+                                        ^                            |
+                                        |                          V_tune
+                                        |                            v
+  f_VCO &lt;-------------------------------+------- [ / N ] &lt;------ [ VCO ]
+  (N = f_VCO / f_PFD; ikke-helt N =&gt; Fractional-N)
+
+PASSIVT LOOP-FILTER (2. orden: C1, C2, R2 | 3. orden: + R3, C3):
+  I_CP (fra Charge Pump)
+   |
+   +-----------+---[ R3 (kun 3. ord.) ]---+---&gt; V_tune (til VCO)
+
+   |           |                          |
+  [C1]       [ R2 ]                     [ C3 ] (kun 3. ord.)
+
+   |           |                          |
+   |         [ C2 ]                       |
+
+   |           |                          |
+  GND---------+--------------------------+--- GND
+
+  Open-loop overfoering:
+    L(s) = (K_phi * K_VCO * Z(s)) / (N * s)
+
+  2. ordens design (Banerjees metode):
+    T1 = (sec(phi_m) - tan(phi_m)) / wc,    T2 = 1 / (wc^2 * T1)
+    C1 = A0 * (T1 / T2),   C2 = A0 - C1,    R2 = T2 / C2
+
+  Spurs &amp; Tommelfingerregler:
+    Referencespur (CP-laek): spur = 20 * log10(K_VCO * I_laek * |Z(j*w_PFD)| / f_PFD) [dBc]
+    Sloejfebaandbredde:      fc &lt;= f_PFD / 10,   fasemargin phi_m = 45 - 60 grader.
+====================================================================</pre>
+</details>
+
 <p class="my-4 text-[15.5px] leading-[1.75] text-slate-700 dark:text-slate-300"><strong class="font-semibold text-slate-900 dark:text-slate-100">Formål.</strong> Designe en PID-regulator analogt og digitalt med koefficienter til firmware, og designe et passivt PLL-loopfilter.</p>
 <p class="my-4 text-[15.5px] leading-[1.75] text-slate-700 dark:text-slate-300"><strong class="font-semibold text-slate-900 dark:text-slate-100">Under-faner:</strong> <em class="italic">PID-regulator</em> og <em class="italic">PLL loop-filter</em>.</p>
 
