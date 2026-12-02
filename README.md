@@ -1,543 +1,2842 @@
-# EE-Suite Pro — Teknisk manual og brugervejledning
+# EE-Suite Pro – Etape 10
 
-| Dokumentegenskab | Specifikation |
+**Hardware, Analog, RF & PCB Engineering Suite i Free Pascal / Lazarus**
+Komplet bruger-, kompilerings- og verifikationsmanual
+
+> **STATUS:** Etape 10 er færdig. Programmet har tolv fagmoduler, Værktøjer-fanen med elleve hurtigberegnere og en indbygget, interaktiv brugermanual (`uUI_Help`). Projektet bygges med `lazbuild -B` uden fejl og uden compiler-advarsler. Det er bygget og testet på Linux (FPC 3.2.2, Lazarus 3.0, GTK2). Udvikleren har ikke selv bygget det på Windows eller macOS.
+
+| Felt | Værdi |
 |---|---|
-| **Produkt** | EE-Suite Pro: Hardware, Analog, RF & PCB Engineering Suite |
-| **Softwareversion** | 1.0.0 (Etape 5 — komplet udgivelse) |
-| **Projektformat** | JSON v1 (`EESuiteProjectFormat = 1`) |
-| **Platform og miljø** | Free Pascal (FPC 3.2.2) / Lazarus (2.2+, testet med 3.0), LCL + FCL + TAChart |
-| **Dokumentationstype** | Teknisk reference- og brugermanual (struktureret efter IEC/IEEE 82079-1 og ISO/IEC/IEEE 26514) |
-| **Målgruppe** | Hardware-, elektronik-, PCB-, effekt- og RF-ingeniører samt tekniske undervisere |
-
----
-
-## Indledning: Hvorfor EE-Suite Pro i ingeniørens hverdag?
-
-I moderne hardwareudvikling er en elektronik-, PCB- eller RF-ingeniørs arbejdsdag sjældent begrænset til ét isoleret fagområde. Et enkelt produktdesign kræver typisk, at man skifter mellem analog kredsløbssyntese, impedanskontrol på flerlagsprint, dimensionering af strømforsyning og afkobling, vurdering af EMC/ESD-risici, overholdelse af sikkerhedsisolation samt RF-tilpasning. I praksis ender mange ingeniører med at bruge spredte regneark, uverificerede online-beregnere og tunge, dyre simuleringspakker for at besvare helt grundlæggende dimensioneringsspørgsmål.
-
-**EE-Suite Pro** samler hele denne ingeniørværktøjskasse i én hurtig, offline og fuldt verificeret desktop-applikation uden licensbindinger eller eksterne afhængigheder.
-
-### Hvilket konkret udbytte får ingeniøren?
-
-* **Fra specifikation til færdigt, simuleringsklart design på minutter:** I stedet for at udlede formler i hånden og efterfølgende bygge testkredsløb op fra bunden i en simulator, syntetiserer EE-Suite Pro komponenterne direkte til valgte IEC 60063 E-serier, analyserer det faktiske kredsløb (med tolerancer, GBW eller parasitære tab) og eksporterer køreklar **SPICE-netliste (`.cir`)**, konsolideret **stykliste (`.csv`/`.md`)** og **C99-headerfiler (`.h`)** direkte til firmwaren.
-* **Dokumenteret beregningsnøjagtighed før prototypen bestilles:** Samtlige beregningsmotorer er krydstjekket mod `ngspice`, 2D-feltløser og håndregning (f.eks. < 0,005 dB afvigelse på aktive filtre, < 0,3 % konvergens i 2D Laplace-feltløseren og 7 betydende cifres overensstemmelse på PDN-netværk). Det reducerer antallet af dyre PCB-respin og fejlslagne EMC-tests.
-* **Ét samlet projektformat til dokumentation og sporbarhed:** Hele designgrundlaget på tværs af alle seks moduler kan gemmes og genindlæses i én struktureret JSON-projektfil, så beregninger kan genbesøges, deles i teamet og vedlægges designreviews.
-
-### Hvilke konkrete opgaver løser programmet?
-
-| Udviklingsfase | Konkrete ingeniøropgaver, som EE-Suite Pro løser |
-|---|---|
-| **Analog & signalbehandling (Modul 1)** | Syntese af aktive filtre (LP/HP/BP/BS) med automatisk ordensberegning, Q-sortering, E-serie-afrunding, MNA-simulering med op-amp GBW, Monte Carlo-toleranceanalyse, eksport af digitale biquads (inkl. CMSIS) samt dimensionering af 13 klassiske op-amp-koblinger (TIA, current-sense, Howland, støj og $R_{\text{iso}}$-stabilisering). |
-| **PCB-layout & signalintegritet (Modul 2)** | Impedansberegning og breddesyntese (microstrip, stripline, differentialpar, broadside, GCPW) med både lukkede formler og indbygget 2D-feltløser, S-parametre og tab op til 20 GHz, fiber weave skew, meander-længdematching, IPC-2152 strømbæreevne og Onderdonk fusing, via-analyse (L/C, stub, stitching, termiske vias) samt planare spiralspoler. |
-| **Strømforsyning & termik (Modul 3)** | PDN-impedansdesign op til 1 GHz med op til 12 kondensatorbanker, VRM og Okoshi/Lei kavitetsmodel (antiresonanser), SMPS-effekttrin (buck, boost, buck-boost, flyback i CCM/DCM), Type II/III-sløjfekompensation, RC-snubber-dimensionering ud fra målte ringefrekvenser samt stationær og pulserende termisk analyse (4-leds Foster-netværk). |
-| **EMC, EMI & ESD (Modul 4)** | Vurdering af knæfrekvens og trapez-spektrum, DM-/CM-udstråling direkte mod CISPR 32 og FCC Part 15, NEXT/FEXT crosstalk, Schelkunoff-skærmning inkl. slidser og hulmønstre, ferritperle- og CM-drosseldimensionering (inkl. DC-bias og mætning) samt tidsdomænesimulering af IEC 61000-4-2 ESD-beskyttelse (TVS, spor og IC-pin). |
-| **Sikkerhed & højspænding (Modul 5)** | Trin-for-trin bestemmelse af creepage og clearance efter IEC 62368-1/60664-1, IEC 60601-1 (MOOP/MOPP), IEC 61010-1 og IPC-2221B inkl. højdekorrektion, beregning af nødvendig fræseslidsforlængelse samt Paschen-gennemslagsspænding for gasser ved vilkårligt tryk eller højde. |
-| **RF & trådløse links (Modul 6)** | Konjugeret impedanstilpasning (L-, Pi- og T-netværk) med E-serie-afrunding, komponent-$Q$ og interaktivt Smith-diagram, link budget (Friis, log-afstand, to-stråle og 1. Fresnel-zone) samt 10-trins RF-kaskadeanalyse med støjtal, IIP3/OIP3, SFDR og to-tone-niveaudiagram. |
-
-### Hvordan letter programmet arbejdet i hverdagen?
-
-1. **Eliminerer manuel enhedsomregning og tastefejl:** Den indbyggede enhedsparser forstår direkte ingeniørnotation som `4k7`, `4R7`, `100n`, `1Meg`, `µ` og både komma og punktum som decimaltegn. FPU-undtagelser er maskeret, så en ufærdig indtastning aldrig lukker programmet ned, men blot viser `—` eller `∞`.
-2. **Automatiserer komponentvalg efter virkelighedens lager:** I stedet for manuelt at gætte serie- og parallelkombinationer af standardkomponenter finder E-serie-motoren automatisk den optimale 1- eller 2-komponentløsning i E6–E192 — også med mulighed for at låse én komponentværdi, man allerede har på lager.
-3. **Bygger bro mellem beregning, simulering og firmware:** Hvor traditionelle regneark stopper ved et tal på skærmen, genererer EE-Suite Pro direkte de filer, næste led i udviklingskæden skal bruge: `.cir` til verificering i LTspice/ngspice, `.csv`/`.md` til indkøb og dokumentation samt `.h` til indlejret C/C++-kode.
-4. **Hurtig respons uden tunge miljøer:** Som en ren, kompileret Free Pascal-applikation starter EE-Suite Pro øjeblikkeligt, bruger 0 % CPU i hvile og kører 100 % lokalt uden krav om internetforbindelse, cloud-konto eller eksterne runtime-biblioteker.
-
-### Hvad kan en ingeniør bruge EE-Suite Pro til? (Altomfattende oversigt)
-
-**EE-Suite Pro** fungerer som en samlet offline ingeniørværktøjskasse, der dækker hele kæden fra indledende dimensionering og fysisk analyse til simulering, stykliste og firmware-eksport på tværs af seks tekniske fagområder. Nedenfor ses den komplette oversigt over anvendelser i den daglige hardwareudvikling:
-
-#### 1. Analogt kredsløbsdesign, aktive filtre og op-amp-koblinger (Modul 1)
-* **Syntetisere aktive filtre:** Designe lavpas-, højpas-, båndpas- og båndstopfiltre (Butterworth, Chebyshev I, Bessel, Invers Chebyshev og Elliptisk) med manuel eller automatisk beregning af filterorden ud fra specifikationen.
-* **Vælge og realisere filtertopologier:** Opbygge kredsløb som Sallen-Key, MFB, inverterende 1. orden, KHN state-variable, Tow-Thomas biquad og Twin-T notch (med bootstrap-Q).
-* **Optimere praktiske komponentværdier:** Låse kondensator- eller modstandsværdier, afrunde til valgt E-serie, Q-sortere kaskadetrin og fordele forstærkningen (gain) optimalt over trinene.
-* **Simulere det faktiske kredsløb (MNA):** Analysere filteret med de valgte E-serie-komponenter samt enten ideel op-amp eller GBW-model og aflæse Bode-plot, group delay, step-respons og pol/nul-diagram.
-* **Vurdere produktionstolerancer:** Køre Monte Carlo-simuleringer med uniform eller gaussisk komponentfordeling og se den resulterende spredning som envelope i Bode-plottet.
-* **Digitalisere analoge filtre:** Omsætte det analoge filter til digitale biquad-koefficienter (standard- og CMSIS-format) via bilineær transformation til brug i DSP eller mikrokontrollere.
-* **Dimensionere 13 standard op-amp-koblinger:** Beregne inverterende, ikke-inverterende, summerende og differensforstærkere, instrumenteringsforstærkere, transimpedansforstærkere (TIA), current-sense, Howland-strømpumper, præcisionsensrettere, peak-detektorer, komparatorer med hysterese, kredsløbsstøj samt $R_{\text{iso}}$-stabilisering ved kapacitiv last.
-
-#### 2. High-Speed PCB-layout, transmissionslinjer og signalintegritet (Modul 2)
-* **Beregne kontrolleret impedans:** Bestemme $Z_0$, $Z_{\text{diff}}$, $Z_{0e}$, $Z_{0o}$, $\varepsilon_{\text{eff}}$ og forsinkelse ($\text{ps/mm}$) for microstrip, embedded microstrip, stripline, asymmetrisk stripline, edge-coupled (microstrip og stripline), broadside-coupled stripline og GCPW.
-* **Syntetisere lederbredder:** Beregne den nødvendige lederbredde ud fra en ønsket målimpedans med korrektion for loddemaske (solder mask) og kobberruhed (Hammerstad, Groisse, Huray).
-* **Verificere tværsnit med 2D-feltløser:** Køre den indbyggede numeriske 2D Laplace-feltløser (ikke-uniformt gitter, SOR) for høj nøjagtighed på både enkelt- og koblede ledere samt broadside-geometrier.
-* **Analysere højfrekvenstab og S-parametre:** Beregne leder- og dielektrisk tab (dB/in) samt $S_{21}$ og $S_{11}$ op til 20 GHz (Wheeler inkrementel induktans, skin-effekt, Djordjevic-Sarkar eller konstant $\tan\delta$).
-* **Håndtere timing og skew:** Estimere fiber weave skew ud fra glasvæv og rotationsvinkel (Lichtenecker-blanding) samt designe længdematchede meander-strukturer med beregning af U-sving og koblingsfejl.
-* **Dimensionere strømbæreevne og fusing:** Beregne lederbredde og temperaturstigning efter IPC-2152 (korrigeret for printtykkelse, kobbervægt, planafstand, substrat og luft/vakuum) samt spændingsfald ($\Delta V$), effekttab ($I^2R$), Onderdonk fusing-strøm og sammenligning med IPC-2221.
-* **Karakterisere vias:** Beregne via-induktans ($L$), kapacitans ($C$), resonansfrekvens, TDR-impedans, stub-$\vert{}S_{21}\vert{}$, antipad, $\lambda/20$-stitching-afstand, via-arrays (Grover gensidig induktans) og termiske vias.
-* **Designe planare spiralspoler:** Beregne induktans (Mohan og Wheeler), $Q$-faktor med skin-effekt og selvresonansfrekvens (SRF) for cirkulære, kvadratiske og hexagonale printspoler.
-
-#### 3. Strømforsyning, PDN, SMPS og termisk design (Modul 3)
-* **Designe lavimpedans PDN:** Beregne målimpedans ($Z_{\text{target}}$) og analysere $\vert{}Z(f)\vert{}$ op til 1 GHz med op til 12 kondensatorbanker (antal, $C$, ESR, ESL, $L_{\text{mount}}$), VRM-model ($R+L$) samt plan-par som lumped kapacitans eller Okoshi/Lei kavitetsmodel, inkl. identifikation af antiresonanser og overtrædelser af $Z_{\text{target}}$.
-* **Dimensionere SMPS-effekttrin:** Beregne synkron buck, boost, inverterende buck-boost og flyback i både CCM og DCM over $V_{\text{in,min/nom/max}}$ — herunder spoleværdi, duty cycle med tab, top- og RMS-strømme (spole, switch, ensretter, kondensatorer), spændingsstress, ripple fra $C$/ESR/ESL, krav til $C_{\min}$/$\text{ESR}_{\max}$/$\text{ESL}_{\max}$, flyback-omsætning, tabsbudget og strømkurver.
-* **Kompensere reguleringssløjfer:** Dimensionere Type II- og Type III-kompensatorer (Venable K-faktor) til spændingsstyret PWM med E-serie-afrunding og aflæsning af faktisk krydsfrekvens ($f_c$), fasemargin og forstærkningsmargin.
-* **Dimensionere RC-snubbere:** Bestemme parasitisk $L_p$ og $C_p$ ud fra to resonansmålinger ($f_0$ og $f_1$ med kendt $C_{\text{add}}$) eller direkte indtastning, beregne $R_s$, $C_s$ og effekttab samt simulere ringning og oversving i tidsdomænet med og uden snubber.
-* **Udføre termisk analyse:** Beregne stationær chiptemperatur ($T_J$), påkrævet køleplade ($R_{\theta SA}$) og maks. effekt samt simulere pulserende belastninger med et 4-leds Foster-netværk ($Z_{\text{th}}$-kurver og $T_J(t)$).
-
-#### 4. EMC, EMI, skærmning og ESD-beskyttelse (Modul 4)
-* **Analysere signalers frekvensindhold:** Beregne knæfrekvens ($f_{\text{knee}}$), båndbredde, kritisk lederlængde og trapez-spektrum med knækpunkter og individuelle harmoniske.
-* **Estimere udstrålet emission:** Beregne differential-mode-udstråling fra strømsløjfer og common-mode-udstråling fra kabler direkte op mod grænsekurverne i CISPR 32 og FCC Part 15 (Klasse A og B) omregnet til valgt måleafstand, inkl. maks. tilladt CM-strøm og værste margin.
-* **Vurdere crosstalk:** Beregne NEXT og FEXT for koblede microstrip- og stripline-ledere og se koblingen som funktion af afstand/bredde-forholdet.
-* **Dimensionere elektromagnetisk skærmning:** Beregne absorption, refleksion og multirefleksion (Schelkunoff) for kobber, aluminium, stål, mu-metal m.fl. i elektrisk nærfelt, magnetisk nærfelt og fjernfelt — kombineret med dæmpningstab fra slidser og hulmønstre.
-* **Vælge og simulere EMC-filtre:** Fitte en RLC-model til ferritperler (inkl. DC-bias-tab, indsætningstab, LC-resonans med shunt-kondensator og $R_{\text{dc}}$-tab) samt dimensionere common-mode-drosler (CM-induktans, SRF, lækinduktans som DM-filter og kontrol mod kernemætning).
-* **Simulere ESD-beskyttelse:** Køre tidsdomænesimulering af IEC 61000-4-2-pulser (niveau 1–4, kontakt/luft) gennem TVS-diode, printspor og IC-pin for at verificere klemmespænding, strøm og afsat energi, samt beregne gnistgab med feltforstærkning.
-
-#### 5. Højspænding og sikkerhedsisolation (Modul 5)
-* **Bestemme krybe- og luftafstande (creepage og clearance):** Slå krav op og beregne trin for trin efter IEC 62368-1/60664-1, IEC 60601-1 (MOOP og MOPP), IEC 61010-1 og IPC-2221B ud fra arbejdsspænding, isolationsklasse, overspændingskategori, forureningsgrad, CTI og højdekorrektion.
-* **Dimensionere printudfræsninger:** Kontrollere om en fræset slids eller rille tæller med i krybeafstanden (efter forureningsgradens $X$-værdi) og beregne, hvor langt slidsen skal forlænges forbi kobberet.
-* **Beregne gasgennemslag (Paschens lov):** Finde gennemslagsspænding, Paschen-minimum og påkrævet elektrodeafstand for luft, $\text{N}_2$, $\text{SF}_6$, He, Ar, $\text{CO}_2$, $\text{H}_2$ eller egen gas ved vilkårligt tryk eller højde (ICAO-standardatmosfære op til 32 km).
-
-#### 6. RF-design, impedanstilpasning og link budget (Modul 6)
-* **Designe impedanstilpasningsnetværk:** Syntetisere L-, Pi- og T-netværk til konjugeret tilpasning mellem kompleks kilde $Z_S$ og kompleks last $Z_L$, afrunde til E-serie, analysere frekvensrespons ($G_T$, $\vert{}\Gamma\vert{}$, $-3\text{ dB}$-båndbredde, indsætningstab, returtab, VSWR) med komponent-$Q$ og følge tilpasningsvejen i et Smith-diagram.
-* **Beregne trådløse link budgets:** Analysere EIRP, udbredelsestab (Friis fri-rum, log-afstand og to-stråle-model), modtaget effekt, støjtemperatur, støjgulv, SNR, $E_b/N_0$, følsomhed, fade margin, maksimal rækkevidde og 1. Fresnel-zone.
-* **Analysere RF-kaskader:** Opstille op til 10 trin ($G$, NF, OIP3) og beregne samlet forstærkning, støjtal (Friis), støjtemperatur, IIP3/OIP3, det enkelte trins bidrag til støj og intermodulation, MDS, følsomhed, SFDR samt to-tone-niveaudiagram.
-
-#### 7. Tværgående værktøjer, eksport og genbrug i udviklingsflowet
-* **Håndtere ingeniørnotation og E-serier:** Parse og konvertere værdier som `4k7`, `4R7`, `100n`, `1Meg` og `µ`/`Ω` samt finde nærmeste standardværdi i E6–E192 eller den mest nøjagtige 2-komponent serie-/parallelkombination (også med én låst komponentværdi fra lageret).
-* **Eksportere til kredsløbssimulering (SPICE):** Generere køreklare `.cir`-netlister til både LTspice og ngspice for aktive filtre, RLGC-transmissionslinjer, PDN-netværk, SMPS-kompensatorer, ESD-/perlefiltre og RF-tilpasningsnetværk.
-* **Generere styklister (BOM):** Eksportere fulde eller konsoliderede styklister i CSV- og Markdown-format klar til indkøb og dokumentation.
-* **Eksportere direkte til firmware (C99):** Generere C-headerfiler (`.h`) med SI-konstanter (`#define`) og digitale filterarrays (`static const float`) med C++-kompatibel `extern "C"`-wrapper.
-* **Gemme og dele samlede projekter:** Arkivere alle modulers opsætning og parametre i én struktureret JSON-projektfil til designreviews og genbrug.
-* **Genbruge motorerne i egen software:** Indlejre samtlige beregnings- og kerneenheder (`uEngine_*` og `uCore_*`) direkte i kommandolinjeværktøjer eller automatiserede testprogrammer, da de er helt fri for GUI-afhængigheder.
+| Produkt | EE-Suite Pro – Hardware, Analog, RF & PCB Engineering Suite |
+| Version | 1.0.0, Etape 10 (Modul 1–12, Værktøjer og interaktiv brugermanual) |
+| Projektfil | `EESuitePro.lpi` (Lazarus-projekt), `EESuitePro.lpr` (programfil) |
+| Arkitektur | Tre lag: brugerflade `uUI_*`, GUI-uafhængige motorer `uEngine_*` og kernebibliotek `uCore_*`. 100 % kodebaseret GUI uden `.lfm`-filer |
+| Sprog og dialekt | Free Pascal, `{$mode objfpc}{$H+}` |
+| Platforme | Windows (Win32/Win64), Linux (GTK2, testet), macOS (Cocoa, ikke testet) |
+| Afhængigheder | Kun pakker, der følger med Lazarus: `LCL`, `FCL` og `TAChartLazarusPkg`. Ingen tredjepartspakker |
+| Netværk | Ingen. Programmet indeholder ingen netværkskode og kører 100 % offline |
+| Eksport | SPICE-netliste (`.cir`), stykliste (`.csv`, `.md`), C99-header (`.h`), JSON-projektfil (`.eeproj.json`) og offline HTML-manual (`.html`) |
+| Verifikation | ngspice, indbygget 2D-feltløser, NIST-/IEC-tabeller, lærebogseksempler og håndregning; fuzz-test af alle motorer |
+| Teknisk kortversion | [`README_Etape10_teknisk.md`](README_Etape10_teknisk.md) er den tidligere, kompakte tekniske README med samme tal |
 
 ---
 
 ## Indholdsfortegnelse
 
-1. [Formål, anvendelsesområde og sikkerhedsforbehold](#1-formål-anvendelsesområde-og-sikkerhedsforbehold)
-2. [Normative referencer og anvendte standarder](#2-normative-referencer-og-anvendte-standarder)
-3. [Systemkrav, installation og kompilering](#3-systemkrav-installation-og-kompilering)
-4. [Softwarearkitektur og filstruktur](#4-softwarearkitektur-og-filstruktur)
-5. [Kernebiblioteker og tværgående funktioner](#5-kernebiblioteker-og-tværgående-funktioner)
-6. [Modulreference](#6-modulreference)
-   - [6.1 Modul 1: Op-amp og aktive filtre](#61-modul-1-op-amp-og-aktive-filtre)
-   - [6.2 Modul 2: High-Speed PCB og signalintegritet (SI)](#62-modul-2-high-speed-pcb-og-signalintegritet-si)
-   - [6.3 Modul 3: PDN og effektelektronik (SMPS)](#63-modul-3-pdn-og-effektelektronik-smps)
-   - [6.4 Modul 4: EMC, EMI og ESD](#64-modul-4-emc-emi-og-esd)
-   - [6.5 Modul 5: Højspænding og isolation (HV)](#65-modul-5-højspænding-og-isolation-hv)
-   - [6.6 Modul 6: RF, impedanstilpasning og link budget](#66-modul-6-rf-impedanstilpasning-og-link-budget)
-7. [Eksportformater og projektstyring](#7-eksportformater-og-projektstyring)
-8. [Verifikation, validering og nøjagtighedsdokumentation](#8-verifikation-validering-og-nøjagtighedsdokumentation)
-9. [Kendte begrænsninger og modelantagelser](#9-kendte-begrænsninger-og-modelantagelser)
-10. [Fejlfinding og vedligeholdelse](#10-fejlfinding-og-vedligeholdelse)
+- [1. Indledning: Hvorfor EE-Suite Pro i ingeniørens hverdag?](#kap1)
+  - [1.1 Konkret hverdagsnytte og arbejdsflow](#s1-1)
+  - [1.2 Hvorfor 100 % offline-afvikling er essentielt](#s1-2)
+  - [1.3 Samlet overblik over værktøjskassen](#s1-3)
+- [2. Sikkerheds- og certificeringsforbehold](#kap2)
+  - [2.1 Modul 5: normtabeller for isolation](#s2-1)
+  - [2.2 Modul 4 og Modul 6: præ-compliance-estimater](#s2-2)
+  - [2.3 Generelt ansvarsforbehold](#s2-3)
+- [3. Systemkrav og kompilering på Windows, Linux og macOS](#kap3)
+  - [3.1 Fælles forudsætninger](#s3-1)
+  - [3.2 Kompilering på Windows](#s3-2)
+  - [3.3 Kompilering på Linux](#s3-3)
+  - [3.4 Kompilering på macOS (ikke testet)](#s3-4)
+  - [3.5 Kontrol af, at du kører den rigtige version](#s3-5)
+- [4. Softwarearkitektur og filstruktur](#kap4)
+  - [4.1 Lagdelt arkitekturdiagram](#s4-1)
+  - [4.2 Komplet oversigt over projektfilerne](#s4-2)
+  - [4.3 Basisklassen TEEModuleFrame](#s4-3)
+- [5. Grundlæggende betjening af programmet](#kap5)
+  - [5.1 Hovedvindue, værktøjslinje og tastaturgenveje](#s5-1)
+  - [5.2 Indtastningsregler og ingeniørnotation](#s5-2)
+  - [5.3 Grafer, redigerbare tabeller og kredsløbsdiagrammer](#s5-3)
+- [6. Betjeningsmanual: Værktøjer-fanen (11 hurtigberegnere)](#kap6)
+  - [6.1 Enheder & E-serie](#s6-1)
+  - [6.2 dB](#s6-2)
+  - [6.3 Y-Δ & dæmpningsled](#s6-3)
+  - [6.4 Spændingsdeler](#s6-4)
+  - [6.5 Strømdeler](#s6-5)
+  - [6.6 RC-attenuator](#s6-6)
+  - [6.7 Effekttab & køling](#s6-7)
+  - [6.8 Batterilevetid](#s6-8)
+  - [6.9 RC-tid & NE555](#s6-9)
+  - [6.10 Kabelfald](#s6-10)
+  - [6.11 Passive filtre](#s6-11)
+- [7. Betjeningsmanual: Modul 1 til Modul 12](#kap7)
+  - [7.1 Modul 1: Op-amp & aktive filtre](#s7-1)
+  - [7.2 Modul 2: High-Speed PCB & SI](#s7-2)
+  - [7.3 Modul 3: PDN & Power Electronics](#s7-3)
+  - [7.4 Modul 4: EMC, EMI & ESD](#s7-4)
+  - [7.5 Modul 5: High Voltage & Isolation](#s7-5)
+  - [7.6 Modul 6: RF, impedanstilpasning & link budget](#s7-6)
+  - [7.7 Modul 7: Mixed-signal / ADC-frontend](#s7-7)
+  - [7.8 Modul 8: Sensor-interfacing](#s7-8)
+  - [7.9 Modul 9: Diskrete halvledere, magnetik og tidskredsløb](#s7-9)
+  - [7.10 Modul 10: Digitale interfaces, timing og logikniveauer](#s7-10)
+  - [7.11 Modul 11: Batteri, energy harvesting og lavenergibudget](#s7-11)
+  - [7.12 Modul 12: Kontrolteori, PID og faselåst sløjfe (PLL)](#s7-12)
+- [8. Indbygget hjælp og brugermanual (uUI_Help)](#kap8)
+  - [8.1 Åbning af manualen og kontekstfølsom F1](#s8-1)
+  - [8.2 Indholdstræ, sider og links](#s8-2)
+  - [8.3 Historik, søgning og tastatur](#s8-3)
+  - [8.4 Offline HTML-manual](#s8-4)
+- [9. Eksportformater og projektstyring](#kap9)
+  - [9.1 Eksportmatrix for Modul 1–12 og Værktøjer](#s9-1)
+  - [9.2 SPICE-netliste (.cir)](#s9-2)
+  - [9.3 Stykliste (BOM) som CSV og Markdown](#s9-3)
+  - [9.4 C99-header (.h)](#s9-4)
+  - [9.5 JSON-projektfiler og bagudkompatibilitet](#s9-5)
+- [10. Verifikation, validering og nøjagtighedsdokumentation](#kap10)
+  - [10.1 Fælles testmetode og byggestatus](#s10-1)
+  - [10.2 Modul 1–6](#s10-2)
+  - [10.3 Modul 7–8](#s10-3)
+  - [10.4 Modul 9–10](#s10-4)
+  - [10.5 Modul 11–12](#s10-5)
+  - [10.6 Værktøjer](#s10-6)
+  - [10.7 Samlet nøjagtighedsoversigt for Modul 7–12 og Værktøjer](#s10-7)
+  - [10.8 Brugermanualen (Etape 10)](#s10-8)
+- [11. Ikke-implementerede funktioner, modelantagelser og kompromisser](#kap11)
+  - [11.1 Bevidste udeladelser](#s11-1)
+  - [11.2 Modelantagelser og kompromisser pr. modul](#s11-2)
+  - [11.3 Platform og brugerflade](#s11-3)
+  - [11.4 Anbefalede arbejdsgange](#s11-4)
+- [12. Fejlfinding, FAQ og normativ litteraturliste](#kap12)
+  - [12.1 Fejlfinding ved kompilering](#s12-1)
+  - [12.2 Fejlfinding under brug](#s12-2)
+  - [12.3 Ofte stillede spørgsmål](#s12-3)
+  - [12.4 Normativ litteraturliste](#s12-4)
 
 ---
 
-## 1. Formål, anvendelsesområde og sikkerhedsforbehold
+<a id="kap1"></a>
+## 1. Indledning: Hvorfor EE-Suite Pro i ingeniørens hverdag?
 
-### 1.1 Formål og anvendelsesområde
-**EE-Suite Pro** er en integreret desktop-ingeniørpakke udviklet i Free Pascal / Lazarus til dimensionering, analyse, simulering og dokumentation af analoge kredsløb, højhastighedsprintkort (PCB/SI), strømforsyningsnetværk (PDN/SMPS), elektromagnetisk kompatibilitet (EMC/ESD), højspændingsisolation (HV) samt radiofrekvenskredsløb (RF).
+En elektronikingeniør regner de samme ting igen og igen: en spændingsdeler med E96-værdier, en pull-up til en I²C-bus, en målimpedans for et forsyningsnet, en creepage-afstand, et loopfilter til en PLL. Beregningerne ligger typisk spredt i regneark, applikationsnoter, gamle håndnotater og webberegnere af ukendt kvalitet. Hver gang skal man finde den rigtige formel igen, kontrollere enhederne og afrunde til komponenter, man faktisk kan købe.
 
-Applikationen er opbygget med en 100 % kodebaseret brugergrænseflade (uden `.lfm`-formularfiler) og benytter udelukkende standardkomponenter fra Lazarus (`LCL`, `FCL` og `TAChart`). Alle beregningsmotorer er strikt adskilt fra brugergrænsefladen, hvilket muliggør direkte genbrug i kommandolinjeværktøjer, automatiserede testsuiter og eksterne beregningsflows.
+EE-Suite Pro samler disse beregninger i ét program med fælles talindtastning, fælles E-serie-afrunding og fælles eksport. Resultatet er ikke blot et tal: det er et realiseret kredsløb med indkøbbare komponenter, en netliste, der kan kontrolleres i en uafhængig simulator, en stykliste og en C-header, som firmwaren kan inkludere direkte.
 
-### 1.2 Sikkerheds- og certificeringsforbehold
+<a id="s1-1"></a>
+### 1.1 Konkret hverdagsnytte og arbejdsflow
 
-> **ADVARSEL — Højspænding, elsikkerhed og myndighedsgodkendelse (Modul 5):**
-> Normtabellerne til krybe- og luftafstande (creepage og clearance) i Modul 5 er indtastet ud fra sekundære tekniske kilder (applikationsnoter og normoversigter) og krydstjekket indbyrdes. De er **ikke** verificeret direkte mod købte originaludgaver af de pågældende standarder. Inden dimensioner fra Modul 5 anvendes til produktion, sikkerhedsgodkendelse, CE-mærkning eller medicinsk/industriel certificering, **skal** samtlige værdier kontrolleres mod den gældende, officielle udgave af den relevante standard.
-
-> **BEMÆRK — EMC- og RF-estimater (Modul 4 og Modul 6):**
-> Udstrålingsmodellerne (DM-sløjfe og CM-kabel) i Modul 4 samt to-stråle- og linkbudgetmodellerne i Modul 6 er analytiske ingeniørværktøjer til designoptimering og sammenligning af topologier. De erstatter ikke akkrediterede laboratoriemålinger i henhold til CISPR-, FCC- eller IEC-standarder.
-
----
-
-## 2. Normative referencer og anvendte standarder
-
-EE-Suite Pro implementerer beregningsmodeller og eksportformater baseret på følgende industrielle standarder og anerkendte tekniske kilder:
-
-| Standard / Kilde | Anvendelsesområde i EE-Suite Pro | Modul |
-|---|---|---|
-| **IEC 60063** | Foretrukne talrækker for passive komponenter (E6–E192) | Kerne, Modul 1, 3, 6 |
-| **IPC-2152** (Brooks & Adam, 2015) | Strømbæreevne og temperaturstigning for PCB-ledere inkl. korrektion for printtykkelse, planafstand, substrat og luft/vakuum | Modul 2 |
-| **IPC-2221B** (tabel 6-1) | Referenceberegning for strømbæreevne samt lederafstande (B1–B4, A5–A7) | Modul 2, Modul 5 |
-| **CISPR 32 / FCC Part 15** | Grænseværdier for udstrålet emission (Klasse A og B, omregnet til valgt måleafstand) | Modul 4 |
-| **IEC 61000-4-2** | ESD-strømkilde (Heidler-funktion, niveau 1–4, kontakt- og luftudladning) | Modul 4 |
-| **IEC 62368-1 / IEC 60664-1** | Creepage og clearance (tabel F.1, F.2, F.4) samt højdekorrektion (tabel A.2) | Modul 5 |
-| **IEC 60601-1** | Medicinsk isolation (MOOP efter 60664-1; MOPP efter tabel 12–15; højdekorrektion efter tabel 8) | Modul 5 |
-| **IEC 61010-1** | Sikkerhedskrav til måle-, styrings- og laboratorieudstyr inkl. højdekorrektion | Modul 5 |
-| **ICAO-standardatmosfære** | Tryk- og højdekonvertering op til 32 km til Paschen-gennemslagsberegning | Modul 5 |
-| **ISO/IEC 9899 (C99)** | Syntaks og typekonventioner for eksporterede C-headerfiler (`.h`) | Eksport |
-| **SPICE3 / LTspice / ngspice** | Netlisteformat (`.cir`) med standardiserede `.subckt`-, `.ac`- og `.tran`-direktiver | Eksport |
-
-### Centrale beregningsmodeller og litteraturgrundlag
-* **Transmissionslinjer:** Hammerstad-Jensen med Kirschning-Jansen-dispersion, Wheeler (stripline og inkrementel induktans), Cohn (koblet stripline), konform afbildning (GCPW), Djordjevic-Sarkar (dielektrisk tab), Hammerstad/Groisse/Huray (kobberruhed), Lichtenecker (fiber weave skew) og Grover (gensidig induktans i via-arrays).
-* **PDN og SMPS:** Okoshi/Lei dobbeltsum-kavitetsmodel, Venable K-faktor-kompensation (Type II/III), 4-leds Foster termisk netværk.
-* **EMC og RF:** Schelkunoff-skærmningsteori, Heidler-pulsmodel, Friis' transmissions- og støjformler, Paschens lov.
-
----
-
-## 3. Systemkrav, installation og kompilering
-
-### 3.1 System- og udviklingskrav
-* **IDE og compiler:** Lazarus 2.2 eller nyere med Free Pascal Compiler (FPC) 3.2.2 (verificeret med Lazarus 3.0 / FPC 3.2.2).
-* **Krævede Lazarus-pakker:** `LCL` og `TAChartLazarusPkg` (begge er inkluderet i standardinstallationen af Lazarus og deklareret i `EESuitePro.lpi`).
-* **Operativsystem:**
-  * **Linux:** X11/GTK2 med almindelig vindueshåndtering (testet og verificeret med `lazbuild`). Anvender `cthreads`.
-  * **Windows:** Windows Vista/7/8/8.1/10/11 (Win32/Win64 grafisk applikation med XP-manifest og `PerMonitorV2` High-DPI-understøttelse).
-* **Skærmopløsning:** Anbefalet minimum 1600 × 1000 px. Applikationen understøtter dynamisk High-DPI-skalering (`Application.Scaled := True`).
-
-### 3.2 Kompilering i Lazarus IDE
-1. Åbn Lazarus.
-2. Vælg **Projekt → Åbn projekt** og åbn `EESuitePro.lpi`.
-3. Tryk **F9** (eller vælg **Kør → Byg**) for at kompilere og starte programmet.
-4. Ved første build genererer Lazarus automatisk ressourcefilen `EESuitePro.res` (hvis den ikke allerede er til stede).
-
-### 3.3 Kompilering fra kommandolinjen (`lazbuild`)
-```bash
-lazbuild EESuitePro.lpi
-```
-Kompileringsopsætningen i `EESuitePro.lpi` benytter syntakstilstanden `ObjFPC`, optimeringsniveau `-O2`, DWARF3-debuginformation og placerer kompilerede enheder i `lib/$(TargetCPU)-$(TargetOS)`.
-
-### 3.4 FPU-undtagelseshåndtering på tværs af platforme
-I `EESuitePro.lpr` maskeres flydende-tals-undtagelser ved opstart via:
-```pascal
-SetExceptionMask([exInvalidOp, exDenormalized, exZeroDivide,
-  exOverflow, exUnderflow, exPrecision]);
-```
-Dette sikrer ensartet opførsel på Windows og Linux/GTK: ugyldige indtastninger eller division med nul resulterer i `NaN` eller uendelig, som brugergrænsefladen viser som `—` eller `∞` i stedet for at udløse en programafbrydende fejldialog.
-
----
-
-## 4. Softwarearkitektur og filstruktur
-
-### 4.1 Lagdelt arkitektur
-EE-Suite Pro er struktureret i tre skarpt adskilte lag:
+Programmet følger den samme arbejdsgang i alle moduler, fra specifikation til færdigt underlag:
 
 ```text
-+-----------------------------------------------------------------------+
-|  UI-lag (uMainForm, uUI_ModuleBase, uUI_Tools, uUI_Mod1..6)           |
-|  100 % kodebaseret LCL + TAChart GUI, DPI-hjælpere, projektstyring    |
-+-----------------------------------------------------------------------+
-                                   |
-                                   v
-+-----------------------------------------------------------------------+
-|  Motorlag (uEngine_Mod1..6_*)                                         |
-|  Domænespecifik fysik, kredsløbssyntese, MNA, 2D-feltløser, SPICE/BOM |
-|  (Ingen LCL-afhængighed — fuldt genbrugelig i CLI og enhedstests)     |
-+-----------------------------------------------------------------------+
-                                   |
-                                   v
-+-----------------------------------------------------------------------+
-|  Kernebibliotek (uCore_UnitParser, uCore_ESeries, uCore_DSP, Export)  |
-|  SI-parsing, IEC 60063, kompleks DSP/FFT, SPICE/C99/BOM/JSON-skrivere |
-+-----------------------------------------------------------------------+
+ Specifikation ──► Modul og under-fane ──► E-serie-afrunding ──► Analyse og grafer
+                                                                       │
+        ┌──────────────────────────────────────────────────────────────┘
+        ▼
+ Toleranceanalyse ──► SPICE-kontrol (ngspice/LTspice) ──► BOM + C-header ──► Projektfil (.eeproj.json)
 ```
 
-### 4.2 Komplet oversigt over projektfiler (26 enheder)
+**Trin 1 – Specifikation.** Skriv kravene ned: knækfrekvens, forstærkning, tilladt ripple, spændinger, strømme, temperaturområde, tolerancer og hvilket signalniveau kredsløbet skal klare.
 
-| Lag / Modul | Filnavn | Funktion og ansvar |
+**Trin 2 – Modul og under-fane.** Vælg det modul, der dækker opgaven. Hold musemarkøren over et felt for at se, hvordan værdien tolkes.
+
+**Trin 3 – E-serie.** Den globale E-serie i værktøjslinjen styrer modstandene i alle moduler. Kondensatorer og spoler har deres egen serie i de moduler, hvor det er relevant, fordi de sjældent fås finere end E12 eller E24.
+
+**Trin 4 – Resultater.** Læs resultattabellen og graferne. Sammenlign altid den ideelle værdi med E-serie-værdien. Afvigelsen vises direkte i tabellen eller som en ekstra kurve.
+
+**Trin 5 – Tolerancer.** Kør en toleranceanalyse, hvor modulet har en (fx Monte Carlo i Modul 1), og vurdér, om resultatet holder over komponenternes tolerance.
+
+**Trin 6 – Uafhængig kontrol.** Eksportér SPICE-netlisten (`Ctrl+E`) og kør den i ngspice eller LTspice. Netlisten bruger de afrundede E-serie-værdier, så simulatoren regner på det kredsløb, du faktisk bygger.
+
+**Trin 7 – Dokumentation og firmware.** Eksportér styklisten (BOM) og C-headeren (`Ctrl+H`), og gem projektet (`Ctrl+S`), så designet kan genskabes og revideres senere.
+
+Eksempler på, hvad det betyder i praksis:
+
+| Opgave | Uden EE-Suite Pro | Med EE-Suite Pro |
 |---|---|---|
-| **Projekt** | `EESuitePro.lpi` | Lazarus-projektfil med pakkeafhængigheder og compiler-indstillinger |
-| **Projekt** | `EESuitePro.lpr` | Program-entry, High-DPI (`Application.Scaled`), FPU-exception-maske |
-| **Projekt** | `EESuitePro.res` | Windows-manifest (`PerMonitorV2`, Common-Controls v6) og versionsinfo |
-| **Kerne** | `uCore_UnitParser.pas` | Parsing og formatering af ingeniørværdier (`4k7`, `4R7`, `100n`, `1Meg`, `µ`/`Ω`, komma-decimal) samt SPICE-format |
-| **Kerne** | `uCore_ESeries.pas` | IEC 60063 E6–E192, logaritmisk nærmeste/op/ned, afvigelse, 2-komponent serie-/paralleloptimering |
-| **Kerne** | `uCore_DSP.pas` | Kompleks matematik, polynomierødder, SOS-kaskader, frekvenssweep, group delay, step-respons, Radix-2 FFT, bilineær transform |
-| **Kerne** | `uCore_Export.pas` | `TSpiceNetlist`, BOM-konsolidering (CSV/Markdown), `TCHeaderWriter` (C99) og JSON-projektfiler |
-| **UI-kerne** | `uMainForm.pas` | Hovedvindue med menu, global toolbar og faneblade til alle 6 moduler samt værktøjer |
-| **UI-kerne** | `uUI_ModuleBase.pas` | Fælles basisklasse for moduler, DPI-skalering, inputfelter og TAChart-opsætning (log-akser) |
-| **UI-kerne** | `uUI_Tools.pas` | Tværgående værktøjsfane: enhedsparser og E-serie-lommeregner |
-| **Modul 1** | `uEngine_Mod1_FilterOpAmp.pas` | Filterprototyper, kredsløbssyntese, MNA-løser, Monte Carlo, eksport og 13 op-amp-koblinger |
-| **Modul 1** | `uUI_Mod1_FilterOpAmp.pas` | Brugergrænseflade for filterdesigner og op-amp-bibliotek |
-| **Modul 2** | `uEngine_Mod2_FieldSolver.pas` | 2D Laplace-feltløser (ikke-uniformt gitter, SOR) for enkelt- og koblede transmissionslinjer |
-| **Modul 2** | `uEngine_Mod2_PCBSI.pas` | Lukkede impedansformler, tab/S-parametre, ruhed, fiber weave skew, meander og RLGC |
-| **Modul 2** | `uEngine_Mod2_Thermal.pas` | IPC-2152/IPC-2221 strømbæreevne, Onderdonk fusing, vias og planare spiralspoler |
-| **Modul 2** | `uUI_Mod2_PCBSI.pas` | Brugergrænseflade med 6 faner (impedans, tab, timing, strøm, vias, spiralspole) |
-| **Modul 3** | `uEngine_Mod3_PDN.pas` | Målimpedans, kondensatorbanker, VRM, plan-par (lumped og kavitetsmodel) og antiresonanser |
-| **Modul 3** | `uEngine_Mod3_SMPS.pas` | Buck, boost, buck-boost og flyback (CCM/DCM), små-signal-plant og Type II/III-kompensation |
-| **Modul 3** | `uEngine_Mod3_Power.pas` | RC-snubber (måling eller L/C, ringe-simulering) samt termisk kæde med 4-leds Foster-netværk |
-| **Modul 3** | `uUI_Mod3_PDNSMPS.pas` | Brugergrænseflade med 5 faner (PDN, SMPS-effekttrin, kompensation, snubber, termik) |
-| **Modul 4** | `uEngine_Mod4_EMC.pas` | Knæfrekvens, trapez-spektrum, CISPR 32/FCC 15, DM/CM-udstråling, crosstalk, skærmning, ferritperle og CM-drossel |
-| **Modul 4** | `uEngine_Mod4_ESD.pas` | IEC 61000-4-2 Heidler-strømkilde, tidssimulering af ESD-netværk (TVS, spor, IC-pin) og gnistgab |
-| **Modul 4** | `uUI_Mod4_EMC.pas` | Brugergrænseflade med 7 faner (knæfrekvens, udstråling, crosstalk, skærmning, ferritperle, CM-drossel, ESD) |
-| **Modul 5** | `uEngine_Mod5_HV.pas` | Creepage/clearance (IEC 62368-1/60664-1, 60601-1, 61010-1, IPC-2221B), højdekorrektion, slidser og Paschen |
-| **Modul 5** | `uUI_Mod5_HV.pas` | Brugergrænseflade med 3 faner (creepage & clearance, slids/fræsning, Paschen) |
-| **Modul 6** | `uEngine_Mod6_Match.pas` | L-, Pi- og T-tilpasning (kompleks $Z_S \to Z_L$), E-serie, ABCD-frekvensrespons og Smith-vej |
-| **Modul 6** | `uEngine_Mod6_Link.pas` | Link budget (Friis, log-afstand, to-stråle) og RF-kaskade (Friis' støjformel, IIP3/OIP3, SFDR) |
-| **Modul 6** | `uUI_Mod6_RF.pas` | Brugergrænseflade med 3 faner (impedanstilpasning med Smith-diagram, link budget, kaskade) |
+| 4. ordens anti-aliasing-filter | Tabelopslag, håndregning af to Sallen-Key-trin, afrunding, separat simulering | Modul 1: specifikation ind, E96/E12-værdier ud, Bode, Monte Carlo, netliste, BOM og biquad-koefficienter til CMSIS-DSP |
+| I²C-bus med 150 pF | Formel fra UM10204, regneark, gæt på E-serie | Modul 10: tilladt vindue over $C_b$, anbefalet E-serie-værdi med 20 % reserve, SPICE-kontrol |
+| Køleplade til en lineær regulator | Regneark med termisk kæde | Værktøjer: $T_J$ med og uden køleplade og største $R_{\theta SA}$ på få sekunder |
+| PID til firmware | Håndudledt Tustin-diskretisering | Modul 12: koefficienter `EE_CTRL_B0…A2` direkte i C-headeren |
+
+<a id="s1-2"></a>
+### 1.2 Hvorfor 100 % offline-afvikling er essentielt ved sikkerheds- og fortrolighedskritisk elektronik
+
+EE-Suite Pro indeholder ingen netværkskode. Kildekoden bruger ingen HTTP-klient, ingen sockets og ingen eksterne tjenester, og programmet gemmer ikke indstillinger i registreringsdatabasen eller i skjulte konfigurationsfiler. Alt, hvad programmet ved om dit design, står i de felter, du ser, og i de filer, du selv gemmer. Det har fem konkrete fordele.
+
+**Beskyttelse af IP og designparametre.** Filterkoefficienter, PDN-målimpedanser, isolationsafstande og PLL-parametre er forretningshemmeligheder. En webberegner sender dem til en server, hvor de kan blive logget, analyseret eller lække. EE-Suite Pro sender intet nogen steder hen.
+
+**Air-gappede laboratorier og EMC-kamre.** Udviklingsnet i forsvars-, medico- og energisektoren er ofte fysisk adskilt fra internettet, og en bærbar computer i et EMC-kammer eller ved en prøvestand har sjældent forbindelse. Programmet virker fuldt ud uden netværk, inklusive den indbyggede manual og HTML-eksporten, som ikke henter skrifttyper, scripts eller billeder udefra.
+
+**Deterministisk reproducerbarhed ved CE- og IEC-audits.** En auditor kan bede om dokumentation for, hvordan en værdi er fremkommet. Samme programversion og samme projektfil giver samme resultat, også om fem år. En webtjeneste kan ændre formel, tabel eller afrunding uden varsel, og den gamle version kan ikke genskabes. Gem den eksekverbare fil og projektfilen sammen med designdokumentationen.
+
+**Uafhængighed af eksterne servere.** En tjeneste kan lukke, kræve abonnement eller være nede den dag, du skal frigive et print. EE-Suite Pro kræver kun den eksekverbare fil.
+
+**Ingen uverificerede web-scripts.** Mange online-beregnere bygger på JavaScript, hvis formler og enheder ikke er dokumenteret. EE-Suite Pros formler står i kildekoden og i denne manual, og resultaterne er kontrolleret mod ngspice, feltløser, standardtabeller og håndregning (se [kapitel 10](#kap10)).
+
+> **BEMÆRK:** Programmet åbner kun én ekstern ressource, og kun når du beder om det: knappen **Åbn som HTML i browser** i manualvinduet skriver en lokal HTML-fil i systemets midlertidige mappe og beder operativsystemet åbne den i standardbrowseren. Filen indeholder kun manualen og ingen designdata.
+
+<a id="s1-3"></a>
+### 1.3 Samlet overblik over værktøjskassen
+
+| Fane | Modul | Under-faner | Kapitel |
+|---|---|---|---|
+| 1 Op-Amp & Filtre | Modul 1 | Aktiv filtersyntese; Op-amp applikationsbibliotek (13 koblinger) | [7.1](#s7-1) |
+| 2 PCB & SI | Modul 2 | Impedans; Tab & S-parametre; Timing & skew; Strøm (IPC-2152); Vias; Spiralspole | [7.2](#s7-2) |
+| 3 PDN & SMPS | Modul 3 | PDN; SMPS-effekttrin; Kompensation; RC-snubber; Termik | [7.3](#s7-3) |
+| 4 EMC/ESD | Modul 4 | Knæfrekvens; Udstråling; Crosstalk; Skærmning; Ferritperle; CM-drossel; ESD | [7.4](#s7-4) |
+| 5 HV & Isolation | Modul 5 | Creepage & clearance; Slids / fræsning; Paschen | [7.5](#s7-5) |
+| 6 RF & Link | Modul 6 | Impedanstilpasning; Link budget; Kaskade (NF / IP3) | [7.6](#s7-6) |
+| 7 Mixed-signal | Modul 7 | ENOB-budget; Anti-aliasing & S/H; Referencedrift; Oversampling | [7.7](#s7-7) |
+| 8 Sensorer | Modul 8 | Wheatstone-bro; Temperatur (NTC, Pt100/Pt1000, termoelement); 4-20 mA; Støj & lock-in | [7.8](#s7-8) |
+| 9 Diskret | Modul 9 | MOSFET & BJT; Spoler & magnetik; Pierce & 555; Zener & LDO | [7.9](#s7-9) |
+| 10 Digital I/O | Modul 10 | I²C pull-up; RS-485 / CAN; Logikniveauer; Reset & debounce | [7.10](#s7-10) |
+| 11 Batteri | Modul 11 | Strømprofil & levetid; Pulslast & peak-shaving; Ladning, NTC & UVLO | [7.11](#s7-11) |
+| 12 PID & PLL | Modul 12 | PID-regulator; PLL loop-filter | [7.12](#s7-12) |
+| Værktøjer | Hurtigberegnere | 11 under-faner (se nedenfor) | [6](#kap6) |
+
+De elleve hurtigberegnere i Værktøjer-fanen:
+
+| Nr. | Under-fane | Indhold |
+|---:|---|---|
+| 1 | Enheder & E-serie | Enhedsparser, præfikstabel, AWG 0000–40 ↔ mm²/mil/cmil/mΩ/m, dBm/dBW/W/mW/Vrms/Vpk/Vpp/dBV/dBu/dBµV, 1- og 2-komponent E-serie-syntese med låst komponent |
+| 2 | dB | Effekt- og spændingsforhold, dB ↔ lineært, inkohærent og kohærent sum, dBm/dBV/dBu/dBµV/dBFS/dBc |
+| 3 | Y-Δ & dæmpningsled | Kompleks Y↔Δ samt Pi, T, Bridged-T og L-pad med E-serie og nodeløser |
+| 4 | Spændingsdeler | Kæde af op til 12 modstande med knudebelastning samt 2-R E-serie-optimering |
+| 5 | Strømdeler | Op til 12 parallelle grene fra strøm- eller spændingskilde |
+| 6 | RC-attenuator | $n$-sektions frekvenskompenseret deler og plot af under- og overkompensering |
+| 7 | Effekttab & køling | Lineær regulator, MOSFET med temperaturkoefficient og termisk løbskhed, fast effekt, $R_{\theta SA,\max}$ |
+| 8 | Batterilevetid | Hurtigestimat ud fra aktiv/sleep-cyklus |
+| 9 | RC-tid & NE555 | Opladning/afladning til tærskel, Schmitt-oscillator, NE555 astabil og monostabil med $V_C(t)$-plot |
+| 10 | Kabelfald | Cu/Al temperaturkorrigeret, DC/1-faset/3-faset, syntese af mindste mm² efter IEC 60228 og AWG |
+| 11 | Passive filtre | RC, RL og LC lavpas/højpas med E-serie og Bode-plot |
+
+Dertil kommer den indbyggede brugermanual med 15 kapitler og 56 sektioner, som åbnes med `F1` (se [kapitel 8](#kap8)).
 
 ---
 
-## 5. Kernebiblioteker og tværgående funktioner
+<a id="kap2"></a>
+## 2. Sikkerheds- og certificeringsforbehold
 
-### 5.1 Enhedsparser (`uCore_UnitParser.pas`)
-Alle numeriske inputfelter i programmet understøtter ingeniørnotation og dansk/international decimalnotation:
-* **SI-præfikser og RKM-notation:** Accepterer bl.a. `4k7`, `4R7`, `100n`, `1Meg`, `2,2u`, `10µ`, `470p` samt enhedssymboler som `Ω`, `F`, `H`, `Hz`.
-* **Decimaltegn:** Både komma (`,`) og punktum (`.`) fortolkes korrekt.
-* **SPICE-formatering:** Konverterer SI-værdier til LTspice-/ngspice-kompatible suffikser (f.eks. `Meg` frem for `M`).
+> **ADVARSEL:** EE-Suite Pro er et beregnings- og planlægningsværktøj. Det erstatter ikke databladet, en målt prototype, en akkrediteret måling eller en godkendelse efter en standard. Kontrollér altid kritiske værdier, før de bruges i et produkt.
 
-### 5.2 E-serie-syntese og -optimering (`uCore_ESeries.pas`)
-Implementerer samtlige IEC 60063-rækker:
-* **Understøttede serier:** `E6` (20 %), `E12` (10 %), `E24` (5 %), `E48` (2 %), `E96` (1 %), `E192` (0,5 %) samt `Eksakt` (0 %).
-* **Tabelnøjagtighed:** E6, E12 og E24 benytter de historiske IEC-tabeller; E48, E96 og E192 beregnes via $\text{round}(10^{i/N}, 2)$ med eksplicit sikring af `9,20` på position 185 i E192.
-* **Logaritmisk afrunding:** `ENearest` vælger nærmeste standardværdi baseret på mindste forholdsmæssige (logaritmiske) fejl; `ENextUp` og `ENextDown` finder nærmeste øvre/nedre standardværdi.
-* **2-komponentoptimering (`EBestCombination`):** Søger over $\pm 3$ dekader efter den mest nøjagtige serie- eller parallelkombination for modstande, spoler og kondensatorer (med korrekt ombyttet additiv/reciprok lov for kondensatorer). En valgfri komponentværdi kan låses (`LockedValue`), hvorefter kun partnerkomponenten optimeres.
+<a id="s2-1"></a>
+### 2.1 Modul 5: normtabeller for isolation
 
-### 5.3 Numerisk DSP-kerne (`uCore_DSP.pas`)
-* **Polynomierødder (`PolyRoots`):** Durand-Kerner (Weierstrass) simultan iteration initialiseret på Cauchy-grænsen, efterfulgt af 5 Newton-poleringsiterationer.
-* **Sektionskaskader (`TSOSection` / `TSOSArray`):** Evaluering af 1.- og 2.-ordens analoge sektioner i $s$-domænet med beregning af amplitude (dB), udfoldet fase (`UnwrapPhaseDeg`) og gruppeforsinkelse ($\tau_g = -d\phi/d\omega$) via central differens på ikke-ækvidistante logaritmiske frekvensgitre.
-* **Tidsdomæne (`StepResponse`):** Numerisk step-respons via Tustin/bilineær diskretisering med automatisk oversampling ($\Delta t \le 1/(40 \cdot \omega_{\max})$, begrænset til maksimalt 4 mio. interne skridt).
-* **FFT og digitalisering:** Radix-2 FFT/IFFT (for $N = 2^k$) samt bilineær transformation (`BilinearSOS`) med valgfri frekvens-prewarping til digitale biquad-filtre.
+> **ADVARSEL – vigtigt om normtabellerne:** Tabellerne i Modul 5 er skrevet ind ud fra sekundære kilder (applikationsnoter og oversigter) og krydstjekket mod hinanden. De er ikke kontrolleret mod de købte standarder. Kontrollér tallene mod den gældende udgave af standarden, før de bruges til konstruktion, godkendelse eller certificering.
 
-### 5.4 Værktøjsfane (`uUI_Tools.pas`)
-Giver direkte adgang til en interaktiv enhedsparser/omregner og en standalone E-serie-lommeregner (enkeltværdi samt optimal 2-komponentkombination).
+Forbeholdet gælder alle fire grundlag i Modul 5:
 
----
+| Standard | Område | Grundlag i programmet |
+|---|---|---|
+| IEC 62368-1 | IT- og audio/video-udstyr | IEC 60664-1 tabel F.1, F.2 og F.4 |
+| IEC 60601-1 | Medicinsk elektrisk udstyr | MOOP efter IEC 60664-1; MOPP efter tabel 12, 13, 14 og 15; højdekorrektion efter tabel 8 |
+| IEC 61010-1 | Måle-, styre- og laboratorieudstyr | Egne tabeller med højdekorrektion |
+| IPC-2221B | Printdesign generelt | Tabel 6-1, kategori B1–B4 og A5–A7 |
 
-## 6. Modulreference
+Der er flere grunde til forsigtighed:
 
-### 6.1 Modul 1: Op-amp og aktive filtre
+- Standarderne revideres løbende, og værdierne kan ændre sig mellem udgaver.
+- Mange standarder har særregler for bestemte komponenter (optokoblere, transformere, Y-kondensatorer), som en generel tabel ikke dækker.
+- Interpolation mellem tabelrækker er tilladt i nogle standarder og ikke i andre.
+- En godkendelse afhænger af hele produktets konstruktion, ikke kun af afstande på printet.
 
-**Formål:** Syntese, kredsløbsanalyse, tolerancevurdering og eksport af aktive analoge filtre samt dimensionering af standard op-amp-koblinger.
+Anbefalet brug:
 
-#### Filterdesigner
-* **Filtertyper:** Lavpas (LP), højpas (HP), båndpas (BP) og båndstop (BS/notch).
-* **Approksimationer:** Butterworth, Chebyshev type I, Bessel, Invers Chebyshev (type II) og Elliptisk (Cauer). Filterordenen kan indtastes manuelt eller beregnes automatisk ud fra pasbånds- og stopbåndsspecifikationer.
-* **Topologier:** Sallen-Key, Multiple Feedback (MFB), inverterende 1. orden, KHN state-variable, Tow-Thomas biquad samt Twin-T notch (med bootstrap-Q).
-* **Komponentdimensionering:** Valgfri låsning af enten kondensator- (`C`) eller modstandsværdier (`R`), afrunding til valgt E-serie, automatisk Q-sortering af kaskadetrin samt optimal fordeling af forstærkning (gain) over trinene.
-* **MNA-analyse:** De faktiske, afrundede komponentværdier analyseres med en Modified Nodal Analysis-løser (MNA) med enten ideel op-amp eller en-pols GBW-model. Resultaterne vises som Bode-plot (amplitude og fase), group delay, step-respons samt pol-/nul-diagram.
-* **Monte Carlo-analyse:** Stokastisk toleranceanalyse med uniform eller gaussisk fordeling, præsenteret som min./maks.-envelope i Bode-plottet.
+1. Brug modulet til tidlig planlægning af layoutet og til at forstå, hvilke parametre (spænding, forureningsgrad, materialegruppe, højde) der driver kravet.
+2. Læg en margin til, fx 10–20 %, fordi fræsetolerancer og lodning kan mindske afstanden i produktionen.
+3. Få afstandene kontrolleret af testhuset eller en certificeringsansvarlig mod den købte standard, før printet frigives.
 
-#### Op-amp-bibliotek (13 standardkoblinger)
-Indeholder beregningsmodeller for:
-1. Inverterende forstærker
-2. Ikke-inverterende forstærker
-3. Summerende forstærker
-4. Differensforstærker
-5. Instrumenteringsforstærker
-6. Transimpedansforstærker (TIA)
-7. Strømmåleforstærker (current-sense)
-8. Howland-strømpumpe
-9. Præcisionsensretter
-10. Peak-detektor
-11. Komparator med hysterese
-12. Støjberegning (termisk, spændings- og strømstøj)
-13. $R_{\text{iso}}$-stabilisering ved kapacitiv last
+> **BEMÆRK:** Paschen-beregningen giver 5035 V for luft ved 1 mm og 1 atm. Målte værdier er typisk ca. 4,5 kV, så formlen er konservativt høj i dette område. Brug den til at sammenligne gasser og højder, ikke til at fastsætte en sikkerhedsafstand.
+
+<a id="s2-2"></a>
+### 2.2 Modul 4 og Modul 6: præ-compliance-estimater
+
+> **ADVARSEL:** Udstrålingsmodellerne i Modul 4 (DM-sløjfe og CM-kabel) er førsteordens estimater til at sammenligne designvalg. De erstatter ikke en måling i et akkrediteret EMC-laboratorium og kan ikke bruges til at erklære overensstemmelse med CISPR 32 eller FCC Part 15.
+
+- **Modul 4, udstråling:** brug kurverne til at finde de største bidrag og til at vurdere margin tidligt i forløbet.
+- **Modul 4, ESD:** kilden skalerer 4 kV-bølgeformen lineært med spændingen. Luftudladning bruger samme bølgeform; den reelle luftudladning varierer meget mere. Simuleringen er en designhjælp, ikke en IEC 61000-4-2-test.
+- **Modul 6, link budget:** to-stråle-modellen forudsætter plan, perfekt reflekterende jord og gælder langt fra antennerne. Fade margin og rækkevidde er planlægningsværdier, ikke garanterede værdier, og radiogodkendelse (fx ETSI- eller FCC-regler for udstrålet effekt) kræver måling.
+- **Modul 6, impedanstilpasning:** kilde og last regnes som R i serie med en fast L eller C uden for $f_0$, og komponent-Q er konstant over frekvens. Kontrollér tilpasningen med en netværksanalysator på det færdige print.
+
+<a id="s2-3"></a>
+### 2.3 Generelt ansvarsforbehold
+
+Programmets forfattere påtager sig intet ansvar for konstruktioner, der er baseret på programmets tabeller og beregninger. Den, der konstruerer produktet, har ansvaret for at kontrollere resultaterne mod datablade, standarder og målinger. [Kapitel 11](#kap11) gennemgår alle kendte modelantagelser og begrænsninger.
 
 ---
 
-### 6.2 Modul 2: High-Speed PCB og signalintegritet (SI)
+<a id="kap3"></a>
+## 3. Systemkrav og kompilering på Windows, Linux og macOS
 
-**Formål:** Præcis impedanskontrol, tabskarakterisering, timing/skew-analyse, termisk dimensionering og layout-beregninger for flerlagsprintkort. Modulet er opdelt i seks faner:
+<a id="s3-1"></a>
+### 3.1 Fælles forudsætninger
 
-1. **Impedans:**
-   * **Geometrier:** Microstrip, embedded microstrip, stripline, asymmetrisk stripline, edge-coupled microstrip, edge-coupled stripline, broadside-coupled stripline samt Grounded Coplanar Waveguide (GCPW).
-   * **Parametre:** Beregner $Z_0$, $Z_{\text{diff}}$, $Z_{0e}$, $Z_{0o}$, effektiv dielektricitetskonstant ($\varepsilon_{\text{eff}}$) og udbredelseshastighed ($\text{ps/mm}$).
-   * **Beregningsmetoder:** Kalibrerede lukkede formler (Hammerstad-Jensen/Kirschning-Jansen, Wheeler, Cohn, konform afbildning) samt en indbygget **2D Laplace-feltløser** (ikke-uniformt gitter, Successive Over-Relaxation, SOR) via knappen *Kør 2D feltløser*. Broadside-coupled stripline anvender altid feltløseren.
-   * **Korrektioner og syntese:** Understøtter loddemaske (solder mask), kobberruhed (Hammerstad, Groisse, Huray) samt automatisk breddesyntese ud fra ønsket målimpedans.
-2. **Tab og S-parametre:**
-   * Beregner leder- og dielektrisk tab i dB/in op til 20 GHz.
-   * Ledertab baseres på Wheelers inkrementelle induktans med skin-effekt og ruhed; dielektrisk tab anvender Djordjevic-Sarkar-modellen eller konstant $\tan\delta$.
-   * $S_{21}$ og $S_{11}$ beregnes via RLGC $\to$ ABCD-matricer (differentielle par anvender odd-mode mod $Z_{\text{ref}}/2$).
-3. **Timing og skew:**
-   * **Fiber weave skew:** Modelleres med Lichtenecker-blanding som funktion af glasvævstype og lederens rotationsvinkel.
-   * **Meander-designer:** Beregner nødvendigt antal U-sving for længdematching samt estimerer koblingsfejl mellem meander-ben.
-4. **Strøm (IPC-2152):**
-   * Baseret på Brooks & Adam (2015) med korrektion for printtykkelse, kobbervægt, afstand til referenceplan, substratmateriale (FR-4, Rogers, PTFE, IMS, $\text{Al}_2\text{O}_3$) samt luft/vakuum.
-   * Beregner desuden spændingsfald ($\Delta V$), effekttab ($I^2 R$) og Onderdonk fusing-strøm. IPC-2221 vises parallelt som reference.
-5. **Vias:**
-   * Beregner via-induktans ($L$), via-kapacitans ($C$), egenresonans og TDR-impedans.
-   * Analyserer via-stub $\vert{}S_{21}\vert{}$, antipad-dimensionering, stitching-afstand ($\lambda/20$), via-arrays (med Grovers gensidige induktans) samt termiske vias.
-6. **Spiralspole:**
-   * Planare spoler i cirkulær, kvadratisk og hexagonal geometri. Beregner induktans efter Mohan og Wheeler, godhedstal ($Q$) inkl. skin-effekt samt selvresonansfrekvens (SRF) ud fra kapacitansen til referenceplanet.
+| Komponent | Krav | Bemærkning |
+|---|---|---|
+| Free Pascal Compiler | 3.2.2 eller nyere | Testet med FPC 3.2.2 |
+| Lazarus IDE | 2.2 eller nyere | Testet med Lazarus 3.0 |
+| Pakker | `LCL`, `FCL`, `TAChartLazarusPkg` | Følger alle med en standardinstallation af Lazarus. `TAChartLazarusPkg` er allerede angivet som afhængighed i `EESuitePro.lpi` |
+| Ressourcefil | `EESuitePro.res` | Genereres automatisk af Lazarus ved første build og skal ikke følge med |
+| Skærm | 1280 × 800 eller større anbefales | Programmet skalerer efter skærmens DPI |
+| Eksterne værktøjer (valgfrie) | ngspice eller LTspice; en C99-compiler | Kun til uafhængig kontrol af eksporterede filer |
+
+Projektets egenskaber, som du ikke skal ændre:
+
+- Alle units bruger `{$mode objfpc}{$H+}`.
+- Hele brugerfladen bygges i kode. `EESuitePro.lpr` sætter `RequireDerivedFormResource := False`, så der kræves ingen `.lfm`-filer.
+- `Application.Scaled := True` og projektindstillingen *Scaled* er slået til. Alle mål i brugerfladen går gennem funktionen `Px` i `uUI_ModuleBase.pas`, som skalerer med `Screen.PixelsPerInch / 96`.
+- Programmet maskerer alle FPU-undtagelser i `EESuitePro.lpr`, så en ugyldig indtastning giver NaN eller ∞ (vist som `—` eller `∞`) i stedet for en fejldialog:
+
+```pascal
+{ Samme FPU-opførsel på Windows som på Linux/GTK }
+SetExceptionMask([exInvalidOp, exDenormalized, exZeroDivide, exOverflow,
+  exUnderflow, exPrecision]);
+```
+
+- Objektfiler lægges i `lib\$(TargetCPU)-$(TargetOS)`, så builds til forskellige platforme ikke blandes.
+
+> **TIP:** Pak altid hele zip-filen ud i en ny, tom mappe. Projektet består af 40 Pascal-units plus `EESuitePro.lpi` og `EESuitePro.lpr`. Mangler blot én fil, stopper oversættelsen med en fejl som `Cannot find uCore_UnitParser`.
+
+<a id="s3-2"></a>
+### 3.2 Kompilering på Windows (Win32 / Win64)
+
+Windows er den primære målplatform for brugerne. Udvikleren har bygget og testet på Linux; Windows-vejledningen bygger på projektets indstillinger og Lazarus' standardopførsel.
+
+**Trin 1 – Installér Lazarus.** Hent installationsprogrammet til Windows fra lazarus-ide.org. Vælg 64-bit-udgaven (Win64), medmindre du specifikt skal bruge 32-bit. Installationen indeholder både FPC og alle nødvendige pakker.
+
+**Trin 2 – Pak projektet ud.** Pak `EESuitePro_Etape10.zip` ud i en ny, tom mappe, fx `C:\EESuitePro10`. Undgå at pakke oven i en ældre version.
+
+**Trin 3 – Åbn projektet.** Start Lazarus og vælg **Projekt → Åbn projekt...**. Vælg `C:\EESuitePro10\EESuitePro\EESuitePro.lpi`. Brug ikke "Seneste projekter", hvis listen kan pege på en ældre mappe.
+
+**Trin 4 – Byg rent.** Vælg **Kør → Byg igen (Clean up and build)**. Det sikrer, at ingen gamle objektfiler bliver genbrugt.
+
+**Trin 5 – Kør.** Tryk `F9`. Lazarus laver `EESuitePro.exe` i projektmappen.
+
+**Trin 6 – Kontrollér versionen.** Vælg **Hjælp → Om EE-Suite Pro**. Første linje skal være `EE-Suite Pro 1.0.0 (Etape 10 – med brugermanual)`.
+
+Bygning fra kommandolinjen:
+
+```bat
+cd C:\EESuitePro10\EESuitePro
+C:\lazarus\lazbuild.exe -B EESuitePro.lpi
+REM 32-bit build (kræver at cross-compileren til i386-win32 er installeret):
+C:\lazarus\lazbuild.exe -B --cpu=i386 --os=win32 EESuitePro.lpi
+```
+
+**High-DPI på Windows.** Projektet har et XP-manifest med `DpiAware = True/PM_V2` (Per-Monitor V2). Windows skalerer derfor ikke programmet som en bitmap; programmet skalerer selv sine kontroller, når det flyttes mellem skærme med forskellig skalering. Ved 150 % skalering bliver felter, kolonner og skrift 1,5 gange større, uden at layoutet bryder.
+
+**FPU-undtagelser på Windows.** Windows maskerer som standard ikke floating point-undtagelser, mens Linux/GTK gør. I en tidligere etape gav en ugyldig indtastning i Modul 2 derfor en "Division by zero"-dialog på Windows. Programmet maskerer nu alle FPU-undtagelser ved start (se [3.1](#s3-1)), så Windows opfører sig som Linux. Hver analyse kontrollerer selv sine resultater og viser en dansk fejlmeddelelse, hvis en indtastning er uden for modellens område. Alle moduler er testet med undtagelserne slået til, som de er på Windows.
+
+> **BEMÆRK:** En debug-build med `-gh` (heaptrc) er fin til udvikling, men skal ikke bruges til normal drift, fordi den gør programmet langsommere og skriver en lækagerapport ved afslutning.
+
+<a id="s3-3"></a>
+### 3.3 Kompilering på Linux (GTK2 / Qt5 / Qt6)
+
+Linux med GTK2 er den platform, projektet er bygget og testet på (Lazarus 3.0, FPC 3.2.2).
+
+**Trin 1 – Installér Lazarus.** På Debian/Ubuntu:
+
+```bash
+sudo apt install lazarus lcl-gtk2 fpc
+# eller hent .deb-pakkerne til FPC, FPC-src og Lazarus fra lazarus-ide.org
+```
+
+**Trin 2 – Pak ud og byg.**
+
+```bash
+mkdir -p ~/EESuitePro10 && cd ~/EESuitePro10
+unzip ~/Downloads/EESuitePro_Etape10.zip
+cd EESuitePro
+lazbuild -B EESuitePro.lpi
+./EESuitePro
+```
+
+`-B` bygger alle units forfra. En korrekt build slutter med linjer som `248 hint(s) issued` og `60 note(s) issued` og ingen `Warning:`- eller `Error:`-linjer.
+
+**Trådunit `cthreads`.** På alle Unix-systemer skal `cthreads` stå først i programmets uses-liste. Det er allerede gjort i `EESuitePro.lpr`:
+
+```pascal
+uses
+  {$IFDEF UNIX}
+  cthreads,
+  {$ENDIF}
+  Interfaces, // LCL widgetset
+  Forms, Math, ...
+```
+
+**Andre widgetsets (ikke testet).** Programmet bruger kun standard-LCL-kontroller og kan i princippet bygges med Qt5 eller Qt6. Det kræver, at Qt-bindingerne (`libqt5pas` eller `libqt6pas`) er installeret:
+
+```bash
+sudo apt install libqt5pas-dev    # eller libqt6pas-dev, hvis distributionen har den
+lazbuild -B --ws=qt5 EESuitePro.lpi
+lazbuild -B --ws=qt6 EESuitePro.lpi
+```
+
+> **BEMÆRK:** Kun GTK2 er testet. Qt5 og Qt6 er ikke afprøvet, og små forskelle i fx skrifthøjder kan give andre linjeskift.
+
+**Vindueshåndtering og CPU-forbrug.** Programmet skal køres under en almindelig vindueshåndtering (fx GNOME, KDE, Xfce eller Openbox). Et tidligere CPU-problem opstod kun i en virtuel X-skærm uden vindueshåndtering. Med en almindelig vindueshåndtering (Openbox, 1600×1000) bruger programmet 0 % CPU i hvile og vises korrekt. Genberegning sker kun, når et felt ændres.
+
+**Koordinatgrænsen i GTK2/X11.** X11 tillader kun kontrolkoordinater op til 32767 px. Derfor viser den indbyggede manual hver sektion som sin egen side (den højeste side er ca. 4900 px). Se [8.2](#s8-2).
+
+<a id="s3-4"></a>
+### 3.4 Kompilering på macOS (Cocoa) – ikke testet
+
+> **ADVARSEL:** macOS-vejledningen er ikke afprøvet. Programmet bruger kun standard-LCL, FCL og TAChart og bør kunne bygges med Cocoa-widgetsettet, men ingen har bygget eller kørt det på en Mac. Meld gerne tilbage, hvis noget skal rettes.
+
+**Trin 1 – Xcode Command Line Tools.** Installér linker og SDK:
+
+```bash
+xcode-select --install
+```
+
+**Trin 2 – FPC og Lazarus.** Hent FPC- og Lazarus-installationspakkerne til macOS fra lazarus-ide.org (eller brug `fpcupdeluxe`). Fra Lazarus 2.2 er Cocoa standard-widgetsettet på macOS.
+
+**Trin 3 – Byg til den rigtige processor.**
+
+```bash
+cd ~/EESuitePro10/EESuitePro
+# Apple Silicon (M1/M2/M3 …)
+lazbuild -B --ws=cocoa --cpu=aarch64 --os=darwin EESuitePro.lpi
+# Intel-Mac
+lazbuild -B --ws=cocoa --cpu=x86_64 --os=darwin EESuitePro.lpi
+```
+
+**Trin 4 – Lav et application bundle.** Et Cocoa-program skal ligge i en `.app`-mappe for at få menulinje og fokus korrekt. I Lazarus: **Projekt → Projektindstillinger → Programindstillinger → Opret applikationsbundle** (*Create Application Bundle*). Det laver `EESuitePro.app/Contents/MacOS/` med et symbolsk link til den eksekverbare fil. Til distribution kopieres selve filen ind i bundlet i stedet for linket.
+
+**Trin 5 – Start.** Åbn `EESuitePro.app` i Finder. Et usigneret program kan blokeres af Gatekeeper første gang; højreklik og vælg **Åbn** for at tillade det.
+
+Forventede forskelle på macOS: menuen ligger i skærmens menulinje, `Ctrl`-genveje kan blive til `Cmd`, og skaleringen på Retina-skærme bør kontrolleres, fordi `Px` regner ud fra den DPI, Cocoa rapporterer.
+
+<a id="s3-5"></a>
+### 3.5 Kontrol af, at du kører den rigtige version
+
+| Kontrol | Forventet i Etape 10 |
+|---|---|
+| **Hjælp → Om EE-Suite Pro**, første linje | `EE-Suite Pro 1.0.0 (Etape 10 – med brugermanual)` |
+| **Hjælp → Om**, sidste linje | `Brugermanual: Hjælp → Brugermanual eller F1.` |
+| Menuen **Hjælp** | Brugermanual (F1), Indholdsfortegnelse, Om EE-Suite Pro |
+| Værktøjslinjen | Knappen **Hjælp** yderst til højre |
+| Fanerne | 12 moduler plus Værktøjer |
+| `F1` | Åbner manualvinduet *EE-Suite Pro – Brugermanual* |
+
+> **TIP:** Viser Om-dialogen ikke "Etape 10", kører du en ældre eksekverbar fil. Se [12.2](#s12-2).
 
 ---
 
-### 6.3 Modul 3: PDN og effektelektronik (SMPS)
+<a id="kap4"></a>
+## 4. Softwarearkitektur og filstruktur
 
-**Formål:** Design af lavimpedans strømforsyningsnetværk, switch-mode-effekttrin, reguleringssløjfer, dæmpningsled og termisk styring. Modulet omfatter fem faner:
+<a id="s4-1"></a>
+### 4.1 Lagdelt arkitekturdiagram
 
-1. **PDN (Power Distribution Network):**
-   * Beregner målimpedansen $Z_{\text{target}} = (V_{\text{DD}} \cdot \text{ripple}\%) / \Delta I$.
-   * Redigerbar tabel med op til 12 kondensatorbanker (antal, $C$, ESR, ESL og monteringsinduktans $L_{\text{mount}}$) inkl. individuel SRF.
-   * Modellerer VRM ($R + L$) samt plan-par som enten lumped kapacitans eller **Okoshi/Lei kavitetsmodel** (dobbeltsum med dielektrisk tab og kobbertab), som eksplicit viser kavitetsresonanser $f_{mn}$ i $\vert{}Z(f)\vert{}$ op til 1 GHz.
-   * Identificerer automatisk antiresonans-toppe og frekvensbånd, hvor $Z_{\text{target}}$ overskrides.
-2. **SMPS-effekttrin:**
-   * Topologier: Synkron buck, boost, inverterende buck-boost og flyback.
-   * Spole-dimensionering til CCM (ud fra ripple-forhold $r$ ved værste $V_{\text{in}}$), DCM (faktor $\cdot L_{\text{krit}}$) eller fast induktansværdi.
-   * Analyserer driftstilstand (CCM/DCM) ved $V_{\text{in,min}}$, $V_{\text{in,nom}}$ og $V_{\text{in,max}}$: duty cycle inkl. tab, $I_L$, $\Delta I$, topstrøm, RMS-strømme for spole, switch, ensretter og kondensatorer, spændingsstress, udgangsripple ($C$, ESR og ESL), minimumskrav ($C_{\min}$, $\text{ESR}_{\max}$, $\text{ESL}_{\max}$) samt tabsbudget. Flyback-omsætning kan beregnes ud fra $D_{\max}$. Strømkurver plottes over to switch-perioder.
-3. **Kompensation:**
-   * Spændingsstyret PWM (voltage mode) med Type II- eller Type III-kompensator (Venable K-faktor-metoden).
-   * Små-signal plant-modeller: Eksakt gennemsnitsmodel for buck, kanonisk model med højreplan-nul (RHPZ) for boost/buck-boost/flyback i CCM samt reduceret orden i DCM.
-   * E-serie-afrunding af kompensationsnetværket med aflæsning af faktisk krydsfrekvens ($f_c$), fasemargin og forstærkningsmargin på den resulterende sløjfekurve.
-4. **RC-snubber:**
-   * Bestemmelse af parasitisk $L_p$ og $C_p$ ud fra to resonansmålinger ($f_0$ samt $f_1$ med kendt parallelkondensator $C_{\text{add}}$) eller direkte indtastning.
-   * Beregner $R_s = k_R \cdot Z_0$, $C_s = k_C \cdot C_p$, effekttab ($C_s V^2 f_{\text{sw}}$), dæmpning ud fra polplacering samt tidsdomænesimulering med og uden snubber.
-5. **Termik:**
-   * Stationær termisk kæde: $T_J = T_A + P(R_{\theta JC} + R_{\theta CS} + R_{\theta SA})$, beregning af krævet køleplade og maksimal tilladt effekt.
-   * Pulserende last modelleret med 4-leds Foster-netværk (eksakt stationær topværdi for periodisk pulstog), $Z_{\text{th}}$-kurver for $D = 0 \text{–} 0{,}5$ samt tidsforløb for $T_J(t)$.
+```text
+┌──────────────────────────────────────────────────────────────────────────────┐
+│  EESuitePro.lpr   (FPU-maske, Application.Scaled, opretter TMainForm)        │
+├──────────────────────────────────────────────────────────────────────────────┤
+│  UI-LAG  (LCL + TAChart, ingen .lfm)                                         │
+│   uMainForm ── menu, værktøjslinje, faner, statuslinje, projekt- og eksport- │
+│   │            kommandoer, F1                                                │
+│   ├─ uUI_Help ─────── interaktiv brugermanual (15 kapitler, HTML-eksport)    │
+│   ├─ uUI_Tools ────── Værktøjer-fanen (11 hurtigberegnere)                   │
+│   └─ uUI_Mod1 … uUI_Mod12  ── arver alle fra TEEModuleFrame (uUI_ModuleBase) │
+├──────────────────────────────────────────────────────────────────────────────┤
+│  MOTORLAG  (GUI-uafhængigt, kun RTL/FCL)                                     │
+│   uEngine_Mod1 … uEngine_Mod12, uEngine_Mod2_FieldSolver/_PCBSI/_Thermal,    │
+│   uEngine_Mod3_PDN/_SMPS/_Power, uEngine_Mod4_EMC/_ESD, uEngine_Mod6_Match/  │
+│   _Link, uEngine_Tools                                                       │
+├──────────────────────────────────────────────────────────────────────────────┤
+│  KERNEBIBLIOTEK  (GUI-uafhængigt)                                            │
+│   uCore_UnitParser   ingeniørnotation ↔ tal, SPICE-format                    │
+│   uCore_ESeries      E6–E192, nærmeste/op/ned, serie/parallel                │
+│   uCore_DSP          kompleks matematik, polynomier, SOS, FFT, bilineær      │
+│   uCore_Export       SPICE-netliste, C-header, BOM, JSON                     │
+└──────────────────────────────────────────────────────────────────────────────┘
+        ▲ afhængigheder peger kun nedad: UI → motor → kerne
+```
+
+Lagdelingen har tre fordele:
+
+1. **Testbarhed.** Motor- og kerne-units (`uEngine_*`, `uCore_*`) har ingen afhængighed til LCL-GUI og kan genbruges i konsol- og testprogrammer. Fuzz-testene i [kapitel 10](#kap10) kører direkte mod motorerne.
+2. **Én netliste.** Den netliste, motoren analyserer, er den samme, der eksporteres til SPICE. Motor og simulator regner derfor på samme kredsløb.
+3. **Ensartet brugerflade.** Alle moduler arver fra `TEEModuleFrame`, så projektfil, eksport og global E-serie virker ens overalt.
+
+<a id="s4-2"></a>
+### 4.2 Komplet oversigt over projektfilerne
+
+**Projekt og hovedvindue**
+
+| Fil | Indhold |
+|---|---|
+| `EESuitePro.lpi` | Lazarus-projekt (åbn denne) |
+| `EESuitePro.lpr` | Program-entry, High-DPI (`Application.Scaled`), FPU-maske |
+| `uMainForm.pas` | Hovedvindue: menu, global værktøjslinje, faner for alle 12 moduler og Værktøjer, Hjælp-menu og F1 |
+| `uUI_ModuleBase.pas` | Fælles basisklasse for moduler (`TEEModuleFrame`) + DPI-hjælpere, edit-felter, TAChart-opsætning (log-akse) |
+| `uUI_Help.pas` | Interaktiv brugermanual: 15 kapitler med 56 sektioner, indholdstræ, læserude med overskrifter, formelbokse, noter, advarsler og tabeller, links med historik (Tilbage/Frem), fuldtekstsøgning og HTML-eksport |
+
+**Kernebibliotek**
+
+| Fil | Indhold |
+|---|---|
+| `uCore_UnitParser.pas` | Parsing/formattering af ingeniørværdier (4k7, 4R7, 100n, 1Meg, µ/Ω, komma-decimal), SPICE-format |
+| `uCore_ESeries.pas` | E6–E192, nærmeste/op/ned, afvigelse, bedste serie/parallel-kombination |
+| `uCore_DSP.pas` | Kompleks matematik, polynomier og rødder, SOS-kaskader, sweep, group delay, step-respons, FFT, bilinear transform |
+| `uCore_Export.pas` | SPICE-netliste, C-header-writer, BOM (CSV/Markdown), JSON-projektfiler |
+
+**Moduler (motor + brugerflade)**
+
+| Fil | Indhold |
+|---|---|
+| `uEngine_Mod1_FilterOpAmp.pas` | Modul 1 motor: filterprototyper, syntese af kredsløb, MNA-løser, Monte Carlo, eksport, op-amp-bibliotek |
+| `uUI_Mod1_FilterOpAmp.pas` | Modul 1 GUI: filterdesigner og op-amp-bibliotek |
+| `uEngine_Mod2_FieldSolver.pas` | Modul 2: 2D Laplace-feltløser (ikke-uniformt gitter, SOR) for enkelt- og koblede linjer |
+| `uEngine_Mod2_PCBSI.pas` | Modul 2: impedans (lukkede formler), tab/S-parametre, ruhed, fiber weave skew, meander, RLGC |
+| `uEngine_Mod2_Thermal.pas` | Modul 2: IPC-2152/IPC-2221-strømbæreevne, Onderdonk fusing, vias, spiralspoler |
+| `uUI_Mod2_PCBSI.pas` | Modul 2 GUI: seks faner (impedans, tab, timing, strøm, vias, spiralspole) |
+| `uEngine_Mod3_PDN.pas` | Modul 3: målimpedans, kondensatorbanker, VRM, plan-par (lumped og kavitetsmodel), antiresonanser |
+| `uEngine_Mod3_SMPS.pas` | Modul 3: buck/boost/buck-boost/flyback (CCM/DCM), småsignal-plant, Type II/III-kompensation |
+| `uEngine_Mod3_Power.pas` | Modul 3: RC-snubber (måling eller L/C, ringesimulering) og termisk kæde med Foster-netværk |
+| `uUI_Mod3_PDNSMPS.pas` | Modul 3 GUI: fem faner (PDN, SMPS-effekttrin, kompensation, snubber, termik) |
+| `uEngine_Mod4_EMC.pas` | Modul 4: knæfrekvens og trapezspektrum, CISPR 32/FCC 15-grænser, DM/CM-udstråling, crosstalk (NEXT/FEXT), skærmning (Schelkunoff + åbninger), ferritperle, CM-drossel |
+| `uEngine_Mod4_ESD.pas` | Modul 4: IEC 61000-4-2 Heidler-strømkilde, tidssimulering af ESD-netværk (TVS, spor, IC-pin), gnistgab |
+| `uUI_Mod4_EMC.pas` | Modul 4 GUI: syv faner (knæfrekvens, udstråling, crosstalk, skærmning, ferritperle, CM-drossel, ESD) |
+| `uEngine_Mod5_HV.pas` | Modul 5: creepage/clearance efter IEC 62368-1/60664-1, IEC 60601-1, IEC 61010-1 og IPC-2221B, højdekorrektion, slidser, Paschen |
+| `uUI_Mod5_HV.pas` | Modul 5 GUI: tre faner (creepage & clearance, slids/fræsning, Paschen) |
+| `uEngine_Mod6_Match.pas` | Modul 6: L-, Pi- og T-tilpasning fra kompleks Z_S til Z_L, E-serie, ABCD-frekvensrespons, Smith-vej |
+| `uEngine_Mod6_Link.pas` | Modul 6: link budget (Friis, log-afstand, to-stråle) og kaskade (Friis' støjformel, IIP3/OIP3, SFDR) |
+| `uUI_Mod6_RF.pas` | Modul 6 GUI: tre faner (impedanstilpasning med Smith-diagram, link budget, kaskade) |
+| `uEngine_Mod7_MixedSignal.pas` | Modul 7: ENOB-budget (kvantisering, jitter, termisk støj, DNL/INL, SFDR), S&H-indsvingning (analytisk topolet model), referencebudget, oversampling og dither |
+| `uUI_Mod7_MixedSignal.pas` | Modul 7 GUI: fire faner (ENOB, S&H-indsvingning, reference, oversampling) |
+| `uEngine_Mod8_Sensors.pas` | Modul 8: Wheatstone-bro, NTC (β og Steinhart-Hart), Pt100/Pt1000 (Callendar-Van Dusen), termoelementer (NIST ITS-90, type K/J/T/E/N), 4-20 mA-sløjfe, støj og lock-in |
+| `uUI_Mod8_Sensors.pas` | Modul 8 GUI: fire faner (Wheatstone-bro, temperatur med NTC/Pt100/termoelement, 4-20 mA, støj & lock-in) |
+| `uEngine_Mod9_Discrete.pas` | Modul 9: MOSFET-gatedrev og tab med termisk løbskhed, BJT-mætning, spoler (A_L eller kernegeometri, luftgab med fringing, J, skindybde og Litz), Pierce-oscillator, NE555/CMOS-555, Zener-shunt og LDO |
+| `uUI_Mod9_Discrete.pas` | Modul 9 GUI: fire faner (MOSFET & BJT, spoler & magnetik, Pierce & 555, Zener & LDO) |
+| `uEngine_Mod10_DigitalIO.pas` | Modul 10: I²C pull-up-vindue (Sm/Fm/Fm+), RS-485 fail-safe og CAN-terminering, logikniveauer og støjmargin, N-MOSFET-niveauskifter, RC-reset og debounce med Schmitt-trigger |
+| `uUI_Mod10_DigitalIO.pas` | Modul 10 GUI: fire faner (I²C pull-up, RS-485/CAN, logikniveauer, reset & debounce) |
+| `uEngine_Mod11_Battery.pas` | Modul 11: strømprofil med op til 10 tilstande, fem batterikemier med temperatur- og selvafladningsmodel, levetid, pulslast med bulk-/superkondensator (eksakt stykvis eksponentiel simulering), ladestrøm (R_prog), NTC-deler til JEITA og UVLO med hysterese |
+| `uUI_Mod11_Battery.pas` | Modul 11 GUI: tre faner (strømprofil, pulslast, ladning/NTC/UVLO) |
+| `uEngine_Mod12_ControlPLL.pas` | Modul 12: P/PI/PID (parallel- eller standardform, derivatfilter), analog op-amp-realisering i E-serie, Tustin/Backward Euler, lukket sløjfe mod 1./2. ordens proces med dødtid (RK4), Bode og marginer, SIMC-tuning; PLL-loopfilter 2. og 3. orden (Banerjee), spurs og låsetid |
+| `uUI_Mod12_ControlPLL.pas` | Modul 12 GUI: to faner (PID, PLL) |
+| `uEngine_Tools.pas` | Værktøjsmotor (uden LCL): AWG-tabel, effekt- og niveauomregning, dB-typer, Y↔Δ (kompleks), Pi/T/Bridged-T/L-dæmpningsled med nodeløser, n-modstands spændingsdeler (Thomas-algoritmen) og 2-R-optimering, strømdeler, RC-attenuator, effekttab/køleplade, batteri-hurtigestimat, RC-tid/Schmitt, NE555, kabelfald, passive RC/RL/LC-filtre |
+| `uUI_Tools.pas` | Værktøjer-fanen: 11 hurtigberegnere i under-faner (enheder & E-serie, dB, Y-Δ & dæmpningsled, spændingsdeler, strømdeler, RC-attenuator, effekttab & køling, batterilevetid, RC-tid & NE555, kabelfald, passive filtre) |
+
+**Dokumentation**
+
+| Fil | Indhold |
+|---|---|
+| `README.md` | Denne manual |
+| `README_Etape10_teknisk.md` | Den kompakte tekniske README med filoversigt, verifikationstabeller og begrænsninger |
+
+<a id="s4-3"></a>
+### 4.3 Basisklassen TEEModuleFrame
+
+Hvert modul er en efterkommer af `TEEModuleFrame` i `uUI_ModuleBase.pas`. Basisklassen definerer kontrakten mellem modulet og hovedvinduet:
+
+| Metode | Formål |
+|---|---|
+| `ModuleID`, `ModuleTitle` | Nøgle i projektfilen (fx `mod1_filter_opamp`) og visningsnavn |
+| `SaveState(Obj)`, `LoadState(Obj)` | Gem og indlæs modulets felter som JSON |
+| `ResetToDefaults` | Nulstil til standardværdier (bruges ved Nyt projekt og før hver indlæsning) |
+| `SupportsSpice`, `BuildSpice(N)` | Bidrag til SPICE-netlisten for den aktive fane |
+| `SupportsBOM`, `BuildBOM(L)` | Bidrag til den samlede stykliste |
+| `SupportsCHeader`, `BuildCHeader(H)` | Bidrag til den samlede C-header |
+| `SetGlobalESeries(S)` | Modtag den globale E-serie fra værktøjslinjen |
+| `Status(Msg)` | Skriv i hovedvinduets statuslinje |
+
+Hjælpefunktionerne i samme unit bygger ensartede kontroller: `MakeScrollColumn` (venstre kolonne med fast bredde i en scrollboks), `MakeGroup`, `MakeEngEdit` (talfelt med ingeniørnotation og validering), `MakeCombo`, `MakeSpin`, `MakeCheck`, `MakeChart`, `MakeLogY` og `SetLogXLabels` (logaritmiske akser).
+
+Et nyt modul tilføjes sådan:
+
+```pascal
+type
+  TMyModule = class(TEEModuleFrame)
+  public
+    function ModuleID: string; override;          // 'mod13_eksempel'
+    procedure SaveState(Obj: TJSONObject); override;
+    procedure LoadState(Obj: TJSONObject); override;
+    procedure ResetToDefaults; override;
+    function SupportsCHeader: Boolean; override;
+    procedure BuildCHeader(H: TCHeaderWriter); override;
+  end;
+```
+
+Derefter registreres rammen i `uMainForm` med `AddModule(...)`, og unit'en tilføjes både i `EESuitePro.lpr` og i `EESuitePro.lpi`. Motoren lægges i en separat `uEngine_*`-unit uden LCL-afhængighed.
 
 ---
 
-### 6.4 Modul 4: EMC, EMI og ESD
+<a id="kap5"></a>
+## 5. Grundlæggende betjening af programmet
 
-**Formål:** Præ-compliance-analyse af elektromagnetisk emission, kobling, skærmning, filtrering og transientbeskyttelse. Modulet omfatter syv faner:
+<a id="s5-1"></a>
+### 5.1 Hovedvindue, global værktøjslinje og tastaturgenveje
 
-1. **Knæfrekvens:** Beregner $f_{\text{knee}} = 0{,}5 / t_r$, 3 dB-båndbredde ($0{,}35 / t_r$), kritisk lederlængde samt trapez-spektrum med knækpunkter ved $1/(\pi\tau)$ og $1/(\pi t_r)$ inkl. individuelle harmoniske.
-2. **Udstråling:** Differential-mode-udstråling fra sløjfeareal ($E = 263 \cdot 10^{-16} \cdot f^2 \cdot A \cdot I / r$) og common-mode-udstråling fra kabel (effektiv antennelængde begrænset til $\lambda/4$). Sammenlignes direkte med grænsekurver for CISPR 32 og FCC Part 15 (Klasse A og B), skaleret til valgt måleafstand, med angivelse af maksimalt tilladt CM-strøm og værste margin.
-3. **Crosstalk:** Beregner NEXT og FEXT for koblet microstrip og stripline baseret på $L_m/L$ og $C_m/C$ (afledt fra Modul 2's even-/odd-mode-impedanser) samt grafisk sweep over afstand/bredde-forholdet fra 0,25 til 6.
-4. **Skærmning:** Schelkunoff-model (absorption, refleksion og multirefleksion) for kobber, aluminium, stål, mu-metal m.fl. i både elektrisk nærfelt, magnetisk nærfelt og fjernfelt. Kombinerer pladeskærmning med dæmpningsreduktion fra slidser og hulmønstre.
-5. **Ferritperle:** Fitter en ækvivalent RLC-model til databladsværdier ($Z_{\max}$, $f_{\text{peak}}$ og $Z_{100\text{ MHz}}$). Modellerer impedansfald ved DC-bias, indsætningstab ved given kilde-/lastimpedans, LC-resonans med shunt-kondensator ($Q$ og resonanstop) samt DC-tab i $R_{\text{dc}}$.
-6. **CM-drossel:** Beregner common-mode-induktans, SRF, lækinduktansens virkning som DM-filter samt kontrol af kernemætning ved differential-mode-strøm.
-7. **ESD:** Tidsdomænesimulering af IEC 61000-4-2-pulskilde (Heidler-funktion, niveau 1–4, kontakt- eller luftudladning) gennem TVS-diode (dynamisk modstand og tilslutningsinduktans), printspor og IC-pin. Beregner spændings- og strømforløb, afsat energi i TVS og IC, overholdelse af maksimal pin-spænding samt gnistgab med feltforstærkningsfaktor.
+Hovedvinduet har fra oven: menulinje, værktøjslinje, fanerne for modulerne og nederst en statuslinje.
+
+```text
+┌ Fil  Værktøjer  Hjælp ─────────────────────────────────────────────────────────┐
+│ [Nyt][Åbn...][Gem] │ E-serie (R): [E96 ▾] │ [SPICE .cir][BOM CSV][BOM MD][C-header] │ [Hjælp] │
+├────────────────────────────────────────────────────────────────────────────────┤
+│ 1 Op-Amp & Filtre │ 2 PCB & SI │ 3 PDN & SMPS │ … │ 12 PID & PLL │ Værktøjer      │
+├──────────────────────┬─────────────────────────────────────────────────────────┤
+│ Indtastning          │  Resultattabel, grafer og under-faner                   │
+│ (fast bredde,        │                                                         │
+│  lodret rulning)     │                                                         │
+├──────────────────────┴─────────────────────────────────────────────────────────┤
+│ Statuslinje: seneste handling, fx "C-header gemt: …"                           │
+└────────────────────────────────────────────────────────────────────────────────┘
+```
+
+**Værktøjslinjen**
+
+| Knap/felt | Funktion |
+|---|---|
+| Nyt | Nyt projekt: alle moduler nulstilles til standardværdier (`Ctrl+N`) |
+| Åbn... | Åbn en projektfil (`.eeproj.json`) (`Ctrl+O`) |
+| Gem | Gem projektet (`Ctrl+S`) |
+| E-serie (R) | Global E-serie for modstande i alle moduler (E6, E12, E24, E48, E96, E192 eller eksakt). Standard er E96 |
+| SPICE .cir | Netliste for den aktive fane (`Ctrl+E`) |
+| BOM CSV / BOM MD | Samlet stykliste fra alle moduler som CSV eller Markdown |
+| C-header | Samlet C99-header fra alle moduler (`Ctrl+H`) |
+| Hjælp | Brugermanualen ved kapitlet for den aktive fane (`F1`) |
+
+**Menuer**
+
+- **Fil:** Nyt projekt, Åbn projekt..., Gem projekt, Gem projekt som..., Eksportér SPICE-netliste (.cir)..., Eksportér BOM som CSV..., Eksportér BOM som Markdown..., Eksportér C99 header (.h)..., Afslut.
+- **Værktøjer:** Hurtigberegnere (enheder, dB, delere, filtre ...) – skifter til Værktøjer-fanen (`F2`).
+- **Hjælp:** Brugermanual (`F1`), Indholdsfortegnelse, Om EE-Suite Pro.
+
+**Tastaturgenveje**
+
+| Genvej | Funktion |
+|---|---|
+| `F1` | Åbn brugermanualen ved kapitlet for den aktive fane |
+| `F2` | Gå til Værktøjer-fanen |
+| `Ctrl+N` | Nyt projekt |
+| `Ctrl+O` | Åbn projektfil |
+| `Ctrl+S` | Gem projekt |
+| `Ctrl+Shift+S` | Gem projekt som |
+| `Ctrl+E` | Eksportér SPICE-netliste for den aktive fane |
+| `Ctrl+H` | Eksportér C99-header for alle moduler |
+| `Ctrl+Q` | Afslut |
+| `Alt+←` / `Alt+→` | Tilbage og frem i manualen |
+| `Ctrl+F` | Gå til søgefeltet i manualen |
+| `Esc` | Luk manualvinduet |
+
+**Automatisk genberegning.** Der er ingen beregn-knap, du skal huske. Når et felt ændres, starter en kort timer (ca. ¼ sekund), og derefter regnes modulet igen. Felter med ugyldigt indhold farves røde, og tooltippen viser fejlen. Et felt med gyldigt indhold viser den fortolkede værdi i tooltippen, fx 4,7 kΩ for `4k7`. Modul 1 har desuden knapperne **Beregn nu** og **Kør Monte Carlo**, og alle moduler har **Nulstil modul**.
+
+> **BEMÆRK:** Resultaterne er altid baseret på de værdier, der står i felterne lige nu. Et rødt felt bruger modulets standardværdi, indtil det er rettet, og resultattabellen viser en fejlmeddelelse, hvis en kombination af værdier ikke giver mening.
+
+**High-DPI.** Alle mål skaleres med skærmens DPI i forhold til 96 DPI (funktionen `Px`). Indtastningskolonnen har fast bredde og ruller lodret; mellem den og resultaterne sidder en splitter, du kan trække i.
+
+<a id="s5-2"></a>
+### 5.2 Indtastningsregler og ingeniørnotation
+
+Alle talfelter i programmet bruger enhedsparseren i `uCore_UnitParser.pas`. Parseren kaster aldrig en undtagelse; et ugyldigt felt bliver blot rødt.
+
+| Skrivemåde | Betydning | Eksempel |
+|---|---|---|
+| SI-præfiks som suffiks | `p n u µ m k M G T` | `100n` = $100\cdot10^{-9}$, `50m` = 0,05 |
+| Præfiks som decimaltegn (IEC 60062) | `4k7`, `2u2`, `1M5` | `4k7` = 4700, `2u2` = $2{,}2\cdot10^{-6}$ |
+| R som decimaltegn | `4R7`, `R47` | 4,7 og 0,47 |
+| Mega | `M`, `meg`, `MEG` | `1Meg` = `1M` = $10^6$ (`m` er milli) |
+| Mikro | `u`, `µ` eller `μ` | `10u` = `10µ` |
+| Enhed efter tallet | `Ohm`, `Ω`, `F`, `H`, `Hz`, `V`, `A`, `W`, `s`, `S` | `4,7 kΩ` og `4.7kOhm` er det samme |
+| Decimaltegn | komma eller punktum | `1,5` og `1.5` |
+| Videnskabelig notation | `e` eller `E` | `1.5e-6` |
+
+> **ADVARSEL:** Store og små bogstaver betyder noget for præfikset: `m` er milli og `M` er mega. Skriv `1Meg`, hvis du vil være helt sikker på mega. I SPICE gælder det modsatte problem: SPICE skelner ikke mellem store og små bogstaver, så `1M` er 1 milli i en SPICE-netliste. Programmet skriver derfor altid `Meg` i eksporterede netlister (fx `GBW=10MegHz`).
+
+**Enheder i resultaterne.** Resultater vises med SI-præfiks og dansk decimalkomma, fx `16,9 kΩ` eller `237,7 ns`. I eksporterede filer (SPICE, C-header, JSON og BOM-kolonnen `Værdi_SI`) bruges punktum som decimaltegn, så filerne kan læses af andre programmer.
+
+<a id="s5-3"></a>
+### 5.3 Grafer, redigerbare tabeller og kredsløbsdiagrammer
+
+**Grafer (TAChart).** Graferne bruger lineære eller logaritmiske akser efter størrelsen: frekvensakser er næsten altid logaritmiske (dekader med 1-2-5-mærker), amplitude i dB er lineær, og impedans eller strøm over mange dekader vises med logaritmisk Y-akse.
+
+- **Zoom:** træk et rektangel med musen fra øverste venstre til nederste højre hjørne.
+- **Nulstil zoom:** klik i grafen (eller træk et rektangel den modsatte vej).
+- **Signaturforklaring:** viser hver kurve; ideelle værdier og E-serie-værdier har hver deres farve, og grænser (fx $Z_{target}$, CISPR-grænse, $T_{J,\max}$) er stiplede.
+- Under-faner med flere grafer (fx Bode, Group delay, Step-respons og Pol/nul i Modul 1) deler samme beregning; skift fane for at se de andre.
+
+**Redigerbare tabeller (TStringGrid).** Flere værktøjer har tabeller, du skriver direkte i: kondensatorbanker (Modul 3, op til 12 rækker), kaskadetrin (Modul 6, op til 10), strømprofilens tilstande (Modul 11, op til 10), spændingsdelerens og strømdelerens modstande (Værktøjer, op til 12) og RC-attenuatorens sektioner (Værktøjer, op til 12).
+
+1. Klik i en celle, og skriv værdien med ingeniørnotation.
+2. Tryk `Enter` eller `Tab` for at gå videre; beregningen opdateres automatisk.
+3. Brug feltet for antal rækker (eller knapperne **Tilføj tilstand** og **Fjern markeret tilstand** i Modul 11) for at ændre tabellens størrelse.
+4. I Værktøjer-fanen fyldes nye, tomme rækker automatisk med standardværdier, når antallet øges.
+
+**Kredsløbsdiagrammer.** Moduler med et realiseret kredsløb viser komponenterne i en tabel (fx **Trin & komponenter** i Modul 1) med refdes, ideel værdi, E-serie-værdi og afvigelse. Refdes følger modulets nummerområde: R101 er første modstand i trin 1 i Modul 1, R301 hører til Modul 3, og R1201 hører til Modul 12. Samme refdes bruges i SPICE-netlisten, styklisten og C-headeren, så du kan følge en komponent gennem alle eksportfiler.
 
 ---
 
-### 6.5 Modul 5: Højspænding og isolation (HV)
+<a id="kap6"></a>
+## 6. Betjeningsmanual: Værktøjer-fanen (11 hurtigberegnere)
 
-**Formål:** Dimensionering af sikkerhedsisolation, printudfræsninger og højspændingsgennemslag. Modulet omfatter tre faner:
+Fanen **Værktøjer** (genvej `F2`) samler de små beregninger, man laver mange gange om dagen. Den har elleve under-faner. Alle felter forstår ingeniørnotation (`4k7`, `100n`, `2u2`, `1Meg`).
 
-1. **Creepage og clearance:**
-   * **Standarder:** IEC 62368-1 (via IEC 60664-1 tabel F.1, F.2 og F.4), IEC 60601-1 (MOOP efter 60664-1; MOPP efter tabel 12–15), IEC 61010-1 samt IPC-2221B tabel 6-1 (B1–B4, A5–A7).
-   * **Parametre:** Isolationsklasse (funktionel, basis, supplerende, forstærket), overspændingskategori (OVC), forureningsgrad (PD), materialegruppe (CTI), højdekorrektion (IEC 60664-1 tabel A.2 / IEC 60601-1 tabel 8) samt printkortspecifikke regler.
-   * **Dokumentation:** Viser beregningsgrundlaget trin for trin samt graf over afstandskrav som funktion af arbejdsspænding.
-2. **Slids og fræsning:** Vurderer, om en fræset slids eller rille indgår i krybeafstanden baseret på forureningsgradens $X$-værdi (0,25 / 1,0 / 1,5 mm), og beregner nødvendig forlængelse ($e$) forbi kobberet. Krav kan overføres direkte fra fanen *Creepage og clearance*.
-3. **Paschen:** Beregner elektrisk gennemslagsspænding for luft, $\text{N}_2$, $\text{SF}_6$, He, Ar, $\text{CO}_2$, $\text{H}_2$ samt brugerdefineret gas ved angivet tryk eller højde (ICAO-standardatmosfære op til 32 km). Viser Paschen-minimum samt påkrævet elektrodeafstand for en given holdespænding.
+- Den globale E-serie i værktøjslinjen styrer modstandsserien i spændingsdeleren, dæmpningsleddene, NE555 og de passive filtre. Kondensator- og spoleserier vælges i hver under-fane.
+- Alle indstillinger gemmes i projektfilen under nøglen `tools_eseries`. De gamle nøgler (`value`, `kind`, `series`, `mode`, `locked`) er bevaret, så projektfiler fra Etape 5–8 kan indlæses; nye felter starter med standardværdier.
+- Fanen har ingen SPICE-, BOM- eller header-eksport. Brug de store moduler til det; trykker du `Ctrl+E` på Værktøjer-fanen, eksporteres Modul 1 i stedet, og statuslinjen siger det.
+- Manualens kapitel 2 dækker de samme beregninger (`F1` på Værktøjer-fanen).
+
+<a id="s6-1"></a>
+### 6.1 Enheder & E-serie
+
+**Formål.** Fortolke og omregne værdier, finde E-serie-værdier og kombinationer, slå trådtykkelser op og omregne effekt- og spændingsniveauer.
+
+**Grupper og felter**
+
+| Gruppe | Felter |
+|---|---|
+| Enhedsparser & E-serie-syntese | Målværdi, Komponenttype (modstand, kondensator, spole), E-serie, Kombination (enkelt, serie, parallel, begge), Låst komponent (0 = fri) |
+| AWG ↔ tværsnit og diameter | Angiv som (AWG-nummer, tværsnit eller diameter), Værdi |
+| Effekt og spænding (sinus) | Værdi, Enhed, Referenceimpedans (50, 75, 600 Ω eller brugerdefineret), Z0 (brugerdef.) |
+
+**Trin 1 – Fortolk en værdi.** Skriv værdien i **Målværdi**, fx `4k7`. Præfikstabellen viser værdien med alle SI-præfikser.
+
+**Trin 2 – Find nærmeste E-serie-værdi.** Vælg **Komponenttype** og **E-serie**. Tabellen viser nærmeste værdi i alle serier fra E6 til E192 med afvigelse og tolerance.
+
+**Trin 3 – Lav en præcisionsværdi af to komponenter.** Sæt **Kombination** til serie, parallel eller begge. Programmet finder det bedste par. Med E24-dele giver det ofte en fejl på under 0,1 %.
+
+$$R_{serie} = R_1 + R_2 \qquad R_{parallel} = \frac{R_1 R_2}{R_1 + R_2}$$
+
+For kondensatorer bytter formlerne plads.
+
+**Trin 4 – Brug en komponent, du har på lager.** Skriv værdien i **Låst komponent**, fx `10k`. Programmet finder den bedste partner til netop den værdi. Skriv `0` for at lade begge være frie.
+
+**Trin 5 – AWG.** Vælg i **Angiv som**, om du skriver et AWG-nummer, et tværsnit i mm² eller en diameter. Tabellen går fra 0000 (4/0) til AWG 40 og viser diameter i mm og mil, tværsnit i mm² og cmil samt modstand i mΩ/m for kobber ved 20 °C.
+
+$$d(n) = 0{,}127\ \text{mm}\cdot 92^{(36-n)/39} \qquad A = \frac{\pi d^2}{4} \qquad R' = \frac{\rho_{Cu}}{A},\ \rho_{Cu} = 17{,}241\ \text{n}\Omega\cdot\text{m}$$
+
+For 0000, 000 og 00 bruges $n = -3, -2$ og $-1$. Eksempel: AWG 10 giver 2,588 mm, 5,261 mm² og 3,277 mΩ/m.
+
+**Trin 6 – Effekt- og spændingsniveauer.** Skriv en **Værdi**, vælg **Enhed** (dBm, dBW, W, mW, Vrms, Vpk, Vpp, dBV, dBu eller dBµV) og **Referenceimpedans**. Omregningen forudsætter et sinussignal.
+
+$$P = 1\ \text{mW}\cdot 10^{\,\text{dBm}/10} \qquad V_{rms} = \sqrt{P\cdot Z_0} \qquad V_{pk} = \sqrt2\,V_{rms} \qquad V_{pp} = 2\sqrt2\,V_{rms}$$
+
+Eksempel: 0 dBm i 50 Ω er 223,6 mV rms, 316,2 mV top og 632,5 mV top-top. I 600 Ω er 0 dBm præcis 0 dBu.
+
+> **TIP:** E-serierne er defineret i IEC 60063. E6 hører til ±20 %, E12 til ±10 %, E24 til ±5 %, E48 til ±2 %, E96 til ±1 % og E192 til ±0,5 % og bedre. E6–E24 har to betydende cifre og historisk afrundede værdier (fx 2,7 og 4,7); E48–E192 har tre.
+
+<a id="s6-2"></a>
+### 6.2 dB
+
+**Formål.** Regne forhold om til dB og tilbage, summere niveauer og omregne mellem dB-enheder.
+
+| Gruppe | Felter |
+|---|---|
+| Forhold og dB ↔ lineær | P1 (reference), P2, V1 (reference), V2, dB → lineær |
+| Summering af niveauer | Niveauerne adskilt af semikolon |
+| Niveauomregning | Niveau, Enhed, Z0, Fuldskala V_FS (top) |
+| dBc | Bærebølge, Spur/harmonisk |
+
+**Trin 1 – Forhold.** Skriv P1 og P2 (eller V1 og V2). Effektforhold bruger $10\log_{10}$, spændingsforhold $20\log_{10}$. De to giver kun samme tal, når spændingerne måles over samme impedans.
+
+$$G_P = 10\log_{10}\frac{P_2}{P_1} \qquad G_V = 20\log_{10}\frac{V_2}{V_1}$$
+
+**Trin 2 – Summér niveauer.** Skriv niveauerne adskilt af semikolon, fx `-10; -10; -13`. Uafhængige støjkilder eller signaler med forskellig frekvens adderes inkohærent (effekterne lægges sammen); signaler med samme frekvens og fase adderes kohærent (spændingerne lægges sammen). Det kohærente resultat er værste tilfælde.
+
+$$L_{inkoh} = 10\log_{10}\sum 10^{L_i/10} \qquad L_{koh} = 20\log_{10}\sum 10^{L_i/20}$$
+
+Eksempel: −10, −10 og −13 dB giver inkohærent −6,02 dB (programmet: −6,019 dB). To ens niveauer giver +3,01 dB inkohærent og +6,02 dB kohærent.
+
+**Trin 3 – Omregn mellem dB-enheder.**
+
+| Enhed | Reference | Bemærkning |
+|---|---|---|
+| dBm | 1 mW | RF- og telekomniveau |
+| dBW | 1 W | dBW = dBm − 30 |
+| dBV | 1 Vrms | Uafhængig af impedans |
+| dBu | 0,7746 Vrms | 1 mW i 600 Ω; dBu = dBV + 2,218 |
+| dBµV | 1 µVrms | EMC-målinger; i 50 Ω er dBµV = dBm + 106,99 |
+| dBFS | ADC/DAC-fuldskala | 0 dBFS er en sinus med topværdi lig fuldskala, altså $V_{FS}/\sqrt2$ rms |
+| dBc | Bærebølgen | Spurs og harmoniske relativt til bærebølgen |
+
+<a id="s6-3"></a>
+### 6.3 Y-Δ & dæmpningsled
+
+**Formål.** Omregne mellem stjerne og trekant (også komplekst) og designe resistive dæmpningsled med indkøbbare modstande.
+
+| Gruppe | Felter |
+|---|---|
+| Stjerne ↔ trekant (Y ↔ Δ, T ↔ Pi) | Retning; real- og imaginærdel for hver gren |
+| Dæmpningsled | Type (Pi, T, Bridged-T, L-pad), Dæmpning, Z_in, Z_out, Indgangseffekt, E-serie |
+
+**Trin 1 – Y ↔ Δ.** Vælg **Retning** og skriv de tre impedanser. Omregningen virker med komplekse impedanser, så den kan bruges til reaktanser ved en bestemt frekvens.
+
+$$Z_{ab} = \frac{Z_aZ_b + Z_bZ_c + Z_cZ_a}{Z_c} \qquad Z_a = \frac{Z_{ab}Z_{ca}}{Z_{ab} + Z_{bc} + Z_{ca}} \quad\text{(og cyklisk)}$$
+
+Eksempel: en stjerne med 10, 20 og 30 Ω giver en trekant med 110, 55 og 36,67 Ω (programmet: 110 / 55 / 36,667 Ω).
+
+**Trin 2 – Dæmpningsled.** Vælg **Type**, skriv **Dæmpning** $A$ i dB og **Z_in**/**Z_out**. Med $K = 10^{A/10}$:
+
+$$K_{min} = \left(\sqrt r + \sqrt{r-1}\right)^2,\quad r = \frac{Z_{max}}{Z_{min}}$$
+
+$$\text{T-led: } R_3 = \frac{2\sqrt{K Z_1 Z_2}}{K-1},\quad R_1 = Z_1\frac{K+1}{K-1} - R_3,\quad R_2 = Z_2\frac{K+1}{K-1} - R_3$$
+
+$$\text{Pi-led: } R_3 = \frac{K-1}{2}\sqrt{\frac{Z_1Z_2}{K}},\quad \frac{1}{R_1} = \frac{K+1}{Z_1(K-1)} - \frac{1}{R_3}$$
+
+$$\text{Bridged-T } (Z_1 = Z_2 = Z_0):\quad R_{bro} = Z_0(\sqrt K - 1),\quad R_{shunt} = \frac{Z_0}{\sqrt K - 1}$$
+
+**Trin 3 – Læs resultatet med E-serie-værdier.** Efter afrunding løser programmet leddet med en nodeanalyse og viser faktisk dæmpning, $Z_{in}$, $Z_{out}$, return loss på begge sider og effekten i hver modstand ved den angivne **Indgangseffekt**. Brug effekttallet til at vælge modstandenes effektklasse.
+
+| Led (10 dB, 50 Ω) | Lærebog | Programmet |
+|---|---|---|
+| Pi | 96,25 Ω / 71,15 Ω | 96,248 Ω / 71,151 Ω; med E96: 10,067 dB, RL 53,8 dB |
+| T | 25,97 Ω / 35,14 Ω | 25,975 Ω / 35,136 Ω |
+| Bridged-T | 108,1 Ω / 23,12 Ω | 108,11 Ω / 23,12 Ω |
+
+> **BEMÆRK:** L-leddet er tilpasset på indgangssiden (kilden ser $Z_{in}$) med lasten $Z_{out}$. Udgangssiden er kun tilpasset i minimum-tab-tilfældet; return loss på udgangen vises, så du kan se, hvor god den er. Bridged-T kræver ens $Z_{in}$ og $Z_{out}$. Til tabsfri tilpasning bruges de reaktive netværk i Modul 6 ([7.6](#s7-6)).
+
+<a id="s6-4"></a>
+### 6.4 Spændingsdeler
+
+**Formål.** Løse en kæde af modstande med last på hver knude og finde det bedste E-serie-par til en 2-R-deler.
+
+| Gruppe | Felter |
+|---|---|
+| Kæde af n modstande | V_in; tabel med op til 12 modstande (R_k og last på knude k) |
+| E-serie-optimering af 2-R-deler | V_in, Ønsket V_out, R1 + R2 cirka, E-serie |
+
+**Trin 1 – Kæden.** Skriv $V_{in}$ og antallet af modstande, og udfyld tabellen. Modstandene er nummereret oppefra fra $V_{in}$ til jord; knude $k$ ligger under $R_k$, og på hver knude kan der hænge en last til jord.
+
+**Trin 2 – Resultater.** Programmet løser kæden eksakt (tridiagonal ligning løst med Thomas-algoritmen) og viser for hver knude spændingen med og uden last, og for hver modstand spænding, strøm og effekt.
+
+$$V_k^{\,ubelastet} = V_{in}\frac{\sum_{i>k}R_i}{\sum R_i} \qquad \text{belastet: } \mathbf{G}\,\mathbf{V} = \mathbf{I}$$
+
+Eksempel: 12 V over tre 10 kΩ giver 8 V og 4 V, 400 µA og 1,6 mW pr. modstand.
+
+**Trin 3 – 2-R-optimering.** Skriv **Ønsket V_out** og **R1 + R2 cirka**. Søgningen tillader en samlet modstand mellem 1/3 og 3 gange den angivne sum, fordi summen sjældent er kritisk, mens forholdet er. De otte bedste par vises med udgangsspænding, fejl og sum.
+
+$$V_{out} = V_{in}\frac{R_2}{R_1 + R_2}$$
+
+> **TIP:** Hold lasten mindst 10 gange større end den nederste modstand, hvis delerforholdet skal holde inden for 1 %. Brug den belastede kolonne til at se den faktiske fejl.
+
+<a id="s6-5"></a>
+### 6.5 Strømdeler
+
+**Formål.** Fordele en strøm over op til 12 parallelle grene.
+
+**Trin 1.** Vælg **Kilde**: strømkilde ($I_{in}$) eller spændingskilde ($V_{in}$), og skriv værdien i **I_in / V_in**.
+
+**Trin 2.** Udfyld tabellen **Parallelle grene** med en modstand pr. gren.
+
+**Trin 3.** Læs strøm, andel og effekt i hver gren:
+
+$$I_k = I_{in}\frac{G_k}{\sum G_i},\qquad G = \frac1R$$
+
+**Praktisk brug:** strømdeling i parallelle shunts, fordeling i LED-strenge med ballastmodstande og kontrol af effekt i parallelforbundne modstande.
+
+<a id="s6-6"></a>
+### 6.6 RC-attenuator
+
+**Formål.** Designe en $n$-sektions frekvenskompenseret deler, fx en 10:1-oscilloskopprobe (9 MΩ i proben over 1 MΩ i scope-indgangen).
+
+| Gruppe | Felter |
+|---|---|
+| Sektioner (R_k ‖ C_k i serie) | Tabel med R og strøkapacitet for op til 12 sektioner |
+| — | C_in over nederste, τ (0 = mindst mulig), Fejl på C1 i plot, E-serie for C |
+
+**Trin 1.** Skriv $R$ og strøkapacitet for hver sektion og kapaciteten **C_in over nederste** sektion (fx scope-indgangens 20 pF).
+
+**Trin 2.** Lad **τ** være 0, så vælger programmet den mindst mulige $\tau$, hvor ingen sektion får negativ tilføjet kapacitet. Eller skriv en ønsket $\tau$.
+
+$$R_kC_k = \tau\ \text{for alle sektioner}\qquad \text{DC-forhold} = \frac{R_n}{\sum R_i}\qquad \text{HF-forhold} = \frac{1/C_n}{\sum 1/C_i}$$
+
+**Trin 3.** Læs den ideelle tilføjede kapacitet, E-serie-værdien og den resulterende HF/DC-afvigelse.
+
+Eksempel: 9 MΩ med 1 pF over 1 MΩ med 20 pF giver $\tau$ = 20 µs. Den øverste sektion skal have 2,222 pF i alt, altså 1,222 pF ekstra. Med 1,2 pF fra E12 er afvigelsen −0,079 dB.
+
+**Trin 4 – Graf.** Grafen viser overføringen med E-serie-værdierne og med C1 for lille (underkompenseret: HF dæmpes mere, firkanter får afrundede forkanter) og for stor (overkompenseret: oversving) med procentfejlen fra **Fejl på C1 i plot**.
+
+> **TIP:** I praksis er den øverste kondensator en trimmer, som justeres med en firkantkalibrator.
+
+<a id="s6-7"></a>
+### 6.7 Effekttab & køling
+
+**Formål.** Finde effekten i en komponent og den resulterende junction-temperatur, og dimensionere kølepladen.
+
+| Gruppe | Felter |
+|---|---|
+| Effekttab | Kilde (lineær regulator, MOSFET eller fast effekt), V_in, V_out, I_last, I_Q (hvilestrøm), I_rms, R_DS(on) ved 25 °C, R_DS(on)-tempko., Effekt |
+| Termisk kæde | T_A, R_θJC, R_θCS (pasta/pad), R_θSA (køleplade), R_θJA (uden køleplade), T_J,max |
+
+**Trin 1.** Vælg **Kilde** og udfyld de tilhørende felter.
+
+$$\text{Lineær regulator: } P = (V_{in} - V_{out})I_{last} + V_{in}I_Q$$
+$$\text{MOSFET: } P = I_{rms}^2R_{DS(on)}(T_J),\quad R_{DS(on)}(T_J) = R_{DS(on),25}\bigl(1 + \alpha(T_J - 25\,^\circ\text{C})\bigr)$$
+
+**Trin 2.** Udfyld den termiske kæde fra databladet og kølepladens datablad.
+
+$$T_J = T_A + P(R_{\theta JC} + R_{\theta CS} + R_{\theta SA}) \qquad P_{max} = \frac{T_{J,max} - T_A}{R_{\theta JA}}$$
+$$R_{\theta SA,max} = \frac{T_{J,max} - T_A}{P} - R_{\theta JC} - R_{\theta CS}$$
+
+**Trin 3.** Læs $T_J$ med og uden køleplade, $P_{max}$ uden køleplade og største $R_{\theta SA}$. For MOSFET'en løses ligningen eksakt, fordi tabet stiger med temperaturen. Hvis $\alpha I^2 R\,R_\theta \ge 1$, findes ingen ligevægt, og programmet melder **termisk løbskhed**.
+
+Eksempel: 12 V til 5 V ved 0,5 A og 5 mA hvilestrøm giver 3,56 W. Med 3 + 0,5 + 10 K/W (i alt 13,5 K/W) og $T_A$ = 50 °C bliver $T_J$ = 98,1 °C (programmet: 98,06 °C). Uden køleplade (50 K/W) ville $T_J$ være 228 °C, så kølepladen er nødvendig; den må højst være 17,57 K/W (programmet: 17,567 K/W).
+
+**Graf:** $T_J$ over effekt med og uden køleplade sammen med $T_{J,max}$ og arbejdspunktet. Til pulserende last med termisk tidskonstant bruges termikken i Modul 3 ([7.3](#s7-3)).
+
+<a id="s6-8"></a>
+### 6.8 Batterilevetid
+
+**Formål.** Hurtigt overslag over levetiden for en enhed med én aktiv tilstand og én sleep-tilstand.
+
+| Gruppe | Felter |
+|---|---|
+| Batteri | Kemi, Kapacitet, Udnyttelse (derating) |
+| Last | I_aktiv, t_aktiv, I_sleep, t_sleep |
+
+**Trin 1.** Vælg kemi og skriv kapacitet og udnyttelse (fx 85 %).
+**Trin 2.** Skriv strøm og varighed for aktiv og sleep.
+**Trin 3.** Læs gennemsnitsstrøm og levetid:
+
+$$I_{avg} = \frac{I_a t_a + I_s t_s}{t_a + t_s} \qquad \text{Levetid} = \frac{C\cdot\text{udnyttelse}}{I_{avg}}$$
+
+Eksempel: 1000 mAh med 85 % udnyttelse, 20 mA i 1 s og 10 µA i 59 s giver $I_{avg}$ = 343,2 µA og 2477 timer (103 dage). Programmet: 343,17 µA og 2476,9 h.
+
+> **BEMÆRK:** Batteriværktøjet er et hurtigestimat uden temperatur og selvafladning. Til flere tilstande, regulator, temperatur og selvafladning bruges Modul 11 ([7.11](#s7-11)).
+
+<a id="s6-9"></a>
+### 6.9 RC-tid & NE555
+
+**Formål.** RC-opladning til en tærskel, Schmitt-trigger-oscillator og NE555 i astabil og monostabil drift.
+
+| Gruppe | Felter |
+|---|---|
+| RC-led | R, C, V_CC, Startspænding V_0, Tærskel V_th, Schmitt V_T+, Schmitt V_T− |
+| NE555 | Funktion (astabil/monostabil), Frekvens, Duty cycle (> 50 %), Pulsvarighed, C, V_CC, E-serie for R |
+
+**Trin 1 – RC-tid.**
+
+$$V_C(t) = V_{CC} + (V_0 - V_{CC})e^{-t/\tau},\quad \tau = RC$$
+$$t_{op} = \tau\ln\frac{V_{CC} - V_0}{V_{CC} - V_{th}} \qquad t_{af} = \tau\ln\frac{V_{CC}}{V_{th}}$$
+
+Tabellen viser desuden $1\tau$–$5\tau$ (63,2 % til 99,3 % af springet).
+
+**Trin 2 – Schmitt-oscillator.**
+
+$$t_H = \tau\ln\frac{V_{CC} - V_{T-}}{V_{CC} - V_{T+}} \qquad t_L = \tau\ln\frac{V_{T+}}{V_{T-}}$$
+
+**Trin 3 – NE555.** Vælg **Funktion**. Det ideelle 555 skifter ved 1/3 og 2/3 af $V_{CC}$.
+
+$$\text{Astabil: } t_H = \ln2\,(R_A + R_B)C,\quad t_L = \ln2\,R_BC,\quad f = \frac{1}{t_H + t_L} \qquad \text{Monostabil: } t = \ln3\,RC \approx 1{,}1\,RC$$
+
+Programmet beregner $R_A$ og $R_B$ for den ønskede frekvens og duty cycle (over 50 %, fordi kondensatoren lader gennem $R_A + R_B$), afrunder til E-serie og viser den faktiske frekvens og duty cycle. Grafen viser $V_C(t)$ og udgangen. Den første periode efter tænd er længere, fordi kondensatoren starter fra 0 V.
+
+Eksempel: astabil 1 kHz, 60 %, 10 nF, E96 giver ideelt $R_A$ = 28,85 kΩ og $R_B$ = 57,71 kΩ. Programmet vælger 28,7 kΩ / 57,6 kΩ, hvilket giver 1,0026 kHz og 59,97 %.
+
+> **TIP:** CMOS-555, diode over $R_B$ (duty under 50 %) og SPICE-eksport findes i Modul 9 ([7.9](#s7-9)).
+
+<a id="s6-10"></a>
+### 6.10 Kabelfald
+
+**Formål.** Beregne spændingsfaldet i et kabel og finde det mindste tværsnit for et tilladt fald.
+
+| Gruppe | Felter |
+|---|---|
+| Kabel | Leder (Cu/Al), System (DC, 1-faset, 3-faset), Ledertemperatur, Længde (én vej), Strøm, Tværsnit angives (mm² eller AWG), Tværsnit, AWG, Kildespænding |
+| Syntese | Største fald angives (V eller %), Største ΔV |
+
+**Trin 1.** Vælg leder og system, og skriv temperatur, længde én vej og strøm.
+
+$$\rho(T) = \rho_{20}\bigl(1 + \alpha(T - 20\,^\circ\text{C})\bigr)$$
+
+| Leder | $\rho_{20}$ | $\alpha$ |
+|---|---|---|
+| Cu | 17,241 nΩ·m | 0,00393 /K |
+| Al | 28,264 nΩ·m | 0,00403 /K |
+
+$$\text{DC og 1-faset: } \Delta V = \frac{2LI\rho}{A} \qquad \text{3-faset (linje-linje): } \Delta V = \frac{\sqrt3\,LI\rho}{A}$$
+
+**Trin 2.** Angiv tværsnittet og læs faldet.
+
+**Trin 3 – Syntese.** Angiv det største fald i volt eller procent af kildespændingen. Programmet finder det mindste tværsnit og runder op til næste standardtværsnit efter IEC 60228 (0,5–630 mm²) og til nærmeste AWG.
+
+Eksempel: kobber ved 20 °C, 10 m, 5 A og 1,5 mm² giver 1,149 V fald (programmet: 1,1494 V). For højst 3 % af 24 V kræves 2,395 mm² (programmet: 2,3946 mm²), altså 2,5 mm² eller AWG 13.
+
+> **BEMÆRK:** Beregningen er rent resistiv. For lange AC-kabler med stor strøm skal reaktansen også med.
+
+<a id="s6-11"></a>
+### 6.11 Passive filtre
+
+**Formål.** Designe 1. ordens RC- og RL-filtre og 2. ordens LC-filtre (lavpas og højpas) med indkøbbare værdier.
+
+| Felt | Betydning |
+|---|---|
+| Type | RC, RL eller LC; lavpas eller højpas |
+| f_c (RC/RL) / f0 (LC) | Knækfrekvens eller resonansfrekvens |
+| Q (kun LC) | Kvalitetsfaktor for serie-R-L-C |
+| Fast komponent | Den komponent, du vælger værdien af; de andre beregnes |
+| E-serie R / C / L | Serie for hver komponenttype |
+
+**Trin 1.** Vælg type og skriv $f_c$ (eller $f_0$ og $Q$).
+**Trin 2.** Vælg den faste komponent og skriv dens værdi. Teksten under feltet siger, hvilke komponenter der beregnes (fx "Fast komponent = C; R beregnes.").
+**Trin 3.** Læs ideel og E-serie-værdi, den faktiske −3 dB-frekvens og fasen dér, og se Bode-plottet med amplitude og fase for begge.
+
+$$\text{RC: } f_c = \frac{1}{2\pi RC} \qquad \text{RL: } f_c = \frac{R}{2\pi L} \qquad \text{LC: } f_0 = \frac{1}{2\pi\sqrt{LC}},\ Q = \frac{\sqrt{L/C}}{R},\ \zeta = \frac{1}{2Q}$$
+
+| Eksempel | Forventet | Programmet |
+|---|---|---|
+| RC, 1 kHz, C = 10 nF | R = 15,915 kΩ | 15,915 kΩ → 15,8 kΩ (E96), $f_c$ 1,0073 kHz, −45,00° |
+| LC, 1 kHz, Q = 0,7071, C = 10 nF | L = 2,533 H, R = 22,51 kΩ, $f_{-3dB} = f_0$ | 2,533 H, 22,508 kΩ, 999,99 Hz |
+
+Med $Q$ = 0,7071 (Butterworth) ligger −3 dB-frekvensen præcis ved $f_0$.
+
+> **BEMÆRK:** Filtrene regnes med ideel kilde og ubelastet udgang. Til aktive filtre af højere orden bruges Modul 1 ([7.1](#s7-1)).
 
 ---
 
-### 6.6 Modul 6: RF, impedanstilpasning og link budget
+<a id="kap7"></a>
+## 7. Betjeningsmanual: Modul 1 til Modul 12
 
-**Formål:** Dimensionering af RF-tilpasningsnetværk, transmissionsstrækninger og modtagerkæder. Modulet omfatter tre faner:
+Alle moduler er bygget ens: indtastning i venstre kolonne (grupperet i rammer), resultater og grafer til højre og under-faner øverst. Hvert afsnit herunder beskriver formål, under-faner, felter, en trin-for-trin-arbejdsgang, formlerne, grafer og eksport. Verifikationstallene står samlet i [kapitel 10](#kap10), og begrænsningerne i [kapitel 11](#kap11).
 
-1. **Impedanstilpasning:**
-   * Konjugeret tilpasning ($Z_{\text{in}} = Z_S^*$) mellem kompleks kilde $Z_S$ og kompleks last $Z_L$ ved hjælp af L-, Pi- og T-netværk.
-   * L-netværk beregner samtlige fysisk mulige løsninger (op til fire) og vælger automatisk lavpas- eller højpasvariant efter brugerens ønske. Pi- og T-netværk dimensioneres ud fra belastet $Q > Q_{\min}$ via virtuel modstand.
-   * Komponenter kan afrundes til valgt E-serie med angivelse af afvigelse. Frekvensrespons (transducer-forstærkning $G_T$ og $\vert{}\Gamma\vert{}$) beregnes for både ideelle og E-serie-værdier inkl. spole- og kondensator-$Q$, $-3\text{ dB}$-båndbredde, indsætningstab, returtab og VSWR.
-   * Interaktivt **Smith-diagram**, der viser tilpasningsvejen fra $Z_L$ til $Z_S^*$ ved $f_0$ samt $Z_{\text{in}}(f)$ over frekvens.
-2. **Link budget:**
-   * Beregner EIRP, fri-rums-dæmpning (Friis), log-afstandsmodel og to-stråle-model inkl. overgangsafstand, øvrige systemtab, modtaget effekt, systemstøjtemperatur, støjgulv, SNR, $E_b/N_0$, følsomhed, fade margin, maksimal rækkevidde ved krævet margin samt radius for 1. Fresnel-zone.
-   * Støjtallet (NF) kan overføres direkte fra kaskadefanen.
-3. **Kaskadeanalyse:**
-   * Redigerbar tabel med op til 10 RF-trin (forstærkning $G$, støjtal NF og OIP3).
-   * Beregner samlet forstærkning, akkumuleret støjtal (Friis), støjtemperatur, IIP3/OIP3, det enkelte trins bidrag til samlet støj og intermodulation, MDS, følsomhed og SFDR.
-   * Viser niveaudiagram for en to-tone-test (nyttesignal, støjgulv og IM3 efter hvert trin).
+<a id="s7-1"></a>
+### 7.1 Modul 1: Op-amp & aktive filtre
+
+**Formål.** Gå fra en filterspecifikation til et færdigt aktivt filter med E-serie-værdier, analysere det realiserede kredsløb, lave en toleranceanalyse og eksportere netliste, stykliste og digitale biquad-koefficienter. Desuden et bibliotek med 13 klassiske op-amp-koblinger.
+
+**Under-faner:** *Aktiv filtersyntese* og *Op-amp applikationsbibliotek*. Resultatfanerne for filtret er *Bode*, *Group delay*, *Step-respons*, *Pol/nul*, *Trin & komponenter* og *Rapport*.
+
+#### 7.1.1 Funktioner
+
+- Filtre: lavpas, højpas, båndpas og båndstop. Typer: Butterworth, Chebyshev I, Bessel, Invers Chebyshev og Elliptisk. Ordenen kan sættes manuelt eller beregnes ud fra specifikationen.
+- Topologier: Sallen-Key, MFB, inverterende 1. orden, KHN state-variable, Tow-Thomas og Twin-T notch (med bootstrap-Q).
+- Komponentværdier: lås C eller lås R, og afrund til den valgte E-serie. Q-sortering og fordeling af gain over trinene.
+- Analyse: komponentværdierne simuleres i en MNA-løser, med ideel op-amp eller GBW-model. Der vises Bode-plot, group delay, step-respons og pol/nul-diagram.
+- Monte Carlo: uniform eller gaussisk fordeling, vist som envelope i Bode-plottet.
+- Eksport: SPICE (.cir med op-amp-subkredsløb), BOM, C-header med digitale biquads (standard- og CMSIS-format) og JSON-projektfil.
+- Op-amp-bibliotek med 13 standardkoblinger: inverterende, ikke-inverterende, summerende, differens, instrumenteringsforstærker, TIA, current-sense, Howland, præcisionsensretter, peak-detektor, komparator med hysterese, støjberegning og Riso-stabilisering.
+
+#### 7.1.2 Felter i Aktiv filtersyntese
+
+| Gruppe | Felter |
+|---|---|
+| Filterspecifikation | Filtertype, Approksimation, Knækfrekvens f_c, Centerfrekvens f_0, Båndbredde BW, Pasbånd-ripple, Stopbånd-dæmpning, Pasbånd-gain, orden |
+| Realisering | Topologi, Notch-realisering, Lås komponent, C-basisværdi, R-basis / gain-R, E-serie for C, Automatisk Q-sortering (lav Q først) |
+| Op-amp | GBW, A_OL (DC), Slew rate, Signalamplitude, Medtag GBW/A_OL i realiseret kurve |
+| Monte Carlo toleranceanalyse | R-tolerance, C-tolerance, Gauss-fordeling (3σ = tolerance), Vis MC-kurver i Bode-plot, antal iterationer, knappen **Kør Monte Carlo** |
+| Plot og firmware | Automatisk frekvensområde, Start-frekvens, Stop-frekvens, Samplerate (C-header) |
+
+Modstandene afrundes til den globale E-serie fra værktøjslinjen; kondensatorserien vælges i **E-serie for C**.
+
+#### 7.1.3 Arbejdsgang trin for trin
+
+**Trin 1 – Filtertype og approksimation.** Vælg lavpas, højpas, båndpas eller båndstop, og vælg approksimation:
+
+| Approksimation | Pasbånd | Stopbånd | Typisk brug |
+|---|---|---|---|
+| Butterworth | Maksimalt flad | Monoton, 20·n dB/dekade | Generelt, anti-aliasing |
+| Chebyshev I | Ripple (angives i dB) | Monoton, stejlere end Butterworth | Skarp overgang, hvor ripple accepteres |
+| Bessel | Flad group delay | Langsom | Pulser og step uden oversving |
+| Invers Chebyshev | Flad | Ripple med nulpunkter, mindste dæmpning angives | Skarp overgang uden pasbåndsripple |
+| Elliptisk (Cauer) | Ripple | Ripple med nulpunkter | Stejlest mulige overgang for en given orden |
+
+$$\text{Butterworth: } |H(j\omega)|^2 = \frac{1}{1 + (\omega/\omega_c)^{2n}} \qquad \text{Chebyshev I: } |H(j\omega)|^2 = \frac{1}{1 + \varepsilon^2T_n^2(\omega/\omega_c)},\ \varepsilon = \sqrt{10^{R/10} - 1}$$
+
+Filtret designes som en normaliseret lavpas-prototype (1 rad/s) og transformeres til den ønskede type og frekvens. Bessel og invers Chebyshev normaliseres, så −3 dB-punktet ligger ved den angivne knækfrekvens. Det elliptiske filter beregnes med Landen-transformationen og Jacobis elliptiske funktioner (Orfanidis' metode).
+
+**Trin 2 – Frekvenser og orden.** Skriv $f_c$ (eller $f_0$ og BW for båndpas/båndstop). Sæt ordenen manuelt, eller lad programmet beregne den ud fra ripple, stopbåndsfrekvens og krævet stopbåndsdæmpning. For båndpas og båndstop gælder ordenen prototypen, så kredsløbet får dobbelt så mange poler.
+
+**Trin 3 – Topologi.** Polerne deles i 1. og 2. ordens sektioner, og hver sektion realiseres i den valgte topologi:
+
+| Topologi | Sektioner | Egenskaber |
+|---|---|---|
+| Sallen-Key | LP1, HP1, LP2, HP2 | Ikke-inverterende, få komponenter. Forstærkning via R_f/R_g, gain under 1 via indgangsdeler. Følsom over for gain ved høj Q |
+| MFB (Multiple Feedback) | LP1, HP1, LP2, HP2, BP2 | Inverterende, god til høj Q og båndpas (Deliyannis-Friend). Lav følsomhed |
+| 1. orden inverterende | LP1, HP1 | Bruges til den reelle pol i ulige ordener |
+| KHN state-variable | LP2, HP2, BP2, Notch | Tre op-amps, uafhængig indstilling af f0 og Q. Notch via udgangssummer |
+| Tow-Thomas | LP2, BP2 direkte, HP2 og Notch via summer | Robust biquad med lav følsomhed, god til høj Q |
+| Twin-T | Notch | Passivt T-netværk med bootstrap for justerbar Q |
+
+$$\text{Sallen-Key LP2: } \omega_0 = \frac{1}{\sqrt{R_1R_2C_1C_2}},\quad Q = \frac{\sqrt{R_1R_2C_1C_2}}{C_2(R_1 + R_2)} \qquad \text{MFB LP2: } H_0 = -\frac{R_2}{R_1},\ \omega_0 = \frac{1}{\sqrt{R_2R_3C_1C_2}}$$
+
+**Trin 4 – Komponenter.** Vælg **Lås komponent**. Med Lås C vælges kondensatorerne fra E-serien først, og modstandene beregnes; med Lås R er det omvendt. Lås C er normalt bedst, fordi kondensatorer fås i grovere serier. Slå **Automatisk Q-sortering** til: så placeres 1. ordens sektionen først og derefter 2. ordens sektionerne efter stigende Q, hvilket mindsker risikoen for klipning i de tidlige trin. Den samlede forstærkning fordeles ligeligt i dB over trinene.
+
+**Trin 5 – Op-amp.** Skriv GBW, $A_{OL}$ og slew rate, og slå **Medtag GBW/A_OL i realiseret kurve** til for at se, hvor meget en langsom op-amp flytter polerne.
+
+$$A(s) = \frac{A_{OL}}{1 + s\,A_{OL}/(2\pi\,\text{GBW})}$$
+
+> **TIP:** En tommelfingerregel for Sallen-Key er $\text{GBW} > 100\,Q^2f_0$.
+
+**Trin 6 – Læs resultaterne.** *Trin & komponenter* viser hver komponent med ideel og afrundet værdi. *Bode*, *Group delay*, *Step-respons* og *Pol/nul* viser det realiserede kredsløb, beregnet med kompleks MNA-analyse af de faktiske komponentværdier. *Rapport* samler alt i tekst.
+
+**Trin 7 – Monte Carlo.** Skriv R- og C-tolerance, vælg uniform eller gaussisk fordeling (toleransen som 3σ), og tryk **Kør Monte Carlo** (standard 200 kørsler). Spredningen vises som en envelope om Bode-kurven.
+
+> **BEMÆRK:** Ligger envelope-kurven uden for specifikationen, så vælg en finere E-serie, en anden topologi eller lavere Q pr. trin.
+
+**Trin 8 – Digitalisering.** Skriv **Samplerate (C-header)** (standard 48 kHz). Modulet laver en digital tvilling med den bilineære transformation og frekvens-prewarp ved knæk- eller centerfrekvensen. Hver analog sektion bliver en biquad.
+
+$$s = \frac2T\frac{z-1}{z+1},\qquad \omega_a = \frac2T\tan\frac{\omega_dT}{2}$$
+$$y[n] = b_0x[n] + b_1x[n-1] + b_2x[n-2] - a_1y[n-1] - a_2y[n-2]$$
+
+| Array i headeren | Format | Brug |
+|---|---|---|
+| `FILTER_SOS` | `{b0, b1, b2, a1, a2}` | Egen implementering efter formlen ovenfor |
+| `FILTER_SOS_CMSIS` | `{b0, b1, b2, -a1, -a2}` | `arm_biquad_cascade_df1_f32` i CMSIS-DSP, som forventer a-koefficienterne med modsat fortegn |
+
+> **ADVARSEL:** Koefficienterne skrives kun, hvis samplingfrekvensen er mere end dobbelt så høj som filtrets højeste relevante frekvens. Ellers skriver headeren en kommentar i stedet.
+
+**Trin 9 – Eksport.** `Ctrl+E` (SPICE med op-amp-makromodel), **BOM CSV/MD** og `Ctrl+H` (C-header). Se eksemplerne i [kapitel 9](#kap9).
+
+> **BEMÆRK:** En notch er et båndstopfilter med smal båndbredde og realiseres med Twin-T eller med en biquad (KHN eller Tow-Thomas). Fliege-notch er ikke implementeret (se [11.1](#s11-1)).
+
+#### 7.1.4 Op-amp applikationsbibliotek
+
+**Trin 1.** Vælg **Applikation** blandt de 13 koblinger.
+**Trin 2.** Skriv op-amp-parametrene (GBW, slew rate, $A_{OL}$, offset, bias-strøm og støj) og kredsløbets komponenter. Modstandene afrundes til den globale E-serie.
+**Trin 3.** Læs forstærkning, noise gain, båndbredde, effektbåndbredde, fejl fra offset og bias samt en kort forklaring af formlen.
+
+| Kobling | Hovedformel |
+|---|---|
+| Inverterende | $V_{out} = -(R_f/R_{in})V_{in}$, noise gain $1 + R_f/R_{in}$ |
+| Ikke-inverterende | $V_{out} = (1 + R_f/R_g)V_{in}$ |
+| Summerende | $V_{out} = -R_f\sum V_i/R_i$ |
+| Differens | $V_{out} = (R_2/R_1)(V_2 - V_1)$ ved R1/R2-matching |
+| Instrumenteringsforstærker | $G = (1 + 2R/R_G)(R_3/R_2)$ |
+| TIA (transimpedans) | $V_{out} = -IR_f$, $C_f \approx \sqrt{C_{in}/(2\pi R_f\,\text{GBW})}$ for 45° fasemargin |
+| Current-sense | $V_{out} = I R_{shunt} G$ |
+| Howland-strømkilde | $I_{out} = V_{in}/R$ (med matchede modstande) |
+| Præcisionsensretter | Halvbølge med to dioder i tilbagekoblingen |
+| Peak-detektor | Diode og holdekondensator, droop $= I_{lækage}/C$ |
+| Komparator med hysterese | $V_{T\pm}$ fra positiv tilbagekobling |
+| Støjberegning | $e_n$, $i_n$ og $4kTR$ integreret over båndet med lukket-sløjfe-båndbredden |
+| R_iso-stabilisering | Nul ved $f_z = 1/(2\pi R_{iso}C_L)$ genvinder fasemargin med kapacitiv last |
+
+$$f_{-3dB} \approx \frac{\text{GBW}}{\text{noise gain}} \qquad f_p = \frac{SR}{2\pi V_{out,pk}}$$
+
+> **TIP:** Noise gain og ikke signalforstærkningen bestemmer båndbredde, offset-fejl og støj. En inverterende forstærker med gain −1 har noise gain 2.
+
+<a id="s7-2"></a>
+### 7.2 Modul 2: High-Speed PCB & SI
+
+**Formål.** Kontrolleret impedans, tab og S-parametre, timing og skew, strømbæreevne, vias og planare spoler. Modulet regner med lukkede formler, som er kalibreret mod en indbygget 2D-feltløser, og kan altid kontrollere resultatet med feltløseren.
+
+**Under-faner:** *Impedans*, *Tab & S-parametre*, *Timing & skew*, *Strøm (IPC-2152)*, *Vias* og *Spiralspole*. Længdeenheden vælges øverst; kobber, solder mask og ruhed angives i µm (1 oz/ft² = 34,8 µm).
+
+#### 7.2.1 Impedans
+
+- Strukturer: microstrip, embedded microstrip, stripline, asymmetrisk stripline, edge-coupled (microstrip og stripline), broadside-coupled stripline og GCPW. Viser Z0/Zdiff, Z0e/Z0o, εeff og ps/mm.
+- Lukkede formler: Hammerstad-Jensen med Kirschning-Jansen-dispersion, Wheeler-stripline og Kirschning-Jansen til koblet microstrip. Koblet stripline bruger Cohn, og GCPW bruger konform afbildning. De er kalibreret mod feltløseren.
+- Knappen **Kør 2D feltløser** løser tværsnittet numerisk. Broadside bruger altid feltløseren.
+- Solder mask, kobberruhed (Hammerstad, Groisse, Huray) og syntese af bredden ud fra målimpedansen.
+
+| Gruppe | Felter |
+|---|---|
+| Struktur og geometri | Struktur, banebredde, afstand, H, H2 (mellem/over baner), Kobbertykkelse T |
+| Dielektrikum og leder | eps_r (ved f_ref), tan δ (ved f_ref), Referencefrekvens, Djordjevic-Sarkar bredbåndsmodel, Ledningsevne σ |
+| Solder mask | Solder mask over banen, Tykkelse, eps_r (mask) |
+| Kobberruhed | Model, RMS-ruhed Rq, Huray kugleradius, Huray overfladeforhold |
+| Syntese | Mål-Z (Z0 / Zdiff), knapperne **Find banebredde for mål-Z** og **Kør 2D feltløser** |
+
+**Trin 1.** Vælg **Struktur** og skriv geometrien fra fabrikantens stackup.
+**Trin 2.** Skriv materialedata: $\varepsilon_r$ og $\tan\delta$ ved referencefrekvensen. Slå Djordjevic-Sarkar til for en kausal bredbåndsmodel.
+**Trin 3.** Slå solder mask til for microstrip, hvis banen er dækket; den sænker impedansen nogle få ohm.
+**Trin 4.** Læs $Z_0$ eller $Z_{diff}$, $Z_{0e}$/$Z_{0o}$, $\varepsilon_{eff}$ og udbredelsesforsinkelsen:
+
+$$t_{pd} = \frac{\sqrt{\varepsilon_{eff}}}{c_0} \qquad Z_{diff} = 2Z_{0o}$$
+
+**Trin 5.** Skriv **Mål-Z** og tryk **Find banebredde for mål-Z**. Syntesen løser den lukkede formel numerisk (for differentielle par også afstanden).
+**Trin 6.** Tryk **Kør 2D feltløser** som kontrol. Feltløseren løser Laplace-ligningen på et ikke-uniformt gitter med SOR, tæt ved lederkanterne, og finder kapacitansen pr. længde med og uden dielektrikum:
+
+$$Z_0 = \frac{1}{c_0\sqrt{C\,C_{luft}}} \qquad \varepsilon_{eff} = \frac{C}{C_{luft}}$$
+
+For koblede linjer løses både lige og ulige tilstand. Feltløseren konvergerer inden for ca. 0,3 %. Nøjagtigheden af de lukkede formler mod feltløseren står i [10.2](#s10-2).
+
+> **BEMÆRK:** Feltløseren er kvasistatisk og tager ikke højde for dispersion ved meget høje frekvenser; det gør de lukkede formler for microstrip. Fabrikantens stackup-værktøj kender de faktiske materialer og ætsefaktoren, så brug programmets værdi som startpunkt og bestil en impedanskontrolleret stackup.
+
+#### 7.2.2 Tab & S-parametre
+
+Leder- og dielektrisk tab i dB/in op til 20 GHz. Ledertabet bruger Wheelers inkrementelle induktans med skin-effekt og ruhed. Dielektrikum bruger Djordjevic-Sarkar eller konstant tanδ. S21/S11 beregnes med RLGC → ABCD; differentielle par bruger odd-mode mod Zref/2.
+
+**Trin 1.** Skriv **Start-frekvens**, **Stop-frekvens**, linjelængde og **Referenceimpedans** i gruppen *Linje og sweep*.
+**Trin 2.** Vælg ruhedsmodel (Hammerstad, Groisse eller Huray) under Impedans-fanen.
+**Trin 3.** Læs tabskurverne og S21/S11.
+
+$$\delta = \sqrt{\frac{\rho}{\pi f\mu_0}} \qquad \alpha_d \approx \frac{\pi f\sqrt{\varepsilon_{eff}}\tan\delta}{c_0}\ \text{(Np/m)} \qquad K_{Hammerstad} = 1 + \frac2\pi\arctan\!\left(1{,}4\left(\frac{\Delta}{\delta}\right)^2\right)$$
+
+En 50 Ω FR-4-microstrip har ved 10 GHz ca. 0,28 dB/in ledertab og 0,62 dB/in dielektrisk tab.
+
+#### 7.2.3 Timing & skew
+
+Fiber weave skew beregnes med Lichtenecker-blanding og rotationsvinkel. Meander-designeren giver antal U-sving og koblingsfejl.
+
+**Trin 1 – Fiber weave skew.** Skriv $\varepsilon_r$ for glas (E-glas) og harpiks, glasandelen over et bundt og over et vindue, routingvinklen mod vævet og bitperioden (UI).
+
+$$\ln\varepsilon_{r,eff} = v\ln\varepsilon_{r,glas} + (1-v)\ln\varepsilon_{r,harpiks}$$
+
+Programmet viser skew mellem benene og hvordan en rotation (fx 10°) midler effekten.
+
+**Trin 2 – Serpentine / meander.** Skriv den længde, der skal tilføjes, og meanderens geometri. Programmet giver antal U-sving og forsinkelsesfejlen fra koblingen mellem benene.
+
+> **TIP:** Hold afstanden mellem meanderens ben mindst 3–4 gange højden over planet. Skew i et differentielt par omdanner differential-mode til common-mode og øger udstrålingen (se [7.4](#s7-4)).
+
+#### 7.2.4 Strøm (IPC-2152)
+
+Grundformlen fra Brooks & Adam (2015), korrigeret for printtykkelse, kobbervægt, afstand til plan, substrat (FR-4, Rogers, PTFE, IMS, Al₂O₃) og luft/vakuum. Desuden ΔV, I²R-tab og Onderdonk fusing-strøm. IPC-2221 vises til sammenligning.
+
+| Gruppe | Felter |
+|---|---|
+| Leder | Strøm, Kobbervægt, Lag (ydre/indre), bredde og længde |
+| Print og omgivelser | Substrat, k lateral, k gennem tykkelse, Kobberplan under banen, Planets kobbervægt, Omgivelse (luft/vakuum), Emissivitet (vakuum), Omgivelsestemperatur |
+| Dimensionering | Tilladt temperaturstigning, Fusing-tid (Onderdonk) |
+
+**Trin 1.** Skriv strøm, kobbervægt og lag.
+**Trin 2.** Vælg substrat og omgivelse, og angiv om der er et kobberplan under banen (det sænker temperaturen markant).
+**Trin 3.** Skriv den tilladte temperaturstigning, og læs den krævede bredde, $\Delta V$, $I^2R$-tab og fusing-strømmen.
+
+$$\text{IPC-2221: } I = k\,\Delta T^{0{,}44}A^{0{,}725}\quad (A\ \text{i mil}^2,\ k = 0{,}048\ \text{ydre},\ 0{,}024\ \text{indre})$$
+
+Kontrol: 5 A, 100 mil og 1 oz giver 19,98 °C med grundformlen. IPC-2221 er typisk mere konservativ for indre lag.
+
+#### 7.2.5 Vias
+
+L, C, resonans og TDR-impedans. Desuden stub-|S21|, antipad, stitching-afstand (λ/20), via-arrays (Grover gensidig induktans) og termiske vias.
+
+**Trin 1.** Skriv via-geometrien (bor, pad, antipad, længde, stub), plating-tykkelse, $\varepsilon_r$ og fyld.
+**Trin 2.** Skriv linjens $Z_0$, den højeste frekvens og strømmen pr. via i gruppen *Array, signal og stitching*.
+**Trin 3.** Læs induktans, kapacitans, resonans, TDR-impedans, stub-dæmpning, anbefalet stitching-afstand og den termiske modstand.
+
+$$L_{via} = 2\cdot10^{-7}\,h\left(\ln\frac{4h}{d} + 1\right)\ \text{H}\quad (h, d\ \text{i meter; Johnson og Graham})$$
+
+#### 7.2.6 Spiralspole
+
+Cirkulær, kvadratisk og hexagonal. L beregnes med Mohan og Wheeler, Q med skin-effekt, og SRF ud fra kapacitansen til planet.
+
+**Trin 1.** Vælg **Form**, skriv **Vindinger n**, ydre og indre diameter, banebredde, afstand og kobbervægt.
+**Trin 2.** Skriv **Arbejdsfrekvens** og $\varepsilon_r$.
+**Trin 3.** Læs $L$, $Q$ og SRF.
+
+$$L = \frac{\mu_0n^2d_{avg}c_1}{2}\left(\ln\frac{c_2}{\rho} + c_3\rho + c_4\rho^2\right),\qquad \rho = \frac{d_{ud} - d_{ind}}{d_{ud} + d_{ind}}$$
+
+#### 7.2.7 Eksport
+
+SPICE-netlisten har linjen som RLGC-stige med 20 sektioner pr. bølgelængde ved fmax. R, L, G og C er fastfrosset ved referencefrekvensen. Den kører i både ngspice og LTspice. C-header indeholder `EE_PCB_*`-defines.
+
+<a id="s7-3"></a>
+### 7.3 Modul 3: PDN & Power Electronics
+
+**Formål.** Hele vejen fra strømforsyningens effekttrin og regulering til forsyningsnettet på printet og den termiske dimensionering.
+
+**Under-faner:** *PDN*, *SMPS-effekttrin*, *Kompensation*, *RC-snubber* og *Termik*.
+
+#### 7.3.1 PDN
+
+Z_target = VDD · ripple% / ΔI. Op til 12 kondensatorbanker i en redigerbar tabel (antal, C, ESR, ESL, monteringsinduktans) med SRF pr. bank. VRM-model (R + L). Plan-par som lumped kapacitans eller som kavitetsmodel (Okoshi/Lei dobbeltsum med dielektrisk tab og kobbertab), der giver cavity-resonanserne f_mn i Z(f). Plot af |Z| op til 1 GHz med Z_target, de enkelte banker og planet. Antiresonanstoppe og bånd, hvor Z_target overskrides, listes.
+
+| Gruppe | Felter |
+|---|---|
+| Målimpedans | Forsyning VDD, Tilladt ripple, Transientstrøm ΔI |
+| Frekvens og VRM | f min, f max, VRM R_out, VRM L_out |
+| Strøm-/jordplan | Medtag plan-par, Kavitetsmodel (resonanser), Længde a, Bredde b, Afstand d, eps_r, tan δ, Kobbertykkelse, Port x, Port y, Port-bredde |
+| Visning | Vis de enkelte banker |
+| Tabel | Op til 12 banker: antal, C, ESR, ESL, L_mount |
+
+**Trin 1.** Skriv $V_{DD}$, tilladt ripple og transientstrømmen. Programmet regner målimpedansen:
+
+$$Z_{target} = \frac{V_{DD}\cdot\text{ripple\%}}{\Delta I}$$
+
+**Trin 2.** Skriv VRM'ens udgangsmodstand og -induktans.
+**Trin 3.** Udfyld kondensatortabellen. Programmet viser SRF for hver bank:
+
+$$\text{SRF} = \frac{1}{2\pi\sqrt{L_{total}C}},\qquad L_{total} = \text{ESL} + L_{mount}$$
+
+**Trin 4.** Slå **Medtag plan-par** til og eventuelt **Kavitetsmodel**, og skriv planets mål og portens placering. Kavitetsmodellen viser planets resonanser:
+
+$$f_{mn} = \frac{c_0}{2\sqrt{\varepsilon_r}}\sqrt{\left(\frac ma\right)^2 + \left(\frac nb\right)^2}$$
+
+**Trin 5.** Læs grafen $|Z(f)|$ med $Z_{target}$ som vandret linje, og tabellen med antiresonanstoppe og frekvensbånd, hvor målet overskrides. Tilføj eller flyt banker, til kurven ligger under målet.
+
+> **BEMÆRK:** I kavitetsmodellen sidder alle kondensatorer ved observationsporten. Spredningsinduktansen til kondensatorer, der står længere væk, skal lægges i L_mount.
+
+#### 7.3.2 SMPS-effekttrin
+
+Synkron buck, boost, inverterende buck-boost og flyback. L dimensioneres til CCM (ripple-forhold r ved værste Vin) eller DCM (faktor · L_krit), eller angives fast. For Vin min/nom/max beregnes tilstand (CCM/DCM), duty cycle med tab, I_L, ΔI, topstrøm, RMS for spole, kontakt, ensretter og kondensatorer, spændingsstress, ripple fra C, ESR og ESL, C_min/ESR_max/ESL_max og et tabsbudget. Flyback-omsætning kan beregnes ud fra D_max. Strømkurver vises for to perioder.
+
+| Gruppe | Felter |
+|---|---|
+| Topologi | Konverter, Dimensionér L, Ripple r = ΔI/I_L, DCM-faktor, Fast L (0 = auto) |
+| Spændinger og last | Vin min, Vin nominel, Vin max, \|Vout\|, Iout, Switchfrekvens |
+| Halvledere og spole | R_DS(on) kontakt, R_DS(on) synkron, Synkron ensretning (boost/bb/flyback), Diode V_f, Spole-DCR, Skiftetid t_r = t_f, Flyback Np/Ns (0 = auto), Flyback D ved Vin min |
+| Udgangskondensator | Cout, ESR, ESL, Mål ΔV (pk-pk) |
+
+**Trin 1.** Vælg **Konverter** og skriv spændinger, strøm og switchfrekvens.
+**Trin 2.** Vælg hvordan $L$ dimensioneres: CCM med ripple-forhold $r$, DCM med en faktor gange $L_{krit}$, eller fast $L$.
+**Trin 3.** Skriv halvleder- og spoledata for tabsbudgettet.
+**Trin 4.** Skriv udgangskondensatoren og den tilladte ripple.
+**Trin 5.** Læs tabellen for $V_{in}$ min/nom/max og strømkurverne.
+
+$$\text{Buck: } D = \frac{V_{out}}{V_{in}},\ \Delta I_L = \frac{(V_{in} - V_{out})D}{f_{sw}L} \qquad \text{Boost: } D = 1 - \frac{V_{in}}{V_{out}}$$
+$$\text{Buck-boost: } D = \frac{|V_{out}|}{V_{in} + |V_{out}|} \qquad \text{Flyback: } \frac{V_{out}}{V_{in}} = \frac{N_s}{N_p}\frac{D}{1-D}$$
+$$\Delta V \approx \frac{\Delta I}{8f_{sw}C} + \Delta I\cdot\text{ESR} + \text{ESL}\frac{di}{dt}$$
+
+> **BEMÆRK:** Ved den laveste last kan en buck gå i DCM, hvilket ændrer både duty cycle og overføringsfunktion. Se kolonnen *Tilstand* for hver $V_{in}$.
+
+#### 7.3.3 Kompensation
+
+Spændingsstyret PWM med Type II eller Type III (K-faktor, Venable). Plant-modeller: eksakt gennemsnitsmodel for buck, kanonisk model med højreplan-nul for boost/buck-boost/flyback i CCM og reduceret orden i DCM. Komponenterne kan afrundes til E-serie, og sløjfens f_c, fasemargin og forstærkningsmargin aflæses af den faktiske kurve.
+
+| Gruppe | Felter |
+|---|---|
+| Fejlforstærker | Kompensator (Type II/III), PWM-rampe V_ramp, Referencespænding, R1 (top i deler), Krydsning f_c (0 = auto), Ønsket fasemargin, Afrund til E-serie, E-serie for C |
+
+**Trin 1.** Effekttrinnet hentes fra fanen SMPS-effekttrin.
+**Trin 2.** Vælg Type II eller Type III, og skriv rampe, reference og $R_1$.
+**Trin 3.** Skriv $f_c$ (eller 0 for automatisk) og ønsket fasemargin.
+
+$$\varphi_{boost} = PM_{ønsket} - 90^\circ - \angle G_{plant}(f_c) \qquad K_{II} = \tan\left(\frac{\varphi_{boost}}{2} + 45^\circ\right) \qquad K_{III} = \tan^2\left(\frac{\varphi_{boost}}{4} + 45^\circ\right)$$
+
+I Type II placeres nulpunktet ved $f_c/K$ og polen ved $f_cK$. I Type III placeres et dobbelt nulpunkt ved $f_c/\sqrt K$ og en dobbelt pol ved $f_c\sqrt K$. Type II giver op til 90° fasehævning (én dominerende pol, fx DCM); Type III giver op til 180° og er nødvendig for en buck i CCM med LC-dobbeltpol.
+
+**Trin 4.** Slå **Afrund til E-serie** til og læs $f_c$, fasemargin og forstærkningsmargin af den faktiske sløjfekurve med de afrundede værdier.
+
+> **ADVARSEL:** Hold $f_c$ under en femtedel af $f_{sw}$ og, for boost og flyback, under en tredjedel af højreplan-nullet. Højreplan-nullet kan ikke kompenseres væk. Peak current mode er ikke modelleret.
+
+#### 7.3.4 RC-snubber
+
+L_p og C_p fra to målinger (f0 og f1 med kendt C_add) eller direkte. R_s = k_R · Z0, C_s = k_C · C_p, tab C_s·V²·f_sw, dæmpning fra polerne og en tidssimulering med og uden snubber.
+
+**Trin 1.** Vælg **Metode**: mål ringefrekvensen $f_0$ uden og $f_1$ med en kendt ekstra kondensator $C_{add}$, eller skriv $L_p$ og $C_p$ direkte.
+
+$$C_p = \frac{C_{add}}{(f_0/f_1)^2 - 1},\qquad L_p = \frac{1}{(2\pi f_0)^2C_p}$$
+
+**Trin 2.** Skriv den omskiftede spænding, switchfrekvensen og faktorerne $k_R$ og $k_C$.
+
+$$Z_0 = \sqrt{L_p/C_p},\quad R_s = k_RZ_0,\quad C_s = k_CC_p,\quad P = C_sV^2f_{sw}$$
+
+**Trin 3.** Læs dæmpningen og sammenlign tidssimuleringen med og uden snubber.
+
+#### 7.3.5 Termik
+
+T_J = T_A + P(R_θJC + R_θCS + R_θSA), krævet køleplade og maks. effekt. Pulserende last med 4-leds Foster-netværk (eksakt stationær topværdi for pulstog), Z_th-kurver for D = 0–0,5 og T_J(t).
+
+| Gruppe | Felter |
+|---|---|
+| Kontinuert last | Effekttab P, Omgivelse T_A, T_J,max, R_θJC, R_θCS (interface), R_θSA (køleplade) |
+| Transient: Foster-netværk J-C | Fire led med R og τ, Køleplade τ_SA |
+| Pulserende last | Pulseffekt P_pk, Pulsbredde t_p, Periode T |
+
+**Trin 1.** Udfyld den kontinuerte last og læs $T_J$, krævet køleplade og største effekt.
+**Trin 2.** Aflæs fire Foster-led fra databladets $Z_{th}$-kurve. Netværket består af de fire J-C-led (deres R normaliseres, så summen er $R_{\theta JC}$), $R_{\theta CS}$ som ren modstand og kølepladen med tidskonstanten $\tau_{SA}$.
+**Trin 3.** Skriv pulsen og læs den stationære topværdi, $Z_{th}$-kurverne og $T_J(t)$.
+
+$$Z_{th}(t) = \sum R_i\left(1 - e^{-t/\tau_i}\right) \qquad \Delta T_{J,pk} = P_{pk}\sum R_i\frac{1 - e^{-t_p/\tau_i}}{1 - e^{-T/\tau_i}}$$
+
+> **BEMÆRK:** At lægge Foster-led i serie er en tilnærmelse, fordi et Foster-netværk ikke har fysiske knuder. Den er god, når kølepladens tidskonstant er meget længere end komponentens, hvilket næsten altid gælder.
+
+#### 7.3.6 Eksport
+
+SPICE-netliste med PDN-netværket (I-kilde, V(pdn) = Z) og kompensatoren med ideel fejlforstærker. BOM med spole, C_out, kompensations- og snubberkomponenter (R3xx/C3xx). C-header med `EE_PDN_*`, `EE_SMPS_*` og `EE_THERM_*`.
+
+<a id="s7-4"></a>
+### 7.4 Modul 4: EMC, EMI & ESD
+
+**Formål.** Førsteordens EMC-estimater tidligt i forløbet, så designvalg kan sammenlignes, og ESD-beskyttelse kan dimensioneres.
+
+**Under-faner:** *Knæfrekvens*, *Udstråling*, *Crosstalk*, *Skærmning*, *Ferritperle*, *CM-drossel* og *ESD*.
+
+> **ADVARSEL:** Udstrålingsmodellerne erstatter ikke en måling i et akkrediteret EMC-laboratorium. Brug dem til at finde de største bidrag og til at vurdere margin, ikke til at erklære overensstemmelse.
+
+#### 7.4.1 Knæfrekvens
+
+f_knee = 0,5/t_r, båndbredde (0,35/t_r), kritisk længde og trapezspektrum med de to knæk (1/πτ og 1/πt_r) samt de enkelte harmoniske.
+
+**Trin 1.** Skriv stigetid (10–90 %), klokfrekvens, duty cycle og amplitude.
+**Trin 2.** Skriv $\varepsilon_{eff}$ og sporlængde.
+**Trin 3.** Læs knæfrekvens, båndbredde, kritisk længde og spektret.
+
+$$f_{knee} = \frac{0{,}5}{t_r} \qquad BW_{-3dB} \approx \frac{0{,}35}{t_r} \qquad l_{krit} \approx \frac{t_r}{6\,t_{pd}}$$
+$$f_1 = \frac{1}{\pi\tau} \qquad f_2 = \frac{1}{\pi t_r} \qquad |c_n| = 2A\frac{\tau}{T}\left|\text{sinc}\frac{n\pi\tau}{T}\right|\left|\text{sinc}\frac{n\pi t_r}{T}\right|$$
+
+Spektret er fladt op til første knæk, falder med 20 dB/dekade op til andet knæk og derefter med 40 dB/dekade. Et langsommere signal flytter andet knæk ned og sænker de høje harmoniske markant.
+
+#### 7.4.2 Udstråling
+
+Differential-mode-udstråling fra sløjfeareal (E = 263·10⁻¹⁶·f²·A·I/r) og common-mode fra kabel (antennelængde begrænset til λ/4). Kurven sammenlignes med CISPR 32 / FCC 15 klasse A og B, omregnet til den valgte måleafstand. Største tilladte CM-strøm og værste margin vises.
+
+| Gruppe | Felter |
+|---|---|
+| Kilde (trapezstrøm) | Strømamplitude I, Grundfrekvens, Duty cycle, Stigetid t_r |
+| Differential mode (sløjfe) | Sløjfeareal |
+| Common mode (kabel) | Kabellængde, Jordinduktans L_gnd, Antenneimpedans |
+| Grænseværdi | Standard (CISPR 32 / FCC 15), Klasse (A/B), Måleafstand, f min, f max |
+
+$$E_{DM} = 263\cdot10^{-16}\frac{f^2AI}{r}\ \text{V/m} \qquad E_{CM} = 1{,}257\cdot10^{-6}\frac{fLI_{CM}}{r}\quad (L \le \lambda/4)$$
+
+**Trin 1.** Beskriv kilden som en trapezstrøm.
+**Trin 2.** Skriv sløjfeareal og kabellængde.
+**Trin 3.** Vælg standard, klasse og måleafstand (omregning med $20\log(r_1/r_2)$).
+**Trin 4.** Læs værste margin og største tilladte CM-strøm.
+
+> **TIP:** Klasse B ligger ca. 10 dB under klasse A. Er den største tilladte CM-strøm få µA, så planlæg filtrering eller skærmning af kablerne fra starten.
+
+#### 7.4.3 Crosstalk
+
+NEXT og FEXT for koblet microstrip/stripline ud fra Lm/L og Cm/C (fra Modul 2's even/odd-impedanser). Kurve over afstand/bredde fra 0,25 til 6.
+
+**Trin 1.** Vælg struktur og skriv banebredde W, gap S, H, H2, kobbertykkelse og $\varepsilon_r$.
+**Trin 2.** Skriv parallel længde, aggressor-sving og stigetid.
+**Trin 3.** Læs NEXT, FEXT og kurven.
+
+$$K_b = \frac14\left(\frac{L_m}{L} + \frac{C_m}{C}\right) \qquad \text{FEXT} = \frac12\left(\frac{C_m}{C} - \frac{L_m}{L}\right)\frac{l\,t_{pd}}{t_r}$$
+
+NEXT mættes ved en vis længde; FEXT vokser med længden og er nul i en homogen stripline. Gruppen *20H-reglen* viser planafstanden H til sammenligning.
+
+#### 7.4.4 Skærmning
+
+Schelkunoff (absorption, refleksion, multirefleksion) for kobber, aluminium, stål, mu-metal og flere materialer, i nærfelt (E/H) og fjernfelt. Åbninger (slidser og hulmønstre) kombineres med pladen.
+
+**Trin 1.** Vælg materiale (eller skriv σ relativ til Cu og $\mu_r$) og pladetykkelse.
+**Trin 2.** Vælg bølgetype (E-felt, H-felt eller fjernfelt) og kildeafstand.
+**Trin 3.** Skriv største åbning og eventuel dybde (skorsten).
+**Trin 4.** Læs SE for pladen, for åbningerne og samlet.
+
+$$SE = A + R + B \qquad A = 8{,}686\frac t\delta\ \text{dB} \qquad R_{fjern} = 168 - 10\log_{10}\frac{\mu_rf}{\sigma_r}\ \text{dB} \qquad SE_{slids} \approx 20\log_{10}\frac{\lambda}{2l}$$
+
+Et mønster af $n$ huller forværrer det med $10\log_{10}n$.
+
+> **BEMÆRK:** Magnetiske nærfelter ved lave frekvenser er svære at skærme, fordi refleksionen er lille. Her hjælper kun tykt materiale med høj $\mu_r$ eller at mindske sløjfearealet.
+
+#### 7.4.5 Ferritperle
+
+RLC-model fittet til Z_max, f_peak og Z ved 100 MHz. Impedansfald ved DC-bias, indsætningstab med kilde- og lastimpedans, LC-resonans med shunt-kondensatoren (Q og resonanstop) og tab i R_dc.
+
+**Trin 1.** Skriv databladets |Z| @ 100 MHz, |Z| maksimum, frekvens for maksimum, R_dc, mærkestrøm og strømmen, hvor L halveres.
+**Trin 2.** Skriv DC-strøm, shunt-C efter perlen (med ESR og ESL) og kilde- og lastimpedans.
+**Trin 3.** Læs indsætningstab, resonanstop og tab.
+
+> **ADVARSEL:** En ferritperle og en kondensator danner et LC-filter, som kan forstærke støj ved resonansen. Tilføj dæmpning (fx en serie-R eller en elektrolyt med ESR), hvis toppen er stor.
+
+#### 7.4.6 CM-drossel
+
+CM-induktans, SRF, lækinduktans som DM-filter og om kernen mættes ved DM-strøm.
+
+**Trin 1.** Skriv $A_L$, kernetværsnit $A_e$, $B_{sat}$, $L_{læk}/L$ (typisk 0,5–2 %), viklingskapacitans og kernetab.
+**Trin 2.** Skriv CM- og DM-strøm samt kilde- og lastimpedans.
+**Trin 3.** Læs CM-dæmpning, SRF, DM-filtervirkning og mætningskontrol.
+
+#### 7.4.7 ESD
+
+IEC 61000-4-2-strøm (Heidler-funktion, niveau 1–4, kontakt/luft) gennem TVS-diode med dynamisk modstand og ledningsinduktans, spor og IC-pin. Spænding og strøm over tid, energi i TVS og IC, og om pin-spændingen holder sig under maks. Gnistgabberegning med feltforstærkning.
+
+| Gruppe | Felter |
+|---|---|
+| IEC 61000-4-2 | Udladning (kontakt/luft), Niveau, Testspænding, Simuleringstid, C_A ved stik |
+| TVS-diode | Med TVS ved stikket, Bidirektionel, Knæspænding V_BR, R_dyn (dynamisk), Kapacitans C_TVS, L forbindelse, R forbindelse |
+| Spor og IC | Spor-induktans L_trace, Seriemodstand R_s, Benkapacitans C_pin |
+| IC | Klampens modstand, Abs. maks. på benet |
+| PCB-gnistgab | Gab, Højde over havet, Feltforstærkning η, Driftsspænding (top), Sikkerhedsfaktor, Ønsket tændspænding |
+
+**Trin 1.** Vælg udladning og niveau (2, 4, 6 og 8 kV kontakt; 2, 4, 8 og 15 kV luft).
+**Trin 2.** Beskriv TVS-dioden, sporet og IC-pinnen.
+**Trin 3.** Læs kurverne for spænding og strøm, energien i TVS og IC, og om pin-spændingen holder.
+**Trin 4.** Dimensionér eventuelt et PCB-gnistgab.
+
+> **TIP:** Hold TVS-dioden tæt på stikket, så ledningsinduktansen er lille: 1 nH giver 30 V ved 30 A/ns.
+
+#### 7.4.8 Eksport
+
+SPICE-netliste med ESD-netværket (PWL-kilde, TVS som B-kilde) og perlefilteret (.ac). BOM med R4xx/C4xx/L4xx/D4xx/FB4xx. C-header med `EE_EMC_*`, `EE_XTALK_*`, `EE_SHIELD_SE_DB` og `EE_ESD_*`.
+
+<a id="s7-5"></a>
+### 7.5 Modul 5: High Voltage & Isolation
+
+**Formål.** Planlægge creepage og clearance, vurdere fræsede slidser og regne gennemslagsspænding i gasser.
+
+**Under-faner:** *Creepage & clearance*, *Slids / fræsning* og *Paschen*.
+
+> **ADVARSEL:** Læs forbeholdet i [2.1](#s2-1), før tallene fra dette modul bruges i et produkt.
+
+#### 7.5.1 Creepage & clearance
+
+IEC 62368-1 (efter IEC 60664-1 tabel F.1, F.2 og F.4), IEC 60601-1 (MOOP efter 60664-1, MOPP efter tabel 12, 13, 14 og 15), IEC 61010-1 og IPC-2221B tabel 6-1 (B1–B4, A5–A7). Isolationsklasse funktionel, basis, supplerende og forstærket. Overspændingskategori, forureningsgrad, materialegruppe ud fra CTI, højdekorrektion (60664-1 tabel A.2 / 60601-1 tabel 8) og om afstanden ligger på printet. Resultatet viser grundlaget trin for trin og en kurve over krav mod spænding.
+
+| Gruppe | Felter |
+|---|---|
+| Standard og isolation | Standard, Isolationsgrad, Beskyttelse (MOOP/MOPP), IPC-kategori |
+| Spændinger | U_rms (arbejds), Sinus/DC: U_peak = √2·U_rms, U_peak (arbejds), Kredsen er net-forbundet, Net fase-nul (rms), Transient (0 = auto) |
+| Miljø og materiale | Overspændingskategori, Forureningsgrad, CTI (FR-4 typisk 175), Printplade (F.4 printkolonner, PD1/PD2), Højde (≤ 5000 m) |
+
+**Trin 1.** Vælg standard og isolationsgrad (funktionel, basis, supplerende eller forstærket; forstærket kræver dobbelt afstand i forhold til basis).
+**Trin 2.** Skriv arbejdsspændingen. Er kredsen net-forbundet, så skriv nettets fase-nul-spænding; transienten bestemmes da af overspændingskategorien.
+**Trin 3.** Vælg forureningsgrad og CTI. Materialegruppen følger af CTI: gruppe I ≥ 600, II 400–599, IIIa 175–399 og IIIb 100–174.
+**Trin 4.** Angiv om afstanden ligger på printet, og skriv højden over havet. Over 2000 m korrigeres clearance med en højdefaktor.
+**Trin 5.** Læs krav til creepage og clearance med grundlaget trin for trin (hvilken tabel og række der er brugt) og kurven over krav mod spænding.
+
+Eksempel: IEC 60601-1, 2 MOPP ved 250 V giver creepage 8 mm og clearance 5 mm; højdefaktoren er 1,14 ved 4000 m.
+
+> **BEMÆRK:** Creepage kan aldrig være mindre end clearance. Programmet hæver selv creepage til clearance, hvis tabellen giver en mindre værdi.
+
+#### 7.5.2 Slids / fræsning
+
+Om en fræset slids eller rille tæller med i creepage (X-værdi 0,25/1,0/1,5 mm efter forureningsgrad), og hvor langt slidsen skal forlænges forbi kobberet for at nå kravet. Kravene kan hentes fra fanen creepage & clearance.
+
+**Trin 1.** Slå **Brug krav fra Creepage & clearance** til, eller skriv krævet krybestrækning og luftafstand.
+**Trin 2.** Skriv lederafstand $d$, parallel længde $L_c$, printtykkelse og fræserbredde $w$.
+**Trin 3.** Læs om slidsen tæller med, og den nødvendige forlængelse $e$.
+
+Slidser smallere end X-værdien tæller ikke: 0,25 mm ved forureningsgrad 1, 1,0 mm ved forureningsgrad 2 og 1,5 mm ved forureningsgrad 3.
+
+#### 7.5.3 Paschen
+
+Gennemslagsspænding for luft, N₂, SF₆, He, Ar, CO₂, H₂ og egen gas, ved tryk eller højde (ICAO-standardatmosfære op til 32 km). Paschen-minimum, og hvilket gab der giver en ønsket spænding.
+
+$$V_b = \frac{B\,pd}{\ln(A\,pd) - \ln\bigl(\ln(1 + 1/\gamma)\bigr)}$$
+
+**Trin 1.** Vælg gas, eller skriv egne konstanter A [1/(cm·Torr)], B [V/(cm·Torr)] og γ.
+**Trin 2.** Angiv tryk direkte eller som højde.
+**Trin 3.** Skriv elektrodeafstanden, og læs $V_b$ og Paschen-minimum (ca. 327 V for luft).
+**Trin 4.** Skriv **Spænding at holde** for at få det gab, der kræves.
+
+#### 7.5.4 Eksport
+
+C-header med `EE_ISO_*` og `EE_PASCHEN_VB_V`. Ingen SPICE eller BOM i dette modul.
+
+<a id="s7-6"></a>
+### 7.6 Modul 6: RF, impedanstilpasning & link budget
+
+**Formål.** Tilpasningsnetværk med indkøbbare komponenter, trådløst link budget og RF-kaskadeanalyse.
+
+**Under-faner:** *Impedanstilpasning*, *Link budget* og *Kaskade (NF / IP3)*.
+
+#### 7.6.1 Impedanstilpasning
+
+L-, Pi- og T-netværk fra en kompleks kilde Z_S til en kompleks last Z_L (konjugeret tilpasning). L-netværket viser alle mulige løsninger (op til fire) og vælger automatisk den, der passer til lavpas eller højpas, eller den løsning du vælger. Pi og T dimensioneres ud fra et belastet Q over Q_min via en virtuel modstand. Komponenterne afrundes til den valgte E-serie, og afvigelsen vises. Frekvensrespons (transducer-forstærkning og |Γ|) for både ideelle og E-serie-værdier, med spole- og kondensator-Q, −3 dB-båndbredde, indsætningstab, returtab og VSWR. Smith-diagrammet viser vejen fra Z_L til Z_S* ved f0 og Z_in over frekvens.
+
+| Gruppe | Felter |
+|---|---|
+| Kilde og last ved f0 | Frekvens f0, Kilde R_S, Kilde X_S, Last R_L, Last X_L, Smith-normering Z0 |
+| Netværk | Topologi (L, Pi, T), Karakteristik (lavpas/højpas), L-løsning, Belastet Q (Pi/T) |
+| Komponenter og sweep | E-serie for L og C, Spole-Q (0 = ideel), Kondensator-Q (0 = ideel), f min (0 = f0/4), f max (0 = 4·f0) |
+
+**Trin 1.** Skriv $f_0$ og kilde- og lastimpedans som real- og imaginærdel.
+**Trin 2.** Vælg topologi og karakteristik. For L-netværket er Q fastlagt af impedansforholdet:
+
+$$Q = \sqrt{\frac{R_{høj}}{R_{lav}} - 1} \qquad X_{serie} = QR_{lav} \qquad X_{shunt} = \frac{R_{høj}}{Q}$$
+
+Eksempel: 50 Ω til 200 Ω giver $Q = \sqrt3$ = 1,732, $X_{serie}$ = 86,60 Ω og en shunt-susceptans på 8,660 mS.
+
+**Trin 3.** For Pi og T: vælg et belastet Q over $Q_{min}$. Båndbredden er ca. $f_0/Q$.
+**Trin 4.** Vælg E-serie og komponent-Q. Læs transducer-forstærkning, $|\Gamma|$, båndbredde, indsætningstab, return loss og VSWR for ideelle og afrundede værdier.
+
+$$\text{VSWR} = \frac{1 + |\Gamma|}{1 - |\Gamma|} \qquad RL = -20\log_{10}|\Gamma|$$
+
+**Trin 5.** Følg vejen i Smith-diagrammet komponent for komponent.
+
+#### 7.6.2 Link budget
+
+EIRP, fri-rums-dæmpning (Friis), log-afstandsmodel og to-stråle-model med overgangsafstand, øvrige tab, effekt ved modtageren, systemstøjtemperatur, støjgulv, SNR, Eb/N0, følsomhed, fade margin, maks. rækkevidde med krævet margin og 1. Fresnel-zone. Støjtallet kan hentes direkte fra kaskaden.
+
+| Gruppe | Felter |
+|---|---|
+| Sender | Frekvens, Sendeeffekt P_tx, Kabel-/connectortab tx, Antenneforstærkning tx |
+| Udbredelse | Model (fri rum, log-afstand, to-stråle), Afstand, Eksponent n, Antennehøjde tx/rx, Øvrige tab |
+| Modtager | Antenneforstærkning rx, Kabel-/connectortab rx, Brug NF fra fanen Kaskade, Støjtal NF, Støjbåndbredde B, Antennetemperatur, Krævet SNR, Datarate (0 = ingen), Krævet fade margin |
+
+$$\text{EIRP} = P_{tx} + G_{tx} - L_{kabel,tx} \qquad \text{FSPL} = 20\log_{10}\frac{4\pi d}{\lambda} \qquad PL(d) = PL(d_0) + 10n\log_{10}\frac{d}{d_0}$$
+$$PL_{to\text{-}stråle} = 40\log_{10}d - 20\log_{10}(h_th_r)\ \text{over}\ d_c = \frac{4\pi h_th_r}{\lambda} \qquad N = -174\ \text{dBm/Hz} + 10\log_{10}B + NF$$
+$$r_{Fresnel} = 17{,}32\sqrt{\frac{d_1d_2}{f\,d}}\ \text{m}\quad (d\ \text{i km},\ f\ \text{i GHz})$$
+
+**Trin 1.** Udfyld senderen. **Trin 2.** Vælg udbredelsesmodel og afstand. **Trin 3.** Udfyld modtageren, eller slå **Brug NF fra fanen Kaskade** til. **Trin 4.** Læs modtaget effekt, støjgulv, SNR, Eb/N0, følsomhed, fade margin og største rækkevidde.
+
+Eksempel: 2,44 GHz over 300 m giver FSPL = 89,74 dB; B = 1 MHz og NF = 6 dB giver støjgulv −107,98 dBm.
+
+> **TIP:** Hold mindst 60 % af den første Fresnel-zone fri for forhindringer.
+
+#### 7.6.3 Kaskade (NF / IP3)
+
+Op til 10 trin i en redigerbar tabel (G, NF, OIP3). Samlet forstærkning, støjtal (Friis), støjtemperatur, IIP3/OIP3, hvert trins andel af støj og intermodulation, MDS, følsomhed, SFDR og et niveaudiagram for en to-tone-test (signal, støj og IM3 efter hvert trin).
+
+**Trin 1.** Udfyld tabellen *Kæde* med G, NF og OIP3 for hvert trin.
+**Trin 2.** Skriv støjbåndbredde, krævet SNR, kildens støjtemperatur og niveauet pr. tone.
+**Trin 3.** Læs resultaterne og niveaudiagrammet.
+
+$$F = F_1 + \frac{F_2 - 1}{G_1} + \frac{F_3 - 1}{G_1G_2} + \dots \qquad \frac{1}{IIP3} = \frac{1}{IIP3_1} + \frac{G_1}{IIP3_2} + \frac{G_1G_2}{IIP3_3} + \dots$$
+$$\text{MDS} = -174 + 10\log_{10}B + NF\ \text{dBm} \qquad \text{SFDR} = \tfrac23(IIP3 - \text{MDS})\ \text{dB}$$
+
+Eksempel (filter, LNA, mixer, IF): NF = 3,769 dB og IIP3 = −0,88 dBm, kontrolleret i hånden med Friis' formler.
+
+> **TIP:** Et passivt trin før LNA'en (filter, kabel) lægger sit tab direkte til støjtallet. Flyt LNA'en så tæt på antennen som muligt.
+
+#### 7.6.4 Eksport
+
+SPICE-netliste for tilpasningsnetværket med E-serie-værdier, komponenttab og kilde/last (.ac). BOM med L6xx/C6xx. C-header med `EE_RF_MATCH_*`, `EE_RF_LINK_*` og `EE_RF_CASC_*`.
+
+<a id="s7-7"></a>
+### 7.7 Modul 7: Mixed-signal / ADC-frontend
+
+**Formål.** Dimensionere et ADC-system: hvor mange effektive bit der er tilbage, om driveren og RC-filteret når at falde til ro, hvor stor referencefejlen er, og hvad oversampling og dither kan give.
+
+**Under-faner:** *ENOB-budget*, *Anti-aliasing & S/H*, *Referencedrift* og *Oversampling*.
+
+#### 7.7.1 ENOB-budget
+
+SNR fra kvantisering, aperture-jitter, termisk støj i driveren og DNL. SFDR fra INL eller fra databladet med knækfrekvens. SINAD og ENOB, både refereret til fuld skala og til signalniveauet. Sweep over indgangsfrekvens og jitter.
+
+| Gruppe | Felter |
+|---|---|
+| ADC | Opløsning N [bit], Fuld skala V_FS (p-p), Samplerate f_s, INL (maks.), DNL (maks.), SFDR (datablad), SFDR-knæk f_k |
+| Signal og støjkilder | Indgangsfrekvens f_in, Signalniveau, Clock-jitter t_j (RMS), Termisk støj (RMS), V_ref, Referencestøj (RMS) |
+| Frekvensakse | f_min, f_max |
+
+**Trin 1.** Skriv ADC'ens data fra databladet. **Trin 2.** Skriv indgangsfrekvens, signalniveau, jitter og støj. **Trin 3.** Læs hvert bidrag som SNR, samlet SINAD og ENOB, og se graferne over indgangsfrekvens og jitter.
+
+$$SNR_q = 6{,}02N + 1{,}76\ \text{dB} \qquad SNR_j = -20\log_{10}(2\pi f_{in}t_j) \qquad SNR = -10\log_{10}\sum 10^{-SNR_i/10}$$
+$$SINAD = -10\log_{10}\left(10^{-SNR/10} + 10^{-SFDR/10}\right) \qquad ENOB = \frac{SINAD - 1{,}76}{6{,}02}$$
+
+> **BEMÆRK:** Jitter bliver hurtigt dominerende ved høje frekvenser. 1 ps rms jitter begrænser SNR til 64 dB ved 100 MHz, svarende til ca. 10,3 bit.
+
+#### 7.7.2 Anti-aliasing & S/H (S&H-indsvingning)
+
+Driverens R_out, filteret R701/C701, kontaktens R_on og samplekondensatoren C_SH regnes som et eksakt topolet net. Tid til ½ LSB, største tilladte R701 for den givne t_acq og spændingsdykket ved kontaktens lukning.
+
+| Gruppe | Felter |
+|---|---|
+| ADC og signal | Fuld skala V_FS (til LSB), Indgangsspænding V_in, Start V_SH0 (på C_SH), Acquisition-tid t_acq, Indsvingningskrav |
+| Driver og RC-filter | Driverens R_out, R_filt (R701), C_filt (C701), E-serie |
+| Sample/hold (datablad) | C_SH, R_switch (R_on) |
+
+**Trin 1.** Skriv fuldskala og opløsning (indsvingningskravet er typisk ½ LSB).
+**Trin 2.** Skriv driverens udgangsmodstand og filteret R701/C701.
+**Trin 3.** Skriv $C_{SH}$ og $R_{on}$ fra ADC'ens datablad.
+**Trin 4.** Læs tiden til ½ LSB, den største R701 for $t_{acq}$ og dykket ved lukning. Grafen viser spændingen på $C_{SH}$ over tid.
+
+$$t_{settle} = \tau\ln\left(2^{N+1}\right)\ (\approx 11{,}8\tau\ \text{for 16 bit}) \qquad \Delta V \approx V\frac{C_{SH}}{C_{701} + C_{SH}}$$
+
+> **TIP:** Tommelfingerreglen er $C_{701} \ge 20\,C_{SH}$, så dykket er lille, og R701 så lille, at $R_{701}C_{701}$ falder til ro i tide. R701 og C701 danner samtidig et anti-aliasing-filter.
+
+#### 7.7.3 Referencedrift
+
+Initial tolerance, temperaturdrift, langtidsdrift, line/load-regulering og støj, både værste tilfælde og RSS, i ppm og LSB.
+
+| Gruppe | Felter |
+|---|---|
+| Reference og ADC | V_ref, ADC-opløsning N [bit] |
+| Fejlkilder (datablad) | Initial tolerance, Initialfejl kalibreres ud, TC [ppm/°C], T_min, T_max, T_kal (reference), Langtid [ppm/√kh], Driftstid, Termisk hysterese, PSRR (line regulation), Forsyningsændring ΔV_s |
+
+**Trin 1.** Skriv referencens data. Slå **Initialfejl kalibreres ud** til, hvis du kalibrerer ved produktion.
+**Trin 2.** Skriv temperaturområde, driftstid og forsyningsændring.
+**Trin 3.** Læs hvert bidrag og summen.
+
+$$E_{værst} = \sum|e_i| \qquad E_{RSS} = \sqrt{\sum e_i^2} \qquad 1\ \text{LSB} = \frac{10^6}{2^N}\ \text{ppm}\ (15{,}26\ \text{ppm ved 16 bit})$$
+
+#### 7.7.4 Oversampling
+
+Ekstra bit, OSR og højreskift, ny datarate og den mindste dither-støj, der skal til.
+
+**Trin 1.** Skriv fuldskala, samplerate og eksisterende støj (RMS). **Trin 2.** Skriv det ønskede antal ekstra bit. **Trin 3.** Læs OSR, antal bit der skal skiftes til højre efter summering, ny datarate, krævet samlet støj og den dither, der skal lægges til.
+
+$$\Delta N = \tfrac12\log_2 OSR \qquad OSR = 4^{\Delta N} \qquad \sigma_{min} = \text{LSB}\sqrt{\frac{\ln\bigl(2^{w+1}/\pi\bigr)}{2\pi^2}}$$
+
+Formlen kommer fra kravet om, at middelværdiens fejl skal være under ½ af den nye LSB ($w$ ekstra bit). Alternativt giver ligefordelt dither på 1 LSB top-top en eksakt middelværdi.
+
+> **BEMÆRK:** Oversampling hjælper ikke på INL og andre systematiske fejl, kun på hvid støj og kvantisering.
+
+#### 7.7.5 Eksport
+
+SPICE-netliste (.tran) af S&H-kredsløbet med kontakt og samplepuls, BOM med R7xx/C7xx og C-header med `EE_ADC_*`.
+
+<a id="s7-8"></a>
+### 7.8 Modul 8: Sensor-interfacing
+
+**Formål.** Målebroer, temperatursensorer, strømsløjfer og lavniveaumålinger med lock-in.
+
+**Under-faner:** *Wheatstone-bro*, *Temperatur* (med under-fanerne *NTC*, *Pt100 / Pt1000* og *Termoelement*), *4-20 mA* og *Støj & lock-in*.
+
+#### 7.8.1 Wheatstone-bro
+
+Kvart-, halv- og fuldbro, strain gauge (GF), ledningsmodstand (2-leder, 3-leder og sense), ulinearitet, nulpunktstrim og kalibreringsmodstand.
+
+| Gruppe | Felter |
+|---|---|
+| Bro og strain gauge | Konfiguration (kvart/halv/fuld), Excitation V_exc, R0 (gauge/arm), Gauge factor GF, Tøjning ε, Kurveområde ± |
+| Ledninger | Tilslutning (2-leder, 3-leder, sense), R_ledning pr. leder |
+| Nul-trim og kalibrering | Målt nul-ubalance, Shunt-kal. tøjning |
+
+**Trin 1.** Vælg konfiguration og skriv excitation, R0, GF og tøjning. Armene er R1 (øverst venstre), R2 (nederst venstre), R3 (øverst højre) og R4 (nederst højre); en kvartbro har én aktiv gauge (R2).
+**Trin 2.** Vælg ledningskobling og skriv ledningsmodstanden.
+**Trin 3.** Læs udgangen, ulineariteten og kurven over tøjning.
+**Trin 4.** Skriv den målte nul-ubalance og kalibreringstøjningen, og læs trim- og kalibreringsmodstanden.
+
+$$V_{out} = V_b\left(\frac{R_2}{R_1 + R_2} - \frac{R_4}{R_3 + R_4}\right) \qquad V_{out} \approx V_{exc}\,GF\,\varepsilon\,\frac k4$$
+$$R_p = R_0\frac{R_0 - \Delta R}{\Delta R} \qquad R_{cal} = \frac{R_0}{GF\,\varepsilon_{cal}} - R_0$$
+
+| Kobling | Virkning af ledningsmodstand $R_L$ |
+|---|---|
+| Kvartbro, 2-leder | Gauge-armen får $2R_L$ i serie: offset og temperaturdrift |
+| Kvartbro, 3-leder | Gauge-armen og nabo-armen får hver $R_L$: kompenserer |
+| Halvbro | Hver aktiv arm får $R_L$ |
+| Fuldbro uden sense | $2R_L$ i serie med broen dæmper excitationen |
+| 4- eller 6-leder med sense | Excitationen måles ved broen: ingen dæmpning |
+
+#### 7.8.2 Temperatur: NTC
+
+β-model eller Steinhart-Hart (A, B, C fra tre kalibreringspunkter). Spændingsdeler med automatisk valg af R_serie (E96-værdien med mindst linearitetsfejl), valgfri R_par, selvopvarmning, ADC-opløsning og en opslagstabel (LUT) direkte til C.
+
+**Trin 1.** Vælg **Model**. For β: skriv R0, T0 og β. For Steinhart-Hart: skriv A, B, C direkte, eller tre kalibreringspunkter (T1/R1, T2/R2, T3/R3).
+
+$$R(T) = R_0\exp\left(\beta\left(\frac1T - \frac1{T_0}\right)\right) \qquad \frac1T = A + B\ln R + C(\ln R)^3$$
+
+**Trin 2.** Skriv området $T_{min}$–$T_{max}$ og evalueringspunkterne (**Evaluer ved T** eller **Evaluer ved R**).
+**Trin 3.** Skriv $V_{ref}$, og lad **R807 (0 = auto)** stå på 0 for at få den E96-værdi, der giver den mest lineære udgang. Slå **Lineariser med R_par (R808) parallelt** til for yderligere linearisering.
+
+$$R_{par} = R_{T0}\frac{\beta - 2T_0}{\beta + 2T_0}\quad (T_0 = \text{midten af området i kelvin}) \qquad \Delta T = \frac{P_{NTC}}{\delta}$$
+
+**Trin 4.** Skriv dissipationskonstanten $\delta$ og læs selvopvarmningen, ADC-opløsningen i °C og LUT'en, som også skrives i C-headeren.
+
+#### 7.8.3 Temperatur: Pt100/Pt1000
+
+Callendar-Van Dusen begge veje, klasse AA/A/B/C, 2-, 3- og 4-leder, selvopvarmning.
+
+$$T \ge 0\,^\circ\text{C}: R = R_0(1 + AT + BT^2) \qquad T < 0\,^\circ\text{C}: R = R_0\bigl(1 + AT + BT^2 + C(T - 100)T^3\bigr)$$
+$$A = 3{,}9083\cdot10^{-3},\quad B = -5{,}775\cdot10^{-7},\quad C = -4{,}183\cdot10^{-12}$$
+
+**Trin 1.** Vælg type (Pt100/Pt1000) og toleranceklasse: AA ±(0,1 + 0,0017·|t|), A ±(0,15 + 0,002·|t|), B ±(0,3 + 0,005·|t|) og C ±(0,6 + 0,01·|t|) °C.
+**Trin 2.** Skriv temperatur eller målt modstand.
+**Trin 3.** Vælg antal ledere, ledningsmodstand, 3-leder-ubalance, målestrøm og dissipation. Ved 2-leder lægges ledningsmodstanden direkte til målingen; 3-leder kompenserer, når lederne er ens; 4-leder fjerner den helt.
+**Trin 4.** Læs modstand/temperatur, tolerance, ledningsfejl og selvopvarmning. Pt100 ved 100 °C giver 138,5055 Ω.
+
+#### 7.8.4 Temperatur: Termoelement
+
+NIST ITS-90-polynomier for type K, J, T, E og N, begge veje, med koldt loddested og Seebeck-koefficient. Den omvendte retning løses med Newton-iteration på referencefunktionen, så de to retninger er indbyrdes konsistente.
+
+**Trin 1.** Vælg type og retning (temperatur → spænding eller spænding → temperatur).
+**Trin 2.** Skriv målestedets temperatur eller den målte spænding.
+**Trin 3.** Skriv klemmernes temperatur $T_{kold}$ og dens usikkerhed.
+
+$$V_{målt} = E(T_{varm}) - E(T_{kold})$$
+
+**Trin 4.** Læs resultatet og Seebeck-koefficienten. Type K ved 100, 500 og 1000 °C giver 4,096, 20,644 og 41,276 mV, som i NIST-tabellen.
+
+> **TIP:** Mål temperaturen ved klemmerne med en NTC eller en Pt100, regn $E(T_{kold})$ og læg den til den målte spænding, før temperaturen findes.
+
+#### 7.8.5 4-20 mA
+
+Shunt, compliance-spænding, sløjfebudget og NAMUR NE43-grænser.
+
+| Gruppe | Felter |
+|---|---|
+| Forsyning og transmitter | V_forsyning min, V_forsyning maks, V_tx,min (lift-off), I_lav, I_høj, I_fejl (NE43) |
+| Kabel og modtager | Kabellængde (én vej), Ledermodstand, R_øvrig (barriere), ADC fuld skala, Shunt R809 (0 = auto) |
+
+$$R_{sløjfe,max} = \frac{V_{s,min} - V_{tx,min}}{I_{max}} \qquad R_{linje} = 2Lr \qquad R_{shunt} \le R_{sløjfe,max} - R_{linje} - R_{øvrige}$$
+
+**Trin 1.** Skriv forsyning og transmitterens lift-off-spænding. **Trin 2.** Skriv kabel og barrierer. **Trin 3.** Lad shunten stå på 0 for automatisk valg, og læs sløjfebudgettet, shunt-spændingerne og NAMUR-grænserne. NE43 definerer måleområdet 3,8–20,5 mA; strømme på højst 3,6 mA eller mindst 21 mA betyder fejl i transmitteren.
+
+#### 7.8.6 Støj & lock-in
+
+1/f- og hvid støj, SNR ved DC-måling og med lock-in (filterorden, τ og ENBW).
+
+$$e_n^2(f) = \left(4kTR + e_{amp}^2 + (i_{amp}R)^2\right)\left(1 + \frac{f_c}{f}\right) \qquad V^2 = e_w^2\left((f_H - f_L) + f_c\ln\frac{f_H}{f_L}\right)$$
+$$\text{ENBW: 1. orden } \frac{1}{4\tau},\ \text{2. orden } \frac{1}{8\tau},\ \text{3. orden } \frac{3}{32\tau},\ \text{4. orden } \frac{5}{64\tau} \qquad V_n = e_n(f_m)\sqrt{\text{ENBW}}$$
+
+**Trin 1.** Skriv kildemodstand, temperatur, forstærkerens $e_n$ og $i_n$ og 1/f-hjørnefrekvensen. **Trin 2.** Skriv signalets RMS-værdi og DC-målingens båndgrænser ($f_L$ = 1/måletid, $f_H$ = filter). **Trin 3.** Skriv lock-in-modulationsfrekvensen $f_m$, tidskonstanten $\tau$ og filterorden. **Trin 4.** Sammenlign SNR for DC-måling og lock-in.
+
+#### 7.8.7 Eksport
+
+SPICE (.op for broen og .dc-temperatursweep for NTC-deleren), BOM med R8xx/RT801 og C-header med `EE_SENS_*`, inklusive Steinhart-Hart-koefficienter og LUT som `static const float`.
+
+<a id="s7-9"></a>
+### 7.9 Modul 9: Diskrete halvledere, magnetik og tidskredsløb
+
+**Formål.** Gatedrev og tab i MOSFET'er, BJT som kontakt, spoler og transformatorer, krystaloscillatorer, 555-timere og simple regulatorer.
+
+**Under-faner:** *MOSFET & BJT*, *Spoler & magnetik*, *Pierce & 555* og *Zener & LDO*. SPICE-eksporten følger den aktive under-fane.
+
+#### 7.9.1 MOSFET
+
+Gate-ladningen deles i tre afsnit (Q_gs, Q_gd og resten). Ud fra driverens spænding og R_out, R_g,ext og R_g,int beregnes plateau-strømmen, t_d(on), t_ri, t_fv, t_rv og t_fi. Programmet viser den gate-strøm, der skal til for den ønskede koblingstid, og den største R_g,ext, der overholder den. Tab: ledning med R_DS(on)(T_J), kobling, C_oss og gate. T_J findes som den laveste ligevægt mellem tab og R_thJA. Findes ingen ligevægt, meldes termisk løbskhed. Sløjfeforstærkningen R_thJA·dP/dT_J vises sammen med T_J over f_sw.
+
+| Gruppe | Felter |
+|---|---|
+| Arbejdspunkt (klampet induktiv last) | V_DS (bus), I_D (belastning), Duty D (ledetid), Koblingsfrekvens f_sw |
+| Gate-driver | V_drv, Driverens R_out, R_g,ext (R901), Ønsket koblingstid t_sw |
+| MOSFET (datablad) | V_GS(th), Miller-plateau V_gp, Q_g (total), V_GS for Q_g, Q_gs, Q_gd (ved aktuel V_DS), R_g,int, C_oss (energiækv.), R_DS(on) ved 25 °C, R_DS(on)-TK α |
+| Termik | R_thJA (inkl. køling), T_a, T_J,max |
+
+**Trin 1.** Skriv arbejdspunktet. **Trin 2.** Skriv driverdata og den ønskede koblingstid. **Trin 3.** Aflæs gate-ladningskurven i databladet. **Trin 4.** Skriv termikken. **Trin 5.** Læs koblingstider, tab, $T_J$ og løbskhedskontrollen.
+
+$$t_{ri} = \tau_1\ln\frac{V_{drv} - V_{th}}{V_{drv} - V_{gp}},\ \tau_1 = R_{tot}C_1 \qquad t_{fv} = \frac{Q_{gd}R_{tot}}{V_{drv} - V_{gp}} \qquad t_{rv} = \frac{Q_{gd}R_{tot}}{V_{gp}} \qquad t_{fi} = \tau_1\ln\frac{V_{gp}}{V_{th}}$$
+$$P_{cond} = I_D^2D\,R_{DS(on)}(T_J) \qquad P_{sw} = \tfrac12V_{DS}I_D(t_{ri} + t_{fv} + t_{rv} + t_{fi})f_{sw} + \tfrac12C_{oss}V_{DS}^2f_{sw} \qquad P_{gate} = Q_gV_{drv}f_{sw}$$
+
+$R_{DS(on)}$ stiger med temperaturen: $R_{DS(on)}(T_J) = R_{DS(on),25}(1 + \alpha/100)^{T_J - 25}$. Findes ingen ligevægt under 400 °C, eller er sløjfeforstærkningen $R_{thJA}\,dP/dT_J \ge 1$, meldes termisk løbskhed. Gate-effekten afsættes i modstandene, ikke i MOSFET'en.
+
+#### 7.9.2 BJT
+
+R_B med tvungen β (10–20) over hele V_in- og β_min-området, valgfri R_BE, effekt i R_B og V_CE(sat).
+
+**Trin 1.** Skriv styresignalets $V_{in,min}$/$V_{in,max}$ og lastens $I_C$. **Trin 2.** Skriv $\beta_{min}$, forced β, $V_{BE(sat)}$, $V_{CE(sat)}$ og eventuelt R_BE (R903). **Trin 3.** Læs $R_B$ i E-serie, overstyringen og effekten.
+
+$$I_{B,krav} = \frac{I_C}{\beta_{forced}} + \frac{V_{BE(sat)}}{R_{BE}} \qquad R_B \le \frac{V_{in,min} - V_{BE}}{I_{B,krav}}$$
+
+Programmet kontrollerer også overstyringen $\beta_{min}I_B/I_C \ge 1$ ved $V_{in,min}$ og effekten i $R_B$ ved $V_{in,max}$.
+
+#### 7.9.3 Spoler & magnetik
+
+N ud fra A_L eller kernegeometri (A_e, l_e, μ_r). Luftgabet løses med fringing-faktor (McLyman), så B_pk < B_max ved I_pk. Strømtæthed, tråddiameter og AWG, skindybde og R_ac/R_dc for rund tråd (Kelvin-funktioner), Litz-anbefaling, kobberfyldning og kobbertab.
+
+| Gruppe | Felter |
+|---|---|
+| Krav | Induktans L, I_peak, I_rms, Frekvens (skin) |
+| Kerne | Metode (A_L eller geometri), A_e, l_e, μ_r (μ_i), A_L, B_sat (ved driftstemp.), B_max/B_sat, Vindueshøjde G |
+| Vikling | Vinduesareal A_w, Vindingslængde MLT, Strømtæthed J, Tråd-temperatur |
+
+$$B_{pk} = \frac{LI_{pk}}{NA_e} \qquad L = F\frac{\mu_0N^2A_e}{l_g + l_e/\mu_r} \qquad F = 1 + \frac{l_g}{\sqrt{A_e}}\ln\frac{2G}{l_g} \qquad N = \left\lceil\sqrt{L/A_L}\right\rceil$$
+$$A_{cu} = \frac{I_{rms}}{J} \qquad \delta = \sqrt{\frac{\rho}{\pi f\mu_0}}\ \ (\text{Cu: ca. 0,21 mm ved 100 kHz})$$
+
+**Trin 1.** Skriv kravene. **Trin 2.** Vælg metode og skriv kernedata. **Trin 3.** Skriv viklingsdata. **Trin 4.** Læs N, luftgab, $B_{pk}$, tråd, $R_{ac}/R_{dc}$, kobberfyldning og tab. Når tråddiameteren er større end ca. $2\delta$, anbefales Litz-tråd med strengdiameter højst $\delta$.
+
+#### 7.9.4 Pierce-oscillator
+
+C_L1 og C_L2 i E-serie ud fra krystallets C_L og C_stray. Negativ modstand fra g_m (Vittoz-modellen med C0) og margin |−R|/ESR ≥ 5. Drive level, pulling i ppm og en startværdi for seriemodstanden.
+
+| Gruppe | Felter |
+|---|---|
+| Krystal (datablad) | Frekvens, Specificeret C_L, Shunt-kapacitet C0, Motional C1 (C_m), ESR (maks.), Maks. drive level |
+| Oscillator og print | Inverterens g_m, C_stray (ben + print), Forhold C2/C1, Svingning på XIN, E-serie (C901/C902) |
+
+$$C_L = \frac{C_1C_2}{C_1 + C_2} + C_{stray} \qquad R_{neg} = \frac{-g_mC_1C_2}{(g_mC_0)^2 + \omega^2\bigl(C_1C_2 + C_0(C_1 + C_2)\bigr)^2}$$
+$$g_{m,crit} = 4\,\text{ESR}\,\omega^2(C_0 + C_L)^2 \qquad DL = \frac{\text{ESR}\bigl(\pi f(C_0 + C_L)V_{pp}\bigr)^2}{2}$$
+
+**Trin 1.** Skriv krystallets data. **Trin 2.** Skriv $g_m$ og strøkapacitet. **Trin 3.** Læs C901/C902, marginen (skal være mindst 5), drive level, pulling og anbefalet seriemodstand.
+
+#### 7.9.5 555
+
+Astabil (med eller uden diode over R_B) og monostabil, R_A, R_B og C i E-serie, faktisk frekvens, duty cycle og pulsbredde. NE555 og CMOS-555 har hver deres grænser.
+
+$$t_H = R_HC\ln\frac{V_c - V_{cc}/3}{V_c - 2V_{cc}/3} \qquad t_L = R_BC\ln2$$
+
+Uden diode er $R_H = R_A + R_B$ og $V_c = V_{cc}$; med diode over $R_B$ er $R_H = R_A$ og $V_c = V_{cc} - V_f$, hvilket giver duty cycle under 50 %.
+
+**Trin 1.** Vælg funktion og type (NE555 eller CMOS-555, fx TLC555/ICM7555). **Trin 2.** Skriv krav (frekvens og duty eller pulsbredde) og timing-C (C903). **Trin 3.** Læs komponenter og faktiske værdier.
+
+#### 7.9.6 Zener & LDO
+
+R_s i E-serie, mindste Zener-strøm ved V_in,min og I_L,max, største effekt i Zener og R_s ved V_in,max og I_L,min (med tolerance og r_z). LDO: effekt, T_J, dropout-margin, virkningsgrad og valgfri formodstand.
+
+$$V_Z = V_{Z0} + r_zI_Z \qquad R_{s,max} = \frac{V_{in,min} - V_{Z,max}}{I_{L,max} + I_{Z,min}} \qquad P_{LDO} = (V_{in} - V_{out})I_{out} + V_{in}I_q \qquad T_J = T_a + R_{thJA}P$$
+
+**Trin 1 (Zener).** Skriv forsyning og last (min/max) og Zener-data ($V_Z$, tolerance, $I_{ZT}$, $r_z$, $I_{Z,min}$, $P_{Z,max}$). Læs R907 og kontrollen i begge yderpunkter.
+**Trin 2 (LDO).** Skriv spændinger, strøm, $I_q$, dropout, $R_{thJA}$ og temperaturer. Slå **Formodstand R908 til at dele tabet** til, hvis regulatoren bliver for varm.
+
+#### 7.9.7 Eksport
+
+SPICE-netliste for den aktive fane (MOSFET-switchtrin, spole, Pierce-.ac, 555 med hysteresekontakt, Zener-.dc-sweep). BOM med R9xx/C9xx/L9xx/Q9xx/D9xx/Y9xx/U9xx og C-header med `EE_DISC_*`.
+
+<a id="s7-10"></a>
+### 7.10 Modul 10: Digitale interfaces, timing og logikniveauer
+
+**Formål.** Dimensionere busser og grænseflader mellem logikfamilier, så timing og støjmargin holder.
+
+**Under-faner:** *I²C pull-up*, *RS-485 / CAN*, *Logikniveauer* og *Reset & debounce*.
+
+#### 7.10.1 I²C pull-up
+
+R_p,min = (V_DD − V_OL,max)/I_OL og R_p,max = t_r/(0,8473·C_b) for Sm, Fm og Fm+. Det tilladte vindue plottes over C_b fra 10 til 500 pF. Programmet anbefaler den største E-serie-værdi, der ligger mellem R_p,min og 80 % af R_p,max, og viser strøm og effekt i lav tilstand.
+
+| Tilstand | Bitrate | $t_{r,max}$ | $I_{OL}$ | $C_{b,max}$ |
+|---|---|---|---|---|
+| Standard-mode | 100 kHz | 1000 ns | 3 mA | 400 pF |
+| Fast-mode | 400 kHz | 300 ns | 3 mA | 400 pF |
+| Fast-mode Plus | 1 MHz | 120 ns | 20 mA | 550 pF |
+
+**Trin 1.** Vælg **Tilstand** og skriv $V_{DD}$ og buskapacitansen $C_b$. **Trin 2.** Lad grænserne stå på 0 for standardværdierne (NXP UM10204: $V_{OL,max}$ = 0,4 V ved $V_{DD}$ over 2 V, ellers $0{,}2V_{DD}$). **Trin 3.** Læs vinduet, den anbefalede E-serie-værdi og strømmen i lav tilstand.
+
+$$R_{p,min} = \frac{V_{DD} - V_{OL,max}}{I_{OL}} \qquad R_{p,max} = \frac{t_r}{0{,}8473\,C_b}\quad (0{,}8473 = \ln(0{,}7/0{,}3))$$
+
+> **TIP:** Buskapacitansen er summen af spor, kabler og alle tilsluttede pins (typisk 5–10 pF pr. enhed). Estimér den hellere for højt end for lavt.
+
+#### 7.10.2 RS-485 / CAN
+
+**RS-485:** terminering i begge ender og fail-safe-bias med pull-up til V_CC og pull-down til GND, så tomgangs-V_AB > 200 mV med E-serie-værdier. Driverens samlede last (≥ 54 Ω), antal unit loads (≤ 32), største kabellængde ved den valgte bitrate og stub-længde.
+
+**CAN:** delt terminering med knækfrekvens, største busbelastning og største kabellængde ud fra samplepunkt og loop-forsinkelse.
+
+| Gruppe | Felter |
+|---|---|
+| Bus og kabel | Bustype, Kablets Z0, Bitrate, Kabellængde, Hastighedsfaktor v/c, Driverens t_r |
+| RS-485 fail-safe | V_CC (bias), Krævet V_AB i tomgang, Unit load pr. node |
+| CAN (ISO 11898-2) | Loop-forsinkelse t_loop, Samplepunkt (0-1), R_diff,in pr. node (min.), C_split |
+
+$$V_{AB} = V_{CC}\frac{R_L}{2R_b + R_L},\ R_L = R_{T1}\parallel R_{T2}\parallel R_{rx} \qquad R_{T1}\parallel 2R_b = Z_0 \qquad R_{rx} = \frac{24\ \text{k}\Omega}{UL_{total}}$$
+$$L_{max,CAN} = \frac{SP\,t_{bit}/2 - t_{loop}}{t_p} \qquad f_c = \frac{1}{2\pi(Z_0/4)C_{split}}$$
+
+**Trin 1.** Vælg bustype og skriv kabeldata. **Trin 2.** For RS-485: skriv bias-spænding, krævet $V_{AB}$ og unit loads. For CAN: skriv loop-forsinkelse, samplepunkt (typisk 75–87,5 %) og $C_{split}$ (typisk 4,7 nF). **Trin 3.** Læs termineringen, bias-modstandene, driverens last, kabellængde og stub-længde. Kabellængden begrænses af tommelfingerreglen bitrate·længde ≤ $10^8$ bit·m/s og højst 1200 m; stubbe skal være kortere end $t_r v/10$.
+
+#### 7.10.3 Logikniveauer
+
+V_OH, V_OL, V_IH og V_IL for 1,2/1,8/2,5/3,3/5 V CMOS, 74LVC (5 V-tolerant) og TTL, NM_H og NM_L, kompatibilitetsmatrix og overspændingskontrol. Bidirektionel N-MOSFET-niveauskifter: pull-ups ud fra stigetid og bitrate og sænkestrøm.
+
+$$NM_H = V_{OH,min}^{driver} - V_{IH,min}^{modtager} \qquad NM_L = V_{IL,max}^{modtager} - V_{OL,max}^{driver}$$
+$$R \le \frac{t_r}{0{,}8473\,C}\ \text{på hver side} \qquad I_{sink} = \frac{V_{DD,L}}{R_L} + \frac{V_{DD,H}}{R_H} \le I_{OL} \qquad V_{OL}' = V_{OL} + I_{sink}R_{DS(on)}$$
+
+**Trin 1.** Vælg driverens og modtagerens familie (eller skriv niveauerne). **Trin 2.** Læs støjmarginerne, overspændingskontrollen og kompatibilitetsmatrixen (række = driver, kolonne = modtager: OK eller årsag). **Trin 3.** Skriv niveauskifterens data (Q1021): $V_{DD,L}$, $V_{DD,H}$, $V_{GS(th),max}$, $R_{DS(on)}$, kapacitanser, bitrate, $t_r$ som andel af bittiden og driverens $I_{OL}$/$V_{OL}$. Den klassiske skifter med gate på den lave forsyning kræver $V_{DD,L} \ge V_{th,max} + 0{,}4$ V.
+
+> **TIP:** 3,3 V CMOS kan typisk ikke drive 5 V CMOS sikkert ($V_{IH}$ = 3,5 V), men kan drive TTL og 74HCT. Brug en niveauskifter eller en HCT-buffer.
+
+#### 7.10.4 Reset & debounce
+
+RC-debounce for trykknap eller relæ med V_T+ og V_T− (min og maks.), tryk- og sliptid og en tidssimulering med prellende kontakt. RC-reset med valgfri intern pull-up.
+
+$$t_{tryk} = R_2C\ln\frac{V_{DD}}{V_{T-}} \qquad t_{slip} = (R_1 + R_2)C\ln\frac{V_{DD}}{V_{DD} - V_{T+}} \qquad t_{reset} = RC\ln\frac{V_{DD}}{V_{DD} - V_{th}},\ R = R_{ext}\parallel R_{pu,int}$$
+
+**Trin 1.** Vælg kredsløb og skriv $V_{DD}$ og C. **Trin 2.** For debounce: skriv prelletid og Schmitt-tærsklerne (min og maks.). Kredsen har kontakten til GND, R1 som pull-up og R2 i serie med C til Schmitt-indgangen (U1031). **Trin 3.** For reset: skriv ønsket reset-tid, tærskel og eventuel intern pull-up. **Trin 4.** Læs tiderne og simuleringen. Værste tilfælde bruger $V_{T-,max}$ for tryk og $V_{T+,min}$ for slip, og begge tider skal være længere end prelletiden.
+
+#### 7.10.5 Eksport
+
+SPICE-netliste for I²C-bussen, RS-485 fail-safe (.op) eller CAN (.ac), niveauskifteren og RC-debounce/reset. BOM med R10xx/C10xx/Q10xx og C-header med `EE_DIO_*`.
+
+<a id="s7-11"></a>
+### 7.11 Modul 11: Batteri, energy harvesting og lavenergibudget
+
+**Formål.** Levetid for batteridrevne enheder, dimensionering af bufferkondensatorer til pulslast og opsætning af ladeIC, NTC-vindue og underspændingsbeskyttelse.
+
+**Under-faner:** *Strømprofil & levetid*, *Pulslast & peak-shaving* og *Ladning, NTC & UVLO*.
+
+#### 7.11.1 Strømprofil og levetid
+
+Tabel med op til 10 driftstilstande (navn, strøm, varighed og interval). Interval 0 markerer grundtilstanden (fx deep sleep), som fylder resten af tiden. Resultat: I_avg på last- og batterisiden (lineær regulator eller switch-regulator med η og I_Q), energi pr. cyklus i µJ og mWh, og hver tilstands andel af ladningen som søjlediagram.
+
+Kapacitet og levetid: Li-ion, LiFePO4, LiSOCl2, NiMH og alkaline med nominel spænding, driftsområde og temperaturfaktor (interpoleret mellem −40 og 85 °C). Selvafladningen fordobles pr. 10 °C over 20 °C. Levetiden løses eksakt for konstant last plus eksponentiel selvafladning og vises i timer, dage og år sammen med en kurve over restladningen.
+
+| Gruppe | Felter |
+|---|---|
+| Batteri | Kemi, Kapacitet pr. celle, celler, Driftstemperatur, Selvafladning ved 20 °C, Reserve (ældning) |
+| Regulator mellem batteri og last | Type (lineær/switch), Lastens spænding, Virkningsgrad η (0-1), Regulatorens I_Q |
+| Tabel | Tilstande med navn, strøm, varighed og interval; knapperne **Tilføj tilstand** og **Fjern markeret tilstand** |
+
+**Trin 1.** Opret driftstilstandene med **Tilføj tilstand**. Giv én tilstand interval 0 (grundtilstanden).
+**Trin 2.** Vælg regulatortype.
+
+$$d_k = \frac{t_k}{T_k} \qquad d_0 = 1 - \sum d_k \qquad I_{last,avg} = \sum I_kd_k \qquad I_{bat}^{lin} = I_{last} + I_Q \qquad I_{bat}^{sw} = \frac{I_{last}V_{last}}{\eta V_{bat}} + I_Q$$
+
+**Trin 3.** Vælg kemi, kapacitet, temperatur, selvafladning og reserve.
+
+$$Q_0 = C_{nom}N_pk_T(T)(1 - \text{reserve}) \qquad \frac{dQ}{dt} = -I_{bat} - \lambda Q \qquad t_{liv} = \frac{\ln(1 + \lambda Q_0/I)}{\lambda}\quad(\lambda\to0:\ t_{liv} = Q_0/I)$$
+
+**Trin 4.** Læs $I_{avg}$, energi pr. cyklus, levetiden og søjlediagrammet. Søjlerne viser straks, hvilken tilstand der skal optimeres først.
+
+#### 7.11.2 Pulslast & peak-shaving
+
+ΔV = I_peak·R_int uden kondensator. Med kondensator findes mindste C og største ESR, så V_min holder sig over V_brownout, og den anbefalede værdi tager højde for tolerancen. En eksakt stykvis eksponentiel simulering af den stationære periode giver V_min, batteriets spidsstrøm og genopladningen.
+
+| Gruppe | Felter |
+|---|---|
+| Batteri og last | V_oc (ved slutningen), Indre modstand R_int, Hvilestrøm (inkl. læk), Ekstra strøm i pulsen, Pulsvarighed, Periode, Brown-out-grænse |
+| Kondensator (C1101) | Type, ESR, Tolerance (minus), Valgt C (0 = anbefalet), E-serie for C |
+
+$$\Delta V_{uden\ C} = I_{peak}R_{int} \qquad \Delta V(t) = \Delta I\left[R_p + (R_{int} - R_p)(1 - e^{-t/\tau})\right],\ R_p = R_{int}\parallel\text{ESR},\ \tau = C(R_{int} + \text{ESR})$$
+
+**Trin 1.** Skriv batteriets $V_{oc}$ ved slutningen af levetiden og $R_{int}$ ved den laveste temperatur. **Trin 2.** Skriv pulsen og brown-out-grænsen. **Trin 3.** Vælg kondensatortype, ESR og tolerance. **Trin 4.** Læs $C_{min}$, $\text{ESR}_{max}$, anbefalet $C_{nom} \ge C_{min}/(1 - tol)$, $V_{min}$, spidsstrømmen og simuleringen.
+
+> **BEMÆRK:** $R_{int}$ stiger ved kulde og ved lav ladetilstand. Dimensionér efter værste temperatur.
+
+#### 7.11.3 Ladning, NTC & UVLO
+
+R_prog for ladeIC'er med I = K/R_prog (MCP73831, TP4056, LTC4054, bq2407x eller egen K), effekt og T_J i IC'en. NTC-deler (R_T1 og R_T2) løses, så skiftepunkterne ved 0/10/45/60 °C rammer IC'ens tærskler, og de faktiske skiftetemperaturer med E-serie-værdier vises. UVLO med hysterese som komparator med feedback-modstand eller som EN-ben med hysterese-strømkilde eller -dræn, med værste tilfælde over R- og V_ref-tolerance.
+
+**Trin 1 – Ladestrøm.** Vælg ladeIC (eller skriv K), ladestrøm, $V_{in}$, $V_{bat}$, $R_{thJA}$ og $T_a$. Læs $R_{prog}$, effekt og $T_J$.
+
+$$R_{prog} = \frac{K}{I_{lad}}\quad(\text{fx MCP73831: } K = 1000\ \text{V})$$
+
+**Trin 2 – NTC-vindue (JEITA).** Skriv NTC'ens R25 og β (25/85). Læs R_T1 og R_T2 og de faktiske skiftetemperaturer.
+
+$$a = \frac1k - 1\ (k = V_{TS}/V_{ref}) \qquad R_{T1} = \frac{a_k - a_v}{1/R_k - 1/R_v} \qquad \frac{1}{R_{T2}} = \frac{a_k}{R_{T1}} - \frac{1}{R_k}$$
+
+**Trin 3 – UVLO.** Vælg metode (komparator eller EN-ben med hysterese-strøm), skriv $V_{start}$, $V_{stop}$, $V_{ref}$/EN-tærskel, komparatorens $V_{OH}$ eller $I_{hys}$, og tolerancerne. Læs modstandene og værste tilfælde.
+
+$$\text{EN-ben: } R_1 = \frac{V_{start} - V_{stop}}{I_{hys}} \qquad \text{kilde: } R_2 = \frac{R_1V_{th}}{V_{start} - V_{th}} \qquad \text{dræn: } R_2 = \frac{R_1V_{th}}{V_{stop} - V_{th}}$$
+
+#### 7.11.4 Eksport
+
+SPICE (batteri med R_int og kondensator med ESR under pulslast, og NTC-deler som .dc-temperatursweep plus UVLO som .tran med rampe), BOM med R11xx/C11xx/U11xx/RT1101 og C-header med `EE_BAT_*`.
+
+<a id="s7-12"></a>
+### 7.12 Modul 12: Kontrolteori, PID og faselåst sløjfe (PLL)
+
+**Formål.** Designe en PID-regulator analogt og digitalt med koefficienter til firmware, og designe et passivt PLL-loopfilter.
+
+**Under-faner:** *PID-regulator* og *PLL loop-filter*.
+
+#### 7.12.1 PID-regulator
+
+P, PI eller PID fra K_p/K_i/K_d eller K_p/T_i/T_d, med derivatfilter T_f = T_d/N. Analog realisering med én op-amp (R1, R2, C1, C2 og R_d for derivatfilteret) plus inverter, løst eksakt og afrundet til E-serie; de realiserede K_p, K_i, K_d og T_f vises. Digital realisering med Tustin eller Backward Euler ved f_s, med koefficienter b0–b2 og a1–a2 klar til C. Lukket sløjfe mod 1. eller 2. ordens proces med dødtid: step-respons (analog, E-serie og digital med ZOH), oversving, stigetid og indsvingningstid, Bode-plot af regulator og sløjfe, fase- og forstærkningsmargin. SIMC-knappen foreslår en startindstilling.
+
+| Gruppe | Felter |
+|---|---|
+| Regulator | Type (P/PI/PID), Parametrisering (parallel/standard), K_p, K_i, K_d, T_i, T_d, Derivatfilter N, knappen **SIMC-tuning fra procesmodellen** |
+| Procesmodel | Model (1./2. orden), Forstærkning K, Tidskonstant τ, Egenfrekvens f_n, Dæmpning ζ, Dødtid θ |
+| Digital regulator | Samplingfrekvens f_s, Diskretisering (Tustin/Backward Euler) |
+| Analog op-amp-realisering | R1201 (indgang), E-serie R, E-serie C |
+| Simulering | Simuleringstid (0 = auto) |
+
+$$C(s) = K_p + \frac{K_i}{s} + \frac{K_ds}{T_fs + 1} \qquad K_i = \frac{K_p}{T_i},\ K_d = K_pT_d,\ T_f = \frac{T_d}{N}$$
+$$G(s) = \frac{K}{\tau s + 1}e^{-\theta s}\quad\text{eller}\quad G(s) = \frac{K\omega_n^2}{s^2 + 2\zeta\omega_ns + \omega_n^2}e^{-\theta s}$$
+
+**Trin 1.** Beskriv processen. **Trin 2.** Tryk **SIMC-tuning** for en startindstilling efter Skogestads regler, eller skriv parametrene selv. **Trin 3.** Skriv $f_s$ og vælg diskretisering. **Trin 4.** Skriv R1201 og E-serier for den analoge realisering; læs R1, R2, C1, C2, R_d og de realiserede parametre (løsningen kræver reelle nulpunkter i regulatoren). **Trin 5.** Sammenlign step-responsen for analog, E-serie og digital regulator, og læs oversving, stigetid, indsvingningstid og marginer i Bode-plottet.
+
+$$Z_{in} = R_1\parallel\left(R_d + \frac{1}{sC_1}\right),\quad Z_f = R_2 + \frac{1}{sC_2}$$
+$$\text{Tustin: } s = \frac2T\frac{1 - z^{-1}}{1 + z^{-1}} \qquad \text{Backward Euler: } s = \frac{1 - z^{-1}}{T}$$
+$$u[k] = B_0e[k] + B_1e[k-1] + B_2e[k-2] - A_1u[k-1] - A_2u[k-2]$$
+
+Den digitale sløjfe medregner ZOH-forsinkelsen $(1 - e^{-j\omega T})/(j\omega T)$.
+
+**Anti-windup i firmwaren.** Programmets model er lineær, og headeren indeholder ingen mætningsgrænser. Den enkleste løsning med koefficienterne fra headeren er at begrænse udgangen og gemme den begrænsede værdi i historikken (betinget integration i hastighedsform):
+
+```c
+#include "eesuite_config.h"
+
+#define U_MIN (0.0f)     /* aktuatorens grænser: defineres i firmwaren */
+#define U_MAX (1.0f)
+
+static float e1, e2, u1, u2;
+
+float pid_step(float e)
+{
+    float u = EE_CTRL_B0 * e + EE_CTRL_B1 * e1 + EE_CTRL_B2 * e2
+            - EE_CTRL_A1 * u1 - EE_CTRL_A2 * u2;
+    if (u > U_MAX) u = U_MAX; else if (u < U_MIN) u = U_MIN;
+    e2 = e1; e1 = e; u2 = u1; u1 = u;   /* den begrænsede u gemmes */
+    return u;
+}
+```
+
+Alternativet er back-calculation, hvor integralet trækkes tilbage med $(u_{begrænset} - u)/T_t$; det kræver, at P-, I- og D-delene beregnes hver for sig ud fra `EE_CTRL_KP`, `EE_CTRL_KI`, `EE_CTRL_KD` og `EE_CTRL_TF_S`.
+
+> **ADVARSEL:** Test altid den digitale regulator med aktuatorens rigtige grænser, før den bruges på et anlæg. Et stort setpunktspring kan give et langt større oversving end step-responsen i programmet viser.
+
+#### 7.12.2 PLL loop-filter
+
+Passivt loopfilter af 2. orden (C1, C2, R2) og 3. orden (+R3, C3) fra I_CP, K_VCO, f_PFD, f_VCO, ønsket f_c og fasemargin (Banerjees metode; i 3. orden vælges C1, så C3 bliver størst mulig). Afrunding til E-serie og den faktiske f_c og fasemargin med de afrundede værdier. Referencespur fra charge-pump-læk, fraktional-spur ved Fractional-N, åben og lukket sløjfe i Bode-plot, og låsetid efter et frekvensspring fra den lineære model af hele sløjfen.
+
+| Gruppe | Felter |
+|---|---|
+| PLL | Loop-filter (2. eller 3. orden), Charge-pump I_CP, K_VCO, f_PFD (reference/R), f_VCO (udgang) |
+| Design | Sløjfebåndbredde f_c, Fasemargin φ_m, T31 = T3/T1 (3. orden), E-serie R, E-serie C |
+| Spur og låsetid | CP-læk I_læk, Frekvensspring Δf, Låsetolerance |
+
+$$L(s) = \frac{K_\varphi K_{VCO}Z(s)}{Ns} \qquad Z(s) = \frac{1 + sT_2}{s(A_2s^2 + A_1s + A_0)},\ T_2 = R_2C_2$$
+$$T_1 = \frac{\sec\varphi - \tan\varphi}{\omega_c},\quad T_2 = \frac{1}{\omega_c^2T_1},\quad C_1 = A_0\frac{T_1}{T_2},\quad C_2 = A_0 - C_1,\quad R_2 = \frac{T_2}{C_2}$$
+$$\text{spur} = 20\log_{10}\frac{K_{VCO}I_{læk}|Z(j\omega_{PFD})|}{f_{PFD}}\ \text{dBc}$$
+
+**Trin 1.** Vælg loopfilterets orden og skriv $I_{CP}$, $K_{VCO}$ (fx 30 MHz/V skrives `30M`), $f_{PFD}$ og $f_{VCO}$. $N = f_{VCO}/f_{PFD}$; et ikke-helt $N$ betyder Fractional-N. **Trin 2.** Skriv $f_c$, fasemargin og (for 3. orden) $T_{31} = T_3/T_1$. 3. orden tilføjer R3 og C3, som dæmper referencespurs ekstra; programmet vælger det C1, der giver den største C3 (mindste R3 og dermed mindst termisk støj). **Trin 3.** Vælg E-serier og læs komponenterne og den faktiske $f_c$ og fasemargin. **Trin 4.** Skriv CP-læk, frekvensspring og låsetolerance, og læs referencespur, fraktional-spur og låsetid.
+
+> **TIP:** $f_c$ bør være højst $f_{PFD}/10$, og fasemarginen typisk 45–60°. Højere $f_c$ giver hurtigere låsning og mindre VCO-fasestøj tæt på bæreren, men dårligere dæmpning af referencespurs.
+
+#### 7.12.3 Eksport
+
+SPICE af den analoge PID i lukket sløjfe (.tran) og regulatoren alene (.ac), og af PLL-loopfilteret (.ac for Z(jω)) og hele sløjfen som lineær fasemodel (.tran). BOM med R12xx/C12xx/U1201 og C-header med `EE_CTRL_*` og `EE_PLL_*`.
+
+> **BEMÆRK:** ngspice i batch-tilstand (`ngspice -b`) udfører kun `.meas` for én analysetype pr. kørsel. Derfor er `.ac`-linjerne i Modul 12-netlisterne kommenteret ud; fjern `*` foran dem og sæt `*` foran `.tran`-linjerne for at køre AC-analysen. I LTspice er det også kun én analyse ad gangen.
 
 ---
 
-## 7. Eksportformater og projektstyring
+<a id="kap8"></a>
+## 8. Indbygget hjælp og brugermanual (uUI_Help)
 
-### 7.1 Eksportmatrix pr. modul
+Etape 10 har en interaktiv brugermanual inde i programmet. Den er skrevet i `uUI_Help.pas` med standard-LCL og -FCL og kræver ingen ekstra filer, ingen browser og ingen netværksforbindelse.
 
-| Modul | SPICE-netliste (`.cir`) | Stykliste / BOM (`.csv`, `.md`) | C99-header (`.h`) | JSON-projekt (`.json`) |
-|---|:---:|:---:|:---:|:---:|
-| **Modul 1: Filter & Op-amp** | Ja (inkl. op-amp-`.subckt`) | Ja | Ja (standard- & CMSIS-biquads) | Ja |
-| **Modul 2: PCB & SI** | Ja (RLGC $\pi$-stige) | Nej | Ja (`EE_PCB_*`) | Ja |
-| **Modul 3: PDN & SMPS** | Ja (PDN & kompensator) | Ja (`R3xx`/`C3xx`, spole, snubber) | Ja (`EE_PDN_*`, `EE_SMPS_*`, `EE_THERM_*`) | Ja |
-| **Modul 4: EMC & ESD** | Ja (ESD PWL/TVS & perlefilter) | Ja (`R4xx`/`C4xx`/`L4xx`/`D4xx`/`FB4xx`) | Ja (`EE_EMC_*`, `EE_XTALK_*`, `EE_SHIELD_*`, `EE_ESD_*`) | Ja |
-| **Modul 5: HV & Isolation** | Nej | Nej | Ja (`EE_ISO_*`, `EE_PASCHEN_VB_V`) | Ja |
-| **Modul 6: RF** | Ja (tilpasningsnetværk m. tab) | Ja (`L6xx`/`C6xx`) | Ja (`EE_RF_MATCH_*`, `EE_RF_LINK_*`, `EE_RF_CASC_*`) | Ja |
+<a id="s8-1"></a>
+### 8.1 Åbning af manualen og kontekstfølsom F1
 
-### 7.2 Detaljer om eksportformater
-* **SPICE (`.cir`):** Fuldt kompatibel med både **LTspice** og **ngspice**. Kommentarer skrives på separate `*`-linjer for maksimal portabilitet. Transmissionslinjer i Modul 2 eksporteres som en ligevægtig RLGC $\pi$-stige med 20 sektioner pr. bølgelængde ved $f_{\max}$ (virker også ved $G \neq 0$, hvor ngspice's indbyggede `LTRA` ikke rækker).
-* **BOM (`.csv` / `.md`):** Understøtter både fuld og konsolideret stykliste (sammenlægning af komponenter med identisk `Type`, `Værdi`, `Tolerance` og `Pakke`). CSV-eksporten er semikolonsepareret (`;`) og indeholder både formateret værdi og ren SI-værdi (`Værdi_SI`).
-* **C99-header (`.h`):** Genereres med unik include-guard, `extern "C"`-wrapper til C++-kompatibilitet samt `float`-konstanter og arrays i SI-enheder.
-* **JSON-projektfiler (`.json`):** Gemmer samtlige modulparametre i et struktureret JSON-objekt (formatversion `1`) med validering af applikationsnavn og datatyper ved indlæsning:
+Manualen åbnes på tre måder:
+
+1. **`F1`** åbner manualen ved kapitlet for den aktive fane.
+2. **Hjælp → Brugermanual** gør det samme, og **Hjælp → Indholdsfortegnelse** åbner forsiden.
+3. Knappen **Hjælp** yderst til højre i værktøjslinjen.
+
+| Aktiv fane | Manualen åbner ved |
+|---|---|
+| 1 Op-Amp & Filtre | Kapitel 3: Modul 1 |
+| 2 PCB & SI | Kapitel 4: Modul 2 |
+| 3 PDN & SMPS | Kapitel 5: Modul 3 |
+| 4 EMC/ESD | Kapitel 6: Modul 4 |
+| 5 HV & Isolation | Kapitel 7: Modul 5 |
+| 6 RF & Link | Kapitel 8: Modul 6 |
+| 7 Mixed-signal | Kapitel 9: Modul 7 |
+| 8 Sensorer | Kapitel 10: Modul 8 |
+| 9 Diskret | Kapitel 11: Modul 9 |
+| 10 Digital I/O | Kapitel 12: Modul 10 |
+| 11 Batteri | Kapitel 13: Modul 11 |
+| 12 PID & PLL | Kapitel 14: Modul 12 |
+| Værktøjer | Kapitel 2: Værktøjer-fanen |
+
+Manualens 15 kapitler: 1 Velkommen og hurtigstart; 2 Værktøjer-fanen; 3–14 Modul 1–12; 15 Eksportformater, projektfiler, verifikation og begrænsninger. Kapitlerne har tilsammen 56 sektioner.
+
+<a id="s8-2"></a>
+### 8.2 Indholdstræ, sider og links
+
+```text
+┌ EE-Suite Pro – Brugermanual ───────────────────────────────────────────────────┐
+│ [← Tilbage][Frem →][Indholdsfortegnelse]  Søg: [________][Søg]  [Åbn som HTML i browser][Gem HTML-manual...] │
+├──────────────────────────┬─────────────────────────────────────────────────────┤
+│ Indholdsfortegnelse      │ Kapitel 3: Modul 1: Op-amp og aktive filtre (link)  │
+│ ▸ 1 Velkommen …          │   3.1 Filtertyper … (links til kapitlets sektioner)  │
+│ ▾ 3 Modul 1 …            │   ▸ 3.2 Topologier                                   │
+│     3.1 Filtertyper …    │                                                     │
+│     3.2 Topologier  ◄    │ 3.2 Topologier                                      │
+│     …                    │ tekst, tabel, formelboks, note …                    │
+│                          │ Til toppen ↑   ← Forrige   Næste →                  │
+├──────────────────────────┴─────────────────────────────────────────────────────┤
+│ 3.2 Topologier                                              (statuslinje)       │
+└────────────────────────────────────────────────────────────────────────────────┘
+```
+
+**Indholdstræet** til venstre har alle 15 kapitler med deres sektioner. Klik på et kapitel eller en sektion for at åbne det. Træet følger altid den viste side, også når du navigerer med links eller historik.
+
+**Sidetyper**
+
+| Side | Indhold |
+|---|---|
+| Indholdsfortegnelse | Alle kapitler og sektioner som links |
+| Kapitelside | Kapitlets indledning, "I dette kapitel:" med links og et uddrag af hver sektion, krydshenvisninger, "Til toppen ↑", forrige/næste kapitel og Indholdsfortegnelse |
+| Sektionsside | Link til kapitlet, hurtig-indholdsfortegnelse over kapitlets sektioner (den aktuelle markeret med ▸), overskrift, indhold, "Krydshenvisninger:", "Til toppen ↑", ← Forrige, Næste →, Kapiteloversigt og Indholdsfortegnelse |
+| Søgeresultater | Klikbar liste med sektionstitel og uddrag |
+
+**Typografiske blokke i læseruden:** overskrifter og underoverskrifter, ombrudt brødtekst, punktlister, formelbokse i fast bredde, noter (blå baggrund), advarsler (orange baggrund) og tabeller med ombrudte celler.
+
+**Links** er blå og understregede og viser en håndmarkør. Et klik navigerer til målet og gemmes i historikken.
+
+> **BEMÆRK:** Hver sektion vises som sin egen side. GTK2/X11 tillader kun kontrolkoordinater op til 32767 px, og et helt kapitel som én side kunne overskride den grænse. Den højeste side er nu ca. 4900 px. Kapitelsiden giver stadig overblikket med links og uddrag.
+
+<a id="s8-3"></a>
+### 8.3 Historik, søgning og tastatur
+
+**Historik.** **← Tilbage** og **Frem →** (også `Alt+←` og `Alt+→`) går gennem de sider, du har besøgt, som i en browser. Knapperne er grå, når der ikke er mere historik i den retning. Navigerer du til en ny side efter at være gået tilbage, erstatter den ny side den gamle fremad-historik.
+
+**Søgning.**
+
+1. Tryk `Ctrl+F`, eller klik i søgefeltet.
+2. Skriv et eller flere søgeord, fx `pull-up i2c`.
+3. Tryk `Enter` eller **Søg**.
+4. Klik på et resultat for at åbne sektionen.
+
+Søgningen kræver, at alle søgeord findes (AND), og sorterer efter relevans (titel og nøgleord vægter mest). Store og små bogstaver er ligegyldige, og ², ³ og µ matcher 2, 3 og u, så "i2c" finder "I²C", og "uA" finder "µA". Hvert resultat viser et uddrag omkring det første fund.
+
+**Tastatur i manualvinduet**
+
+| Tast | Funktion |
+|---|---|
+| `Alt+←` / `Alt+→` | Tilbage / frem |
+| `Ctrl+F` | Gå til søgefeltet |
+| `Enter` i søgefeltet | Søg |
+| `Esc` | Luk manualvinduet |
+| Musehjul / rullepanel | Rul i læseruden |
+
+<a id="s8-4"></a>
+### 8.4 Offline HTML-manual
+
+| Knap | Funktion |
+|---|---|
+| **Åbn som HTML i browser** | Skriver `EESuitePro_Brugermanual.html` i systemets midlertidige mappe og åbner den i standardbrowseren. Statuslinjen viser filens sti |
+| **Gem HTML-manual...** | Gemmer samme fil et sted, du vælger, fx på et netdrev eller sammen med projektdokumentationen |
+
+HTML-filen er én selvstændig fil uden eksterne afhængigheder (ingen scripts, skrifttyper eller billeder udefra). Den har en fast venstremenu med alle kapitler og sektioner, en indholdsfortegnelse, en mini-indholdsfortegnelse i hvert kapitel og "Til toppen"-links. Hver sektion har et anker, så den kan linkes direkte:
+
+```text
+EESuitePro_Brugermanual.html#sec-3-2      → 3.2 Topologier
+EESuitePro_Brugermanual.html#sec-14-1     → 14.1 Analog og digital PID-regulator
+```
+
+Filen kan udskrives fra browseren eller gemmes som PDF med browserens udskriftsfunktion.
+
+> **TIP:** Kan browseren ikke startes (fx på et Linux-system uden `xdg-open`), er filen stadig skrevet, og statuslinjen viser stien, så du kan åbne den manuelt.
+
+---
+
+<a id="kap9"></a>
+## 9. Eksportformater og projektstyring
+
+<a id="s9-1"></a>
+### 9.1 Eksportmatrix for Modul 1–12 og Værktøjer
+
+| Modul | SPICE `.cir` (aktiv fane) | BOM (refdes) | C-header (præfiks) |
+|---|---|---|---|
+| 1 Op-amp & filtre | .ac (og .tran for step), op-amp-subkredsløb | R1xx, C1xx, U1xx | `FILTER_*` (orden, frekvenser, komponenter, `FILTER_SOS`, `FILTER_SOS_CMSIS`) |
+| 2 PCB & SI | RLGC-stige, 20 sektioner pr. bølgelængde ved fmax | – | `EE_PCB_*` |
+| 3 PDN & SMPS | PDN-netværk (I-kilde, V(pdn) = Z) og kompensator med ideel fejlforstærker | R3xx, C3xx, L301 | `EE_PDN_*`, `EE_SMPS_*`, `EE_THERM_*` |
+| 4 EMC, EMI & ESD | ESD-netværk (PWL-kilde, TVS som B-kilde) og perlefilter (.ac) | R4xx, C4xx, L4xx, D4xx, FB4xx | `EE_EMC_*`, `EE_XTALK_*`, `EE_SHIELD_SE_DB`, `EE_ESD_*` |
+| 5 HV & isolation | – (Modul 1 eksporteres i stedet) | – | `EE_ISO_*`, `EE_PASCHEN_VB_V` |
+| 6 RF | Tilpasningsnetværk med E-serie-værdier, komponenttab og kilde/last (.ac) | L6xx, C6xx | `EE_RF_MATCH_*`, `EE_RF_LINK_*`, `EE_RF_CASC_*` |
+| 7 Mixed-signal | S&H-kredsløb med kontakt og samplepuls (.tran) | R7xx, C7xx | `EE_ADC_*` |
+| 8 Sensorer | Bro (.op) og NTC-deler (.dc-temperatursweep) | R8xx, RT801 | `EE_SENS_*` (inkl. Steinhart-Hart og LUT) |
+| 9 Diskret | Efter aktiv fane: MOSFET-switchtrin, spole, Pierce (.ac), 555 med hysteresekontakt, Zener (.dc) | R9xx, C9xx, L9xx, Q9xx, D9xx, Y9xx, U9xx | `EE_DISC_*` |
+| 10 Digital I/O | I²C-bus, RS-485 fail-safe (.op) eller CAN (.ac), niveauskifter, RC-debounce/reset | R10xx, C10xx, Q10xx | `EE_DIO_*` |
+| 11 Batteri | Batteri med R_int og kondensator med ESR under pulslast; NTC-deler (.dc) og UVLO (.tran med rampe) | R11xx, C11xx, U11xx, RT1101 | `EE_BAT_*` |
+| 12 PID & PLL | PID i lukket sløjfe (.tran) og regulator alene (.ac); PLL-loopfilter (.ac for Z(jω)) og hele sløjfen som lineær fasemodel (.tran) | R12xx, C12xx, U1201 | `EE_CTRL_*`, `EE_PLL_*` |
+| Værktøjer | – (Modul 1 eksporteres i stedet) | – | – |
+
+- **SPICE** laves for den aktive fane. Har fanen ingen netliste (Modul 5 og Værktøjer), eksporteres Modul 1 i stedet, og statuslinjen siger det.
+- **BOM** og **C-header** samler bidrag fra alle moduler, der har et gyldigt design.
+- Standardfilnavne: `eesuite_<modul-id>.cir`, `eesuite_bom.csv`, `eesuite_bom.md` og `eesuite_config.h`.
+
+<a id="s9-2"></a>
+### 9.2 SPICE-netliste (.cir)
+
+**Fil → Eksportér SPICE-netliste (.cir)...** (`Ctrl+E`). Netlisten er kompatibel med både LTspice og ngspice og kræver ingen eksterne biblioteker.
+
+- Hovedet er kommentarlinjer med titel, program, version og tidspunkt.
+- Komponenterne har de afrundede E-serie-værdier og refdes efter modulets nummerområde.
+- Op-amps er en enkeltpolet makromodel med $A_{OL}$ og GBW, defineret som subkredsløb i filen.
+- Analysen er `.ac`, `.tran`, `.op` eller `.dc` afhængigt af modulet, og mange netlister har `.meas`-linjer, så resultatet kan sammenlignes direkte med programmet.
+- Mega skrives altid som `Meg`, fordi SPICE ikke skelner mellem `M` og `m`.
+
+Eksempel: standarddesignet i Modul 1 (4. ordens Butterworth-lavpas, 1 kHz, Sallen-Key, R E96, C E12), som programmet eksporterer det:
+
+```spice
+* Modul 1: Op-Amp & Aktiv Filter-syntese
+* Genereret af EE-Suite Pro 1.0.0 - 2026-12-02 13:02
+* Kompatibel med LTspice og ngspice
+
+* Aktivt filter: Butterworth Lavpas (LP), orden 4, 2 trin, 2 op-amps
+* fc = 1kHz
+* Komponentværdier: E-serie (R E96, C E12)
+
+VIN in 0 DC 0 AC 1 PULSE(0 1 0 335.27n 335.27n 3.3527m 6.7054m)
+
+* Trin 1: LP 2.o, Sallen-Key LP2, f0=1kHz, Q=0.5412, K=1
+R101 in s1_a 16.9k
+R102 s1_a s1_b 12.4k
+C101 s1_a n1 12n
+C102 s1_b 0 10n
+XU101 s1_b n1 n1 OPAMP_EE
+
+* Trin 2: LP 2.o, Sallen-Key LP2, f0=1kHz, Q=1.3066, K=1
+R201 n1 s2_a 8.66k
+R202 s2_a s2_b 3.57k
+C201 s2_a out 82n
+C202 s2_b 0 10n
+XU201 s2_b out out OPAMP_EE
+
+* Enkelt-pol op-amp makromodel: Aol=316228 V/V, GBW=10MegHz, Rout=10 ohm
+.subckt OPAMP_EE inp inn out
+Rin inp inn 1T
+G1 0 int inp inn 1
+Rp int 0 316.228k
+Cp int 0 15.915494n
+E1 obuf 0 int 0 1
+Ro obuf out 10
+.ends OPAMP_EE
+
+.ac dec 100 10 100k
+* For step-respons: udkommentér .ac og aktivér linjen nedenfor
+*.tran 1.67635u 3.3527m
+.end
+```
+
+Kørsel:
+
+```bash
+# ngspice i batch-tilstand
+ngspice -b eesuite_mod1_filter_opamp.cir
+# ngspice interaktivt med plot
+ngspice eesuite_mod1_filter_opamp.cir
+ngspice 1 -> run
+ngspice 2 -> plot vdb(out)
+```
+
+I LTspice åbnes `.cir`-filen med **File → Open** (vælg filtypen *Netlists*) og køres med **Run**.
+
+> **BEMÆRK – `.ac` mod `.tran` i batch:** ngspice i batch-tilstand (`ngspice -b`) udfører kun `.meas` for én analysetype pr. kørsel. I Modul 12 er `.ac`-linjerne derfor kommenteret ud; fjern `*` foran dem og sæt `*` foran `.tran`-linjerne for at køre AC-analysen. I Modul 1 er det omvendt: `.ac` er aktiv, og `.tran` til step-responsen er kommenteret ud. LTspice kører også kun én analyse ad gangen.
+
+> **ADVARSEL:** Linjemodellen i Modul 2 fastfryser R, L, G og C ved referencefrekvensen. Brug fanen *Tab & S-parametre* til frekvensafhængige tab.
+
+<a id="s9-3"></a>
+### 9.3 Stykliste (BOM) som CSV og Markdown
+
+**BOM CSV** og **BOM MD** samler komponenter fra alle moduler, der har et gyldigt design. Ens komponenter slås sammen på én linje med samlet antal og alle refdes.
+
+**CSV** bruger semikolon som skilletegn (så den åbner direkte i et dansk Excel) og har kolonnerne `Pos`, `Antal`, `Reference`, `Type`, `Værdi`, `Værdi_SI`, `Tolerance`, `Pakke`, `Beskrivelse` og `Gruppe`. Uddrag af en rigtig eksport:
+
+```text
+Pos;Antal;Reference;Type;Værdi;Værdi_SI;Tolerance;Pakke;Beskrivelse;Gruppe
+1;1;"R101";"Modstand";"16.9 kΩ";16900;"1% E96";"0603";"Tyndfilm, frekvens/Q-bestemmende (ideel 16.967 kΩ)";""
+2;1;"R102";"Modstand";"12.4 kΩ";12400;"1% E96";"0603";"Tyndfilm, frekvens/Q-bestemmende (ideel 12.441 kΩ)";""
+3;1;"C101";"Kondensator";"12 nF";1.2E-8;"5% E12";"0805";"C0G/NP0, frekvens/Q-bestemmende (ideel 12 nF)";""
+4;2;"C102, C202";"Kondensator";"10 nF";1E-8;"5% E12";"0805";"C0G/NP0, frekvens/Q-bestemmende (ideel 10 nF)";""
+5;1;"U101";"Op-amp";"GBW >= 54.1 kHz";0;"-";"SOIC-8/SOT-23-5";"Op-amp, GBW valgt 10 MHz, SR 10 MV/s";""
+```
+
+Kolonnen `Værdi_SI` har tallet i SI-enheder med punktum, så den kan bruges til sortering og opslag i et ERP- eller PLM-system.
+
+**Markdown** har en samlet tabel og en detaljeret tabel pr. trin, så den kan lægges direkte i et git-repository eller en wiki:
+
+```markdown
+# EE-Suite Pro – Stykliste
+
+_Genereret af EE-Suite Pro 1.0.0, 2026-12-02 13:02_
+
+| Pos | Antal | Reference | Type | Værdi | Tolerance | Pakke | Beskrivelse | Gruppe |
+|---:|---:|---|---|---|---|---|---|---|
+| 1 | 1 | R101 | Modstand | 16.9 kΩ | 1% E96 | 0603 | Tyndfilm, frekvens/Q-bestemmende (ideel 16.967 kΩ) |  |
+| 10 | 1 | L301 | Spole | 3.406 µH |  |  | Effekttrin-spole (Synkron buck), I_pk 5.75 A, I_rms 5.02 A |  |
+```
+
+<a id="s9-4"></a>
+### 9.4 C99-header (.h)
+
+**Fil → Eksportér C99 header (.h)...** (`Ctrl+H`) samler konstanter fra alle moduler i én `.h`-fil:
+
+- Include-guard efter filnavnet (fx `EESUITE_CONFIG_H`) og `extern "C"` til C++.
+- Hver værdi er et `#define` med parentes om og en kommentar med enheden; alle fysiske størrelser er i SI-enheder og skrevet som `float`-literaler (`f`-suffiks).
+- Arrays (filterkoefficienter, NTC-LUT) er `static const float`.
+- Navnene har et præfiks pr. modul (se [9.1](#s9-1)).
+- Headeren er testet med `gcc -std=c99 -Wall -Wextra -pedantic` uden advarsler.
+
+Uddrag af en rigtig eksport:
+
+```c
+/*
+ * EE-Suite Pro – konstanter og filterkoefficienter
+ * Genereret af EE-Suite Pro 1.0.0 – 2026-12-02 13:02
+ * C99-kompatibel. Alle fysiske størrelser i SI-enheder.
+ */
+#ifndef EESUITE_CONFIG_H
+#define EESUITE_CONFIG_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* ---------------------------------------------------------------------- */
+/* Modul 1: Aktivt filter – overordnede parametre */
+/* ---------------------------------------------------------------------- */
+#define FILTER_APPROX                            "Butterworth"
+#define FILTER_RESPONSE                          "Lavpas (LP)"
+#define FILTER_ORDER                             (4)
+#define FILTER_NUM_STAGES                        (2)
+#define FILTER_FC_HZ                             (1.00000000E+03f)  /* knækfrekvens */
+
+/* Trin 1: LP 2.o – Sallen-Key LP2 */
+#define FILTER_STAGE1_Q                          (5.41196100E-01f)
+#define FILTER_STAGE1_R101_OHM                   (1.69000006E+04f)  /* ideel 16967.1 */
+
+/* ---------------------------------------------------------------------- */
+/* Modul 12: Kontrolteori, PID og faselåst sløjfe (PLL) */
+/* ---------------------------------------------------------------------- */
+#define EE_CTRL_TS_S                             (5.00000000E-03f)  /* samplingperiode */
+#define EE_CTRL_KP                               (2.00000000E+00f)
+#define EE_CTRL_KI                               (4.00000000E+00f)
+#define EE_CTRL_KD                               (1.00000000E-01f)
+#define EE_CTRL_TF_S                             (5.00000000E-03f)
+#define EE_CTRL_DISCRETIZATION                   "Tustin (bilineær)"
+/* u[k] = B0*e[k] + B1*e[k-1] + B2*e[k-2] - A1*u[k-1] - A2*u[k-2] */
+#define EE_CTRL_B0                               (1.53433333E+01f)
+#define EE_CTRL_B1                               (-2.93266667E+01f)
+#define EE_CTRL_B2                               (1.39966667E+01f)
+#define EE_CTRL_A1                               (-1.33333333E+00f)
+#define EE_CTRL_A2                               (3.33333333E-01f)
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* EESUITE_CONFIG_H */
+```
+
+Brug i firmwaren, fx med CMSIS-DSP:
+
+```c
+#include "arm_math.h"
+#include "eesuite_config.h"
+
+#define NUM_STAGES FILTER_NUM_STAGES
+static float32_t state[4 * NUM_STAGES];
+static arm_biquad_casd_df1_inst_f32 lp;
+
+void filter_init(void)
+{
+    /* FILTER_SOS_CMSIS har a1 og a2 med modsat fortegn, som CMSIS forventer */
+    arm_biquad_cascade_df1_init_f32(&lp, NUM_STAGES, (float32_t *)FILTER_SOS_CMSIS, state);
+}
+```
+
+Kontrol af headeren:
+
+```bash
+gcc -std=c99 -Wall -Wextra -pedantic -fsyntax-only -x c eesuite_config.h
+```
+
+<a id="s9-5"></a>
+### 9.5 JSON-projektfiler og bagudkompatibilitet
+
+Projektet gemmes som JSON med filendelsen `.eeproj.json` (**Fil → Gem projekt**, `Ctrl+S`). Filen har felterne `application`, `version`, `format`, `saved`, `modules` og `settings`. Under `modules` har hvert modul sin egen sektion navngivet efter modulets ID; under `settings` gemmes den globale E-serie (`rSeries`) og den aktive fane (`activeTab`).
+
+| Modul-ID | Fane |
+|---|---|
+| `mod1_filter_opamp` | 1 Op-Amp & Filtre |
+| `mod2_pcb_si` | 2 PCB & SI |
+| `mod3_pdn_smps` | 3 PDN & SMPS |
+| `mod4_emc` | 4 EMC/ESD |
+| `mod5_hv_isolation` | 5 HV & Isolation |
+| `mod6_rf` | 6 RF & Link |
+| `mod7_mixedsignal` | 7 Mixed-signal |
+| `mod8_sensors` | 8 Sensorer |
+| `mod9_discrete` | 9 Diskret |
+| `mod10_digitalio` | 10 Digital I/O |
+| `mod11_battery` | 11 Batteri |
+| `mod12_controlpll` | 12 PID & PLL |
+| `tools_eseries` | Værktøjer |
+
+Forkortet udsnit af en rigtig projektfil (de fleste felter i Modul 1 og alle andre moduler er udeladt her):
 
 ```json
 {
-  "application": "EE-Suite Pro",
-  "version": "1.0.0",
-  "format": 1,
-  "saved": "2026-12-01T12:00:00",
-  "modules": {
-    "...": {}
+  "application" : "EE-Suite Pro",
+  "version" : "1.0.0",
+  "format" : 1,
+  "saved" : "2026-12-02T13:02:38",
+  "modules" : {
+    "mod1_filter_opamp" : {
+      "module" : "mod1_filter_opamp",
+      "filter" : {
+        "response" : 0,
+        "approx" : 0,
+        "order" : 4,
+        "fc" : 1.0000000000000000E+003,
+        "rSeries" : "E96",
+        "cSeries" : "E12",
+        "mcIterations" : 200,
+        "sampleRate" : 4.8000000000000000E+004
+      }
+    }
+  },
+  "settings" : {
+    "rSeries" : "E96",
+    "activeTab" : 0
   }
 }
 ```
 
----
+**Bagudkompatibilitet.** Når en fil indlæses, nulstilles hvert modul først til standardværdier, og derefter indlæses de nøgler, filen har. En fil fra en tidligere etape indlæses derfor, og moduler eller felter, der ikke fandtes dengang, starter med standardværdier. Projektfiler fra Etape 5, 6, 7, 8 og 9 kan indlæses. I Værktøjer er de gamle nøgler (`value`, `kind`, `series`, `mode`, `locked`) bevaret; de nye felter har præfikser pr. værktøj, og tabellerne gemmes som `vd_rows`, `id_rows` og `ra_rows`.
 
-## 8. Verifikation, validering og nøjagtighedsdokumentation
+**Arbejdsgang med versionsstyring.**
 
-Samtlige beregningsmotorer er verificeret mod uafhængige referencer (håndregning, 2D-feltløser og kredsløbssimulering i `ngspice`). Programmet er bygget uden fejl og uden compiler-advarsler med `lazbuild` (FPC 3.2.2, Lazarus 3.0, GTK2) og afprøvet i GUI med aktive FPU-undtagelser samt fuld gem/indlæs- og eksporttest.
+1. Gem projektfilen i samme git-repository som skemaet og layoutet.
+2. Commit projektfil, `eesuite_config.h` og BOM sammen, så de altid passer til hinanden.
+3. Brug `git diff` på projektfilen for at se præcis, hvilke parametre der er ændret mellem to revisioner.
 
-### 8.1 Modul 1: Filter- og kredsløbsverifikation
-* **3.600 filterkombinationer** (type, orden, approksimation og topologi) testet: største afvigelse mellem syntetiseret kredsløb og teoretisk målrespons var **0,00055 dB**.
-* **ngspice-kontrol:** Alle eksporterede SPICE-netlister stemmer overens med MNA-motoren inden for **0,005 dB** på tværs af samtlige topologier.
-
-### 8.2 Modul 2: Lukkede formler mod 2D-feltløser ($\varepsilon_r = 4{,}2$, $w/h \in [0{,}5; 4]$, $t/h \in [0{,}05; 0{,}2]$)
-
-| Transmissionslinjestruktur | Største afvigelse mod 2D-feltløser | Bemærkning |
-|---|---|---|
-| Microstrip | 1,4 % | — |
-| Stripline | 1,1 % | — |
-| Asymmetrisk stripline | 2,4 % | — |
-| Embedded microstrip | 2,5 % | — |
-| Koblet microstrip ($Z_{\text{diff}}$) | 2,1 % | — |
-| Koblet stripline ($Z_{\text{diff}}$) | 5,2 % | Ekstrem geometri; typisk < 2 % |
-| GCPW | 2,9 % | — |
-| Med loddemaske (solder mask) | 1,8–4,4 % | — |
-
-* **2D-feltløserens konvergens:** Inden for ca. **0,3 %**.
-* **IPC-2152:** 5 A, 100 mil, 1 oz giver **19,98 °C** i overensstemmelse med grundformlen. Planafstandskalibreringen gengiver Brooks' referenceforhold 0,355 og 0,505 som **0,364** og **0,497**.
-* **Tab og SPICE-eksport:** 50 Ω FR-4-microstrip ved 10 GHz giver ca. 0,28 dB/in ledertab og 0,62 dB/in dielektrisk tab. Eksporteret RLGC-netliste ved 1 GHz giver **−6,504 dB / 148,63°** i `ngspice` mod motorens **−6,504 dB / 148,64°**.
-
-### 8.3 Modul 3: PDN, SMPS og snubber mod `ngspice`
-
-| Kontrolpunkt | Resultat |
-|---|---|
-| PDN-netværk (4 banker, VRM, plan) ved 6 frekvenser | Identisk med motoren (7 betydende cifre) |
-| Type III-kompensator ($Z_f / Z_{\text{in}}$) | 56,443 mod 56,444 V/V ved 100 Hz; ens ved alle frekvenser |
-| Buck $G_{vd}$ (gennemsnitsmodel) | Identisk i både amplitude og fase |
-| Boost $G_{vd}$ mod stor-signal-gennemsnitsmodel (B-kilder) | Fase inden for 0,1°; amplitude inden for 0,8 % (kanonisk model ser bort fra DCR i DC-forstærkning) |
-| RC-snubber oversving | 65,86 V i `ngspice` mod 65,86 V i motoren (37,2 %) |
-| Kavitetsmodel, konvergens | 0,2 % ændring ved 5,6× flere modes; konvergerer mod $1/(j\omega C)$ ved lave frekvenser |
-
-### 8.4 Modul 4: EMC, skærmning og ESD
-
-| Kontrolpunkt | Resultat |
-|---|---|
-| ESD-kilde, 4 kV kontakt (IEC 61000-4-2) | 29,84 A top, 16,07 A ved 30 ns, 8,07 A ved 60 ns, stigetid 0,81 ns (normkrav: 30/16/8 A, 0,8 ns ±25 %) |
-| ESD-netværk mod `ngspice` (eksporteret netliste) | Pin-top: 17,90 mod 17,904 V; TVS: 54,53 mod 54,495 V / 25,35 mod 25,35 A; pin ved 30 ns: 12,524 mod 12,524 V |
-| Perlefilter mod `ngspice` (`.ac`) | −53,634 dB mod −53,634 dB |
-| Skærmning, 1 mm Cu ved 1 MHz | $R = 108{,}1\text{ dB}$, $A = 131{,}4\text{ dB}$ (teori: 108 og 131,4 dB) |
-| DM-udstråling (Otts referenceeksempel) | 44,9 dBµV/m (Ott: ca. 45 dBµV/m) |
-
-### 8.5 Modul 5: Højspænding og isolation
-
-| Kontrolpunkt | Resultat |
-|---|---|
-| IEC 62368-1, forstærket, 230 V netdel, OVC II | Clearance 3,0 mm |
-| IEC 60601-1, 2 MOPP, 250 V | 5 mm / 8 mm; højdefaktor 1,14 ved 4.000 m |
-| IEC 61010-1, 5.000 m | Højdefaktor 1,48 |
-| Slids-eksempel | Forlængelse $e = 3{,}162\text{ mm}$ (verificeret ved håndregning) |
-| Paschen, luft, 1 mm, 1 atm | 5.035 V (målte værdier ligger typisk omkring 4,5 kV; analytisk formel ligger konservativt højt i dette område) |
-
-### 8.6 Modul 6: RF-tilpasning, link budget og kaskade
-
-| Kontrolpunkt | Resultat |
-|---|---|
-| L-netværk $50 \to 200\ \Omega$ | $Q = 1{,}732\ (= \sqrt{3})$, $X_{\text{serie}} = 86{,}60\ \Omega$, $B_{\text{shunt}} = 8{,}660\text{ mS}$ |
-| Konjugeret T-tilpasning ($Z_S = 50 + j25\ \Omega$) | $Z_{\text{in}} = 50 - j25\ \Omega$ ved $f_0$ |
-| Eksporteret T-højpas (E24, tabsfri) mod `ngspice` | $G_T$ ved 1 / 2 / 2,45 / 3 / 6 GHz: −31,160 / −5,290 / −0,068 / −1,936 / −1,042 dB (afvigelse < 0,0001 dB) |
-| Eksporteret L-netværk med komponenttab mod `ngspice` ved $f_0$ | −0,46004 dB mod motorens −0,46006 dB |
-| FSPL ved 2,44 GHz, 300 m | 89,74 dB (håndregnet: 89,74 dB) |
-| Støjgulv ($B = 1\text{ MHz}$, $\text{NF} = 6\text{ dB}$) | −107,98 dBm ($-174 + 60 + 6$) |
-| Kaskade (filter, LNA, mixer, IF) | $\text{NF} = 3{,}769\text{ dB}$, $\text{IIP3} = -0{,}88\text{ dBm}$ (verificeret med Friis' formler) |
+> **BEMÆRK:** Filen er almindelig tekst. Rediger den kun med forsigtighed; ugyldige værdier erstattes af standardværdier ved indlæsning.
 
 ---
 
-## 9. Kendte begrænsninger og modelantagelser
+<a id="kap10"></a>
+## 10. Verifikation, validering og nøjagtighedsdokumentation
 
-| Område | Begrænsning / Antagelse | Anbefalet håndtering |
+Dette kapitel samler alle målte verifikationsværdier. Ingen tal er afrundet eller ændret i forhold til den tekniske README.
+
+<a id="s10-1"></a>
+### 10.1 Fælles testmetode og byggestatus
+
+**Byggestatus**
+
+- Etape 10 er bygget med `lazbuild -B` uden fejl og uden compiler-advarsler (kun hints/notes).
+- Bygget uden fejl og uden compiler-advarsler med `lazbuild` (FPC 3.2.2, Lazarus 3.0, GTK2) på Linux. Ikke bygget på Windows.
+- En ren udpakning af `EESuitePro_Etape10.zip` bygger uden fejl og advarsler.
+
+**Testmetode**
+
+| Metode | Bruges til |
+|---|---|
+| ngspice | De eksporterede netlister køres og sammenlignes med motoren (Modul 1–4 og 6–12) |
+| 2D-feltløser | Kalibrering og kontrol af de lukkede impedansformler i Modul 2 |
+| Standarder og tabeller | IEC 61000-4-2 (ESD-kilde), NIST ITS-90 (termoelementer), IEC 60751 (Pt100), IEC 60228 (kabeltværsnit), Brooks' IPC-2152-kurver |
+| Lærebogseksempler | Fx Otts DM-eksempel, L-netværk 50 → 200 Ω, kaskadeeksempel med Friis' formler |
+| Håndregning | Alle 11 hurtigberegnere og en række moduleksempler |
+| Fuzz-test | Tilfældige og ugyldige værdier direkte mod motorerne |
+| GUI-test med FPU-undtagelser slået til | Alle moduler og under-faner, som på Windows |
+
+**Generelle resultater**
+
+- Alle tolv moduler er testet i GUI'en med FPU-undtagelser slået til (som på Windows), herunder ugyldige indtastninger, gem og indlæs af projektfil samt SPICE-, BOM- og C-header-eksport.
+- GUI'en er startet, og der er taget skærmbilleder af Bode-plot, værktøjslinje og faner.
+- Fælles for alle seks moduler og Værktøjer (Modul 7–12 og Værktøjer): motorerne er fuzz-testet med tilfældige og ugyldige værdier (0 fejl), GUI'en er kørt med FPU-undtagelser slået til, og projektfiler, BOM og C-header er testet. C-headeren oversættes uden advarsler med `gcc -std=c99 -Wall -Wextra -pedantic`.
+
+<a id="s10-2"></a>
+### 10.2 Modul 1–6
+
+#### Modul 1: Op-amp & aktive filtre
+
+- 3600 kombinationer af type, orden, respons og topologi er testet. Den største afvigelse mellem det syntetiserede kredsløb og målet var 0,00055 dB.
+- De eksporterede SPICE-netlister er kørt i ngspice. Resultaterne stemmer med motoren inden for 0,005 dB for alle topologier.
+
+#### Modul 2: High-Speed PCB & SI
+
+**Nøjagtighed (lukket formel mod 2D-feltløser, εr = 4,2, w/h 0,5–4, t/h 0,05–0,2)**
+
+| Struktur | Største afvigelse |
+|---|---|
+| Microstrip | 1,4 % |
+| Stripline | 1,1 % |
+| Asymmetrisk stripline | 2,4 % |
+| Embedded microstrip | 2,5 % |
+| Koblet microstrip (Zdiff) | 2,1 % |
+| Koblet stripline (Zdiff) | 5,2 % (ekstrem geometri, typisk < 2 %) |
+| GCPW | 2,9 % |
+| Med solder mask | 1,8–4,4 % |
+
+Feltløseren selv konvergerer inden for ca. 0,3 %.
+
+- IPC-2152-grundformlen er tjekket: 5 A, 100 mil, 1 oz giver 19,98 °C, som ligningen foreskriver.
+- En 50 Ω FR-4-microstrip har ved 10 GHz ca. 0,28 dB/in ledertab og 0,62 dB/in dielektrisk tab.
+- Den eksporterede SPICE-netliste er kørt i ngspice. Ved 1 GHz giver den −6,504 dB og 148,63° mod motorens −6,504 dB og 148,64°.
+- Alle seks faner, syntese af differentielt par og broadside er tjekket med skærmbilleder.
+
+**Kilder til IPC-2152-modellen**
+
+- D. Brooks & J. Adam, *PCB Trace and Via Currents and Temperatures: The Complete Analysis* (2015), og deres artikler i PCD&F og Bodo's Power (2011).
+- Brooks' kurver for afstand til plan er brugt til at kalibrere planmodellen: forholdet 0,355 og 0,505 gengives som 0,364 og 0,497.
+
+#### Modul 3: PDN & Power Electronics (ngspice)
+
+| Kontrol | Resultat |
+|---|---|
+| PDN-netværk (4 banker, VRM, plan) ved 6 frekvenser | identisk med motoren (7 betydende cifre) |
+| Type III-kompensator Zf/Zin | 56,443 mod 56,444 V/V ved 100 Hz, ens ved alle frekvenser |
+| Buck Gvd (gennemsnitsmodel) | identisk i amplitude og fase |
+| Boost Gvd mod storsignal-gennemsnitsmodel (B-kilder) | fase inden for 0,1°, amplitude inden for 0,8 % (kanonisk model ser bort fra DCR i DC-forstærkningen) |
+| RC-snubber oversving | 65,86 V i ngspice mod 65,86 V i motoren (37,2 %) |
+| Kavitetsmodel, konvergens | 0,2 % ændring ved 5,6 gange flere modes, går mod 1/(jωC) ved lave frekvenser |
+
+#### Modul 4: EMC, EMI & ESD
+
+| Kontrol | Resultat |
+|---|---|
+| ESD-kilde, 4 kV kontakt | 29,84 A top, 16,07 A ved 30 ns, 8,07 A ved 60 ns, stigetid 0,81 ns (standarden: 30/16/8 A, 0,8 ns ±25 %) |
+| ESD-netværk mod ngspice (eksporteret netliste) | pin-top 17,90 mod 17,904 V; TVS-spænding 54,53 mod 54,495 V; TVS-strøm 25,35 mod 25,35 A; pin ved 30 ns 12,524 mod 12,524 V |
+| Perlefilter mod ngspice (.ac) | −53,634 mod −53,634 dB |
+| Skærmning, 1 mm Cu ved 1 MHz | R = 108,1 dB, A = 131,4 dB (teori 108 og 131,4 dB) |
+| DM-udstråling, Otts eksempel | 44,9 dBµV/m (Ott: ca. 45) |
+
+#### Modul 5: High Voltage & Isolation
+
+| Kontrol | Resultat |
+|---|---|
+| IEC 62368-1, forstærket, 230 V netdel, OVC II | clearance 3,0 mm |
+| IEC 60601-1, 2 MOPP, 250 V | 5 / 8 mm, faktor 1,14 ved 4000 m |
+| IEC 61010-1, 5000 m | højdefaktor 1,48 |
+| Slids-eksempel | forlængelse e = 3,162 mm, kontrolleret i hånden |
+| Paschen, luft, 1 mm, 1 atm | 5035 V (målte værdier er typisk ca. 4,5 kV; formlen er konservativt høj i dette område) |
+
+> **ADVARSEL:** Tabellerne i Modul 5 er skrevet ind ud fra sekundære kilder og er ikke kontrolleret mod de købte standarder. Se [2.1](#s2-1).
+
+#### Modul 6: RF, impedanstilpasning & link budget
+
+| Kontrol | Resultat |
+|---|---|
+| L-netværk 50 → 200 Ω (lærebogseksempel) | Q = 1,732 (= √3), X_serie = 86,60 Ω, B_shunt = 8,660 mS |
+| Konjugeret tilpasning, T-netværk, Z_S = 50 + j25 Ω | Z_in = 50 − j25 Ω ved f0 |
+| Eksporteret T-højpas-netliste mod ngspice (E24, tabsfri) | G_T ved 1 / 2 / 2,45 / 3 / 6 GHz: −31,160 / −5,290 / −0,068 / −1,936 / −1,042 dB, ens med motoren inden for 0,0001 dB |
+| Eksporteret L-netværk med komponenttab mod ngspice ved f0 | −0,46004 dB mod motorens −0,46006 dB |
+| FSPL, 2,44 GHz, 300 m | 89,74 dB (håndregnet 20·log10(4π·d/λ) = 89,74 dB) |
+| Støjgulv, B = 1 MHz, NF = 6 dB | −107,98 dBm (−174 + 60 + 6) |
+| Kaskadeeksempel (filter, LNA, mixer, IF) | NF 3,769 dB og IIP3 −0,88 dBm, kontrolleret i hånden med Friis' formler |
+
+<a id="s10-3"></a>
+### 10.3 Modul 7–8
+
+| Kontrol | Resultat |
+|---|---|
+| S&H-netliste i ngspice (16 bit, 4,096 V, R701 = 10 Ω, C701 = 1,5 nF) | Motor: ½ LSB efter 183,5 ns. ngspice: fejl 31 µV (0,25 LSB) ved 183,5 ns, 0 ved t_acq = 500 ns |
+| Bro-netliste i ngspice | V(bp,bn) = 2,49394 mV, samme som motoren |
+| NTC-deler i ngspice ved 25 °C | 1,31802 V, samme som motoren |
+| Termoelement type K (NIST-tabel) | 100 °C: 4,096 mV, 500 °C: 20,644 mV, 1000 °C: 41,276 mV. J, T, E og N tjekket mod NIST-tabellen på samme måde |
+| Pt100 ved 100 °C | 138,5055 Ω (IEC 60751) |
+| Fuzz-test af alle 10 analyser med tilfældige og ugyldige værdier | 0 fejl og ingen FPU-undtagelser |
+
+<a id="s10-4"></a>
+### 10.4 Modul 9–10
+
+| Kontrol | Motor | ngspice |
 |---|---|---|
-| **Platform** | Verificeret og bygget med `lazbuild` på Linux (GTK2); ikke direkte kompileret på Windows, men FPU-undtagelser og manifest er forberedt til Win32/Win64. | Test altid et lokalt Windows-build ved målrettet udrulning på Windows. |
-| **Modul 1 (Notch)** | **Fliege-notch** er bevidst udeladt for at undgå uverificerede koblinger. | Anvend Twin-T (bootstrap-Q) eller KHN/Tow-Thomas-biquad (begge er `ngspice`-verificeret). |
-| **Modul 2 (SPICE)** | RLGC-stigen fastfryser $R$, $L$, $G$ og $C$ ved den valgte referencefrekvens. | Brug fanen *Tab* til bredbåndsanalyse med frekvensafhængige tab. |
-| **Modul 3 (PDN)** | I kavitetsmodellen er alle kondensatorer placeret ved observationsporten. | Læg spredningsinduktansen til fjernere afkoblingskondensatorer ind i $L_{\text{mount}}$. |
-| **Modul 3 (SMPS)** | Kompensationsmotoren modellerer udelukkende spændingsstyret PWM (voltage mode). | Peak current mode er ikke understøttet i version 1.0.0. |
-| **Modul 4 (EMC)** | DM-sløjfe- og CM-kabelmodeller er førsteordens estimater. | Anvend til relativ sammenligning; verificér endeligt design i EMC-laboratorium. |
-| **Modul 4 (ESD)** | Strømkilden skalerer 4 kV-bølgeformen lineært med testspændingen, også ved luftudladning. | Tag højde for større fysisk spredning ved reel luftudladning. |
-| **Modul 5 (HV)** | Normtabeller stammer fra sekundære kilder. | Verificér mod officielle standarder før certificering (se afsnit 1.2). |
-| **Modul 6 (RF)** | Kilde og last modelleres som $R$ i serie med fast $L$ eller $C$ uden for $f_0$; Touchstone (`.s1p`/`.s2p`) kan ikke indlæses. | Ved stærkt frekvensafhængige antenner eller aktive komponenter bør resultatet eftersimuleres med målte S-parametre. |
-| **Modul 6 (Komponent-$Q$)** | Komponent-$Q$ antages konstant over frekvens i motoren, mens SPICE bruger fast serie-$R$ beregnet ved $f_0$. | Motor og SPICE stemmer eksakt ved $f_0$ og tilnærmet uden for $f_0$. |
-| **Modul 6 (To-stråle)** | Forudsætter plan, perfekt reflekterende jord og fjernfeltsafstand. | Anvend kun over overgangsafstanden ved åbent terræn. |
+| MOSFET, Miller-fald 90–10 % / stigning 10–90 % (48 V, 10 A) | 8,77 ns / 10,30 ns | 8,87 ns / 10,43 ns |
+| Spole 47 µH, strøm efter 10 µs | 5,984 A | 5,984 A |
+| Pierce 16 MHz, 15 pF: negativ modstand | −573,8 Ω | −573,8 Ω |
+| 555 astabil (30 k/56 k/10 n): t_høj / t_lav | 596,1 µs / 388,2 µs | 596,5 µs / 388,6 µs |
+| Zener 5,1 V, V_out ved V_in,max | 5,1457 V | 5,145 V |
+| I²C Fm, 150 pF, R_p = 1,87 kΩ: stigetid 30–70 % | 237,7 ns | 237,7 ns |
+| RS-485 fail-safe (E96): tomgangs-V_AB | 252,82 mV | 252,8 mV |
+| Niveauskifter 3,3/5 V, 400 kbit/s: stigetid høj side | 737 ns | 780 ns |
+| RC-debounce med prellende kontakt (10 ms prel) | 2 skift | 2 skift (19,5 ms og 61,1 ms) |
+| Fuzz-test af alle 11 analyser, 80 000 runder med tilfældige og ugyldige værdier | 0 fejl og ingen FPU-undtagelser | |
+
+<a id="s10-5"></a>
+### 10.5 Modul 11–12
+
+Alle værdier er programmets standardindstillinger.
+
+| Kontrol | Motor | ngspice |
+|---|---|---|
+| Pulslast (3,3 V, R_int 15 Ω, 120 mA i 2 ms, 330 µF −20 %, ESR 100 mΩ): V_min | 2,582 V | 2,5818 V |
+| Samme: batteriets spidsstrøm (V_oc − V_min)/R_int | 47,87 mA | 47,88 mA |
+| NTC-deler (R_T1 5,11 k, R_T2 28,7 k, β 3435): V_TS/V_ref ved 0 °C / 60 °C | 73,74 % / 34,57 % | 73,744 % / 34,573 % |
+| UVLO med komparator (1 M/604 k/10 M): start / stop | 3,3068 V / 3,0068 V | 3,3079 V / 3,0054 V (kontaktmodel med ±0,5 mV hysterese og tidsskridt) |
+| PID i lukket sløjfe (E-serie, op-amp 10 MHz, dødtid 50 ms): y_max | 1,0006 | 1,00062 |
+| PID-regulatoren alene: \|C(j·0,596 Hz)\| | 2,0880 (håndregning) | 2,0883 |
+| PLL 3. orden (E96/E12): \|Z(f_PFD = 10 MHz)\| | 5,407 Ω | 5,407 Ω |
+| PLL: sløjfeforstærkning ved 100 kHz ud fra ngspice' \|Z\| = 1001,7 Ω | f_c = 99,7 kHz | \|L\| = 0,997 ved 100 kHz |
+| PLL: 10 MHz-spring, oversving / slutværdi | 2,864 MHz / 10 MHz | 2,864 MHz / 10,000 MHz |
+| Fuzz-test af alle fem analyser, 4 × 20 000 runder med tilfældige og ugyldige værdier | 0 fejl og ingen FPU-undtagelser | |
+
+<a id="s10-6"></a>
+### 10.6 Værktøjer
+
+| Værktøj | Testtilfælde | Forventet (håndregning/lærebog) | Programmet |
+|---|---|---|---|
+| AWG | AWG 10 | 2,588 mm; 5,261 mm²; 3,277 mΩ/m | 2,588 mm; 5,261 mm²; 3,277 mΩ/m |
+| Effektomregning | 0 dBm i 50 Ω | 223,6 mV rms | 223,6 mV rms |
+| dB | Inkohærent sum af −10, −10 og −13 dB | −6,02 dB | −6,019 dB |
+| Pi-dæmpningsled | 10 dB, 50 Ω | 96,25 Ω / 71,15 Ω | 96,248 Ω / 71,151 Ω; med E96: 10,067 dB, RL 53,8 dB |
+| T-dæmpningsled | 10 dB, 50 Ω | 25,97 Ω / 35,14 Ω | 25,975 Ω / 35,136 Ω |
+| Bridged-T | 10 dB, 50 Ω | 108,1 Ω / 23,12 Ω | 108,11 Ω / 23,12 Ω |
+| Y→Δ | 10, 20, 30 Ω | 110 / 55 / 36,67 Ω | 110 / 55 / 36,667 Ω |
+| Spændingsdeler | 12 V over 3 × 10 kΩ | 8 V og 4 V, 400 µA | 8 V og 4 V, 400 µA |
+| RC-attenuator | 9 MΩ/1 pF over 1 MΩ/20 pF, E12 | τ = 20 µs; 1,222 pF ideelt | τ = 20 µs; 1,2 pF giver −0,079 dB HF-afvigelse |
+| Lineær regulator | 12 → 5 V, 0,5 A, I_Q 5 mA, 13,5 K/W, T_A 50 °C | 3,56 W; T_J 98,1 °C; R_θSA,max 17,57 K/W | 3,56 W; 98,06 °C; 17,567 K/W |
+| Batteri | 1000 mAh, 85 %, 20 mA i 1 s / 10 µA i 59 s | I_avg 343,2 µA; 2477 h | 343,17 µA; 2476,9 h |
+| NE555 | Astabil 1 kHz, 60 %, 10 nF, E96 | R_A 28,85 kΩ, R_B 57,71 kΩ | 28,7 kΩ / 57,6 kΩ; 1,0026 kHz, 59,97 % |
+| Kabelfald | Cu 20 °C, 10 m, 5 A, 1,5 mm², 24 V, maks. 3 % | ΔV 1,149 V; A_min 2,395 mm² | 1,1494 V; 2,3946 mm² → 2,5 mm² / AWG 13 |
+| RC-filter | 1 kHz, C = 10 nF | R = 15,915 kΩ | 15,915 kΩ → 15,8 kΩ (E96), f_c 1,0073 kHz, −45,00° |
+| LC-filter | 1 kHz, Q = 0,7071, C = 10 nF | L = 2,533 H, R = 22,51 kΩ, f_−3dB = f0 | 2,533 H, 22,508 kΩ, 999,99 Hz |
+| Fuzz-test | 4 × 20 000 runder med tilfældige og ugyldige værdier i alle værktøjer | Ingen undtagelser | 0 fejl |
+
+GUI'en er kørt med FPU-undtagelser slået til gennem alle 11 under-faner uden undtagelser. Projektfil-rundturen er testet: en Etape 8-fil indlæses uændret for Modul 1–12, og ændrede værktøjsværdier (inkl. tabellerne for spændingsdeler, strømdeler og RC-attenuator) gemmes og indlæses identisk.
+
+<a id="s10-7"></a>
+### 10.7 Samlet nøjagtighedsoversigt for Modul 7–12 og Værktøjer
+
+| Modul | Hvad er beregnet | Kontrolleret mod | Opnået overensstemmelse | Hvad nøjagtigheden afhænger af |
+|---|---|---|---|---|
+| 7 ENOB-budget | SNR-bidrag (kvantisering, jitter, termisk, DNL), SINAD, ENOB | Lærebogsformler (SNR = 6,02·N + 1,76 dB; −20·log(2π·f·t_j)) | Eksakt | Databladværdierne for jitter, INL og DNL |
+| 7 S&H-indsvingning | Tid til ½ LSB, største R701 | ngspice med kontakt og samplepuls | 0,25 LSB ved motorens tid, 0 ved t_acq | Lineær kontaktmodel; ladningsinjektion er ikke med |
+| 7 Reference/oversampling | Værste tilfælde og RSS, ekstra bit og dither | Håndregning | Eksakt | Databladtolerancer |
+| 8 Wheatstone-bro | Udgang, ulinearitet, trim | ngspice .op | 2,49394 mV begge steder | Ledningsmodstand og GF fra datablad |
+| 8 NTC/Pt100/termoelement | Deler, Steinhart-Hart, CVD, NIST ITS-90 | ngspice .dc og NIST-/IEC 60751-tabeller | 1,31802 V begge steder; NIST-tabelværdier ramt på alle viste cifre | Sensorens β/tolerance; termoelementets koldt loddested |
+| 9 MOSFET | Koblingstider, tab, T_J | ngspice med lineære kapaciteter | 1–2 % på faldtid og stigetid | Konstante kapaciteter; triode-halen afviger |
+| 9 Spole/Pierce/555/Zener | N, luftgab, −R, f og duty, V_out | ngspice | 0,0–0,1 % | Kernedata og krystalparametre fra datablad |
+| 10 I²C, RS-485, CAN | Pull-up-vindue, stigetid, fail-safe-bias | ngspice | 237,7 ns og 252,8 mV begge steder | Busens samlede kapacitet |
+| 10 Niveauskifter, debounce | Stigetid, antal skift | ngspice | Motor er konservativ (737 mod 780 ns høj side, 747 mod 565 ns lav side); 2 skift begge steder | MOSFET'ens hjælp under opladning er ikke med i motoren |
+| 11 Strømprofil og levetid | I_avg, energi, levetid | Håndregning (eksakt løsning af dQ/dt = −I − λQ) | Eksakt for modellen | Kemitabellens temperaturfaktor og selvafladning er typiske værdier; kapacitetens afhængighed af strømmens størrelse (Peukert) og ældning ud over reserven er ikke med |
+| 11 Pulslast | C_min, ESR_max, V_min, spidsstrøm | ngspice .tran | 0,2 mV på V_min; motorens simulering ved C_min rammer V_brownout eksakt | Konstant R_int; i virkeligheden stiger R_int ved kulde og afladning |
+| 11 NTC og UVLO | R_T1/R_T2, skiftetemperaturer, start/stop-spænding | ngspice .dc og .tran | 0,004 % på deleren; 1,5 mV på UVLO-tærsklerne | NTC-β og ladeIC'ens tærskeltolerance |
+| 12 PID | Analog realisering, digitale koefficienter, step-respons, marginer | ngspice (op-amp 10 MHz) og håndregning | y_max 1,0006 begge steder; \|C\| 0,01 % | Lineær model: aktuatormætning og integrator-windup er ikke med |
+| 12 PLL | Loopfilter, f_c, fasemargin, spurs, låsetid | ngspice .ac og .tran af fasemodellen | \|Z\| eksakt; oversving 2,864 MHz begge steder | Lineær fasemodel: cycle slips ved store spring, VCO-ulinearitet og CP-mismatch er ikke med; spur-estimatet tæller kun læk |
+| Værktøjer | 11 hurtigberegnere | Lærebogsformler og håndregning (se [10.6](#s10-6)) | Eksakt på alle viste cifre | Ideelle komponenter; L-pad er kun tilpasset på indgangssiden; LC-filtret er ubelastet; batteriværktøjet er et hurtigestimat |
+
+<a id="s10-8"></a>
+### 10.8 Brugermanualen (Etape 10)
+
+- Alle 72 sider (forside, 15 kapitler, 56 sektioner) er vist én for én uden undtagelser.
+- HTML-eksporten har 285 interne links og 0 brudte ankre.
+- Søgetest: "i2c" og "I²C" finder 12.1, "anti-windup" finder 14.1.
+- F1 er testet fra Modul 1 og fra PID-fanen.
+- Links, Tilbage/Frem, indholdstræet og "Åbn som HTML i browser" er testet i GUI'en.
 
 ---
 
-## 10. Fejlfinding og vedligeholdelse
+<a id="kap11"></a>
+## 11. Ikke-implementerede funktioner, modelantagelser og kompromisser
 
-| Symptom | Sandsynlig årsag | Løsning |
+<a id="s11-1"></a>
+### 11.1 Bevidste udeladelser
+
+| Funktion | Status | Begrundelse | Anbefalet alternativ |
+|---|---|---|---|
+| Fliege-notch (Modul 1) | **Ikke implementeret** | Den præcise kobling kunne ikke verificeres ud fra kilderne, og en topologi, der måske er forkert, leveres ikke | Notch-filtre laves i stedet med Twin-T (bootstrap-Q) eller med KHN/Tow-Thomas-biquad. Begge dele er verificeret i ngspice |
+| Peak current mode (Modul 3) | Ikke modelleret | Kompensationen gælder spændingsstyret PWM (voltage mode) | Brug Type II-kompensationen som udgangspunkt og controllerens applikationsnote til slope compensation |
+| Touchstone-import (Modul 6) | Ikke muligt | Kilde og last regnes som R i serie med en fast L eller C uden for f0. En målt S-parameterfil (Touchstone) kan ikke indlæses | Aflæs Z_S og Z_L ved f0 fra målingen; kontrollér båndbredden på netværksanalysator |
+| Anti-windup-grænser i C-headeren (Modul 12) | Ikke tilføjet | PID-modellen er lineær uden aktuatormætning | Betinget integration med `U_MIN`/`U_MAX` i firmwaren (kodeeksempel i [7.12](#s7-12) og manualens afsnit 14.1) |
+| Eksplicit R_par-formel (Modul 8) | Ikke tilføjet som separat beregner | NTC-fanen har afkrydsningen "Lineariser med R_par (R808) parallelt" | Brug $R_{par} = R_{T0}(\beta - 2T_0)/(\beta + 2T_0)$ (se [7.8](#s7-8)) som startværdi |
+
+<a id="s11-2"></a>
+### 11.2 Modelantagelser og kompromisser pr. modul
+
+**Modul 1 – Op-amp & aktive filtre**
+- **Fliege-notch er ikke implementeret.** Jeg kunne ikke verificere den præcise kobling ud fra kilderne, og jeg vil ikke levere en topologi, der måske er forkert. Notch-filtre laves i stedet med Twin-T (bootstrap-Q) eller med KHN/Tow-Thomas-biquad. Begge dele er verificeret i ngspice.
+- Op-amp-modellen er enkeltpolet (A_OL og GBW). Slew rate, udgangssving og indgangens common-mode-område påvirker ikke MNA-analysen.
+
+**Modul 2 – High-Speed PCB & SI**
+- SPICE-linjemodellen fastfryser R, L, G og C ved referencefrekvensen. Brug fanen "Tab" for frekvensafhængige tab.
+- Feltløseren er kvasistatisk og har ingen dispersion; de lukkede formler for microstrip har dispersion med.
+- Koblet stripline har 5,2 % største afvigelse i ekstrem geometri (typisk < 2 %); kontrollér med feltløseren.
+
+**Modul 3 – PDN & Power Electronics**
+- I kavitetsmodellen sidder alle kondensatorer ved observationsporten. Spredningsinduktansen til kondensatorer, der står længere væk, skal lægges i L_mount.
+- Kompensationen gælder spændingsstyret PWM (voltage mode). Peak current mode er ikke modelleret.
+- Den kanoniske boost-model ser bort fra DCR i DC-forstærkningen (amplitude inden for 0,8 % af storsignalmodellen).
+- Foster-led i serie er en tilnærmelse, der er god, når kølepladens tidskonstant er meget længere end komponentens.
+
+**Modul 4 – EMC, EMI & ESD**
+- Udstrålingsmodellerne (DM-sløjfe og CM-kabel) er førsteordens estimater til at sammenligne designvalg. De erstatter ikke en måling i et EMC-laboratorium.
+- ESD-kilden skalerer 4 kV-bølgeformen lineært med spændingen. Luftudladning bruger samme bølgeform; den reelle luftudladning varierer meget mere.
+
+**Modul 5 – High Voltage & Isolation**
+- Normtabellerne skal kontrolleres mod de købte standarder (se [2.1](#s2-1)).
+- Paschen-formlen er konservativt høj omkring 1 mm i luft (5035 V mod målte ca. 4,5 kV).
+
+**Modul 6 – RF, impedanstilpasning & link budget**
+- Kilde og last regnes som R i serie med en fast L eller C uden for f0. En målt S-parameterfil (Touchstone) kan ikke indlæses.
+- Komponent-Q regnes konstant over frekvens i programmet. SPICE-netlisten bruger serie-R beregnet ved f0, så de to stemmer eksakt ved f0 og tilnærmet ved andre frekvenser.
+- To-stråle-modellen forudsætter plan, perfekt reflekterende jord og gælder langt fra antennerne.
+
+**Modul 7 – Mixed-signal / ADC-frontend**
+- S&H-modellen er lineær. Kontaktens ladningsinjektion og den spændingsafhængige R_on er ikke med.
+- Oversampling hjælper ikke på INL og andre systematiske fejl.
+
+**Modul 8 – Sensor-interfacing**
+- NTC-selvopvarmningen regnes stationært ud fra dissipationskonstanten. Termisk tidskonstant er ikke modelleret.
+- R_par-linearisering findes som afkrydsning, men ikke som separat formelberegner (se [11.1](#s11-1)).
+
+**Modul 9 – Diskrete halvledere, magnetik og tidskredsløb**
+- MOSFET-netlisten bruger konstante kapaciteter. Plateau og koblingstider passer, men den fulde 0–100 %-kurve afviger i triode-halen.
+- Magnetikken regner kun skin-effekt. Nærhedseffekt (proximity) og kernetab er ikke med, og mætning modelleres ikke i SPICE-netlisten.
+
+**Modul 10 – Digitale interfaces, timing og logikniveauer**
+- Største kabellængde for RS-485 og CAN bygger på tommelfingerregler (bitrate·længde og loop-forsinkelse). Tjek altid transceiverens datablad.
+- I niveauskifterens simulering hjælper MOSFET'en med at oplade lav side, når høj side drives. Motorens stigetid for lav side (747 ns) er derfor konservativ; ngspice giver 565 ns.
+
+**Modul 11 – Batteri, energy harvesting og lavenergibudget**
+- Kemitabellen bruger typiske værdier for temperaturfaktor og selvafladning. Kapacitetens afhængighed af afladestrømmen (Peukert) og ældning ud over reserveprocenten er ikke modelleret. R_int er konstant.
+
+**Modul 12 – Kontrolteori, PID og PLL**
+- PID-modellen er lineær. Aktuatormætning og integrator-windup er ikke med, og analogkredsløbet regnes med ideel op-amp i motoren (SPICE-netlisten har 10 MHz GBW).
+- PLL-låsetiden kommer fra den lineære model. Ved store frekvensspring kan en rigtig PLL lave cycle slips og være længere om at låse. Spur-estimatet tæller kun charge-pump-læk, ikke mismatch.
+- Ikke tilføjet i Etape 9 eller 10: anti-windup-grænser i den eksporterede C-header for Modul 12 og en eksplicit R_par-formel i Modul 8.
+
+**Værktøjer**
+- L-pad er kun tilpasset på indgangssiden (udgangens return loss vises). Bridged-T kræver ens Z_in og Z_out.
+- De passive filtre regnes med ideel kilde og ubelastet udgang. Kabelfaldet er rent resistivt (ingen reaktans for AC-kabler).
+- Batteriværktøjet er et hurtigestimat uden temperatur og selvafladning; brug Modul 11 til den detaljerede model.
+
+<a id="s11-3"></a>
+### 11.3 Platform og brugerflade
+
+- Det tidligere CPU-problem er undersøgt. Det opstod kun i en virtuel X-skærm uden vindueshåndtering. Med en almindelig vindueshåndtering (Openbox, 1600×1000) bruger programmet 0 % CPU i hvile og vises korrekt. Venstrepanelerne har nu fast bredde i en scrollboks.
+- Programmet maskerer nu FPU-undtagelser på alle platforme, så Windows opfører sig som Linux. GUI'en er testet med undtagelserne slået til, som de er på Windows.
+- Projektfiler fra Etape 5, 6, 7 og 8 kan indlæses (og fra Etape 9). Moduler, som filen ikke indeholder, starter med standardværdier.
+- GTK2/X11 begrænser kontrolkoordinater til 32767 px. Brugermanualen viser derfor én sektion pr. side.
+- Kun Linux/GTK2 er bygget og testet af udvikleren. Windows er brugernes platform; Qt5, Qt6 og macOS/Cocoa er ikke testet.
+
+<a id="s11-4"></a>
+### 11.4 Anbefalede arbejdsgange
+
+1. **Uafhængig kontrol i SPICE.** Eksportér netlisten og kør den i ngspice eller LTspice, især når en model har kendte forenklinger (Modul 3, 9, 10 og 12).
+2. **Toleranceanalyse.** Brug Monte Carlo i Modul 1, og kontrollér værste tilfælde i Modul 9, 10 og 11, hvor programmet regner med min/max-værdier.
+3. **Kalibrér mod feltløseren.** Kør den 2D-feltløser i Modul 2 for usædvanlige geometrier, og bestil en impedanskontrolleret stackup hos fabrikanten.
+4. **Pre-compliance-måling.** Brug Modul 4 til at prioritere, og mål tidligt med nærfeltsprober og en LISN.
+5. **Standardkontrol.** Lad testhuset kontrollere isolationsafstande mod den købte standard (Modul 5).
+6. **Firmwaretest.** Test PID-regulatoren med aktuatorens rigtige grænser og anti-windup (Modul 12).
+7. **Datablad først.** Brug altid databladets værste-tilfælde-værdier (fx $\beta_{min}$, $V_{GS(th),max}$, $R_{DS(on)}$ ved høj temperatur).
+
+---
+
+<a id="kap12"></a>
+## 12. Fejlfinding, FAQ og normativ litteraturliste
+
+<a id="s12-1"></a>
+### 12.1 Fejlfinding ved kompilering
+
+| Symptom | Årsag | Løsning |
 |---|---|---|
-| **Compilerfejl: `TAChartLazarusPkg` ikke fundet** | Pakken er ikke installeret eller registreret i Lazarus. | Åbn *Pakke → Installer/Afinstaller pakker* i Lazarus og sikre, at `TAChartLazarusPkg` er tilgængelig. |
-| **Resultatfelter viser `—` eller `∞`** | Ugyldig indtastning, division med nul eller fysisk umulig kombination (f.eks. negativ modstand eller $Q < Q_{\min}$). | Kontroller inputværdier og SI-præfikser (bemærk at `M` i SPICE er milli, mens mega skrives `Meg`). |
-| **Højt CPU-forbrug på Linux (headless / Xvfb)** | Kørsel i en virtuel X-skærm uden vindueshåndtering kan udløse gentagne layout-opdateringer. | Kør under en standard vindueshåndtering (f.eks. Openbox, Cinnamon, GNOME eller KDE), hvor hvileforbruget er 0 % CPU. |
-| **Fejl ved indlæsning af `.json`-projektfil** | Filen mangler feltet `"application": "EE-Suite Pro"` eller indeholder syntaksfejl. | Kontroller filen i en teksteditor; sørg for gyldig UTF-8 JSON-syntaks. |
-| **SPICE-simulering viser kun AC-analyse** | `.tran`-direktivet er udkommenteret som standard for at undgå konflikt med `.ac`. | Åbn `.cir`-filen, udkommentér `.ac`-linjen med `*`, og fjern `*` foran `.tran`-linjen. |
+| `Cannot find uCore_UnitParser` (eller en anden unit) | Kun en del af filerne er kopieret | Pak hele zip-filen ud i en ny, tom mappe. Alle 40 units, `.lpi` og `.lpr` skal være der |
+| `Can't find unit TAGraph` / `TAChart` | Pakken `TAChartLazarusPkg` er ikke tilgængelig | Den følger med Lazarus. Åbn **Pakke → Åbn indlæst pakke** og kontrollér, at `TAChartLazarusPkg` findes; installér Lazarus igen, hvis den mangler |
+| Fejl om `.res`-fil | `EESuitePro.res` mangler | Lazarus genererer den ved første build. Byg med **Byg igen**, ikke kun **Kompilér** |
+| Ændringer slår ikke igennem | Gamle objektfiler i `lib\` | Brug **Kør → Byg igen (Clean up and build)** eller `lazbuild -B` |
+| Linux: `This binary has no thread support compiled in` | `cthreads` er fjernet eller flyttet i uses-listen | `cthreads` skal stå først i `EESuitePro.lpr` under `{$IFDEF UNIX}` |
+| Linux: linkerfejl om `gtk`/`gdk` | GTK2-udviklingspakker mangler | `sudo apt install libgtk2.0-dev` (eller distributionens tilsvarende) |
+| Qt5/Qt6: linkerfejl om `Qt5Pas`/`Qt6Pas` | Qt-bindinger mangler | Installér `libqt5pas-dev`/`libqt6pas-dev`, eller byg med GTK2 |
+| macOS: `ld: library not found` | Xcode Command Line Tools mangler | `xcode-select --install` |
+
+<a id="s12-2"></a>
+### 12.2 Fejlfinding under brug
+
+| Symptom | Årsag | Løsning |
+|---|---|---|
+| F1 eller **Hjælp** viser kun "Om EE-Suite Pro" uden manual | Du kører en eksekverbar fil fra en ældre etape | Kontrollér **Hjælp → Om**: der skal stå "Etape 10 – med brugermanual". Pak Etape 10 ud i en ny mappe, åbn netop den `.lpi`, byg med **Byg igen** og start den nye `.exe` (se [3.2](#s3-2) og [3.5](#s3-5)) |
+| Et felt er rødt | Værdien kan ikke fortolkes eller er uden for området | Hold musen over feltet for at se fejlen. Husk `m` = milli og `M`/`Meg` = mega |
+| Resultattabellen viser `—` eller `∞` | Kombinationen giver ingen fysisk løsning (fx division med nul) | Ret indtastningen; FPU-undtagelser er maskeret, så programmet går ikke ned |
+| "Termisk løbskhed" | Tabet stiger hurtigere med temperaturen, end kølingen kan fjerne det | Større køleplade, lavere $R_{DS(on)}$ eller lavere strøm |
+| `Ctrl+E` eksporterer Modul 1 | Aktiv fane har ingen netliste (Modul 5 og Værktøjer) | Skift til det modul, du vil eksportere |
+| ngspice viser ikke `.meas` for AC | Batch-tilstand kører kun én analysetype | Skift `*` mellem `.ac`- og `.tran`-linjerne (se [9.2](#s9-2)) |
+| BOM i Excel står i én kolonne | Excel med engelsk listeseparator | Brug **Data → Fra tekst/CSV** og vælg semikolon |
+| Grafen er zoomet og kan ikke ses | Zoom er aktiv | Klik i grafen for at nulstille |
+| Linux: høj CPU eller kæmpestort vindue | Kørsel uden vindueshåndtering | Kør under en almindelig vindueshåndtering |
+| "Åbn som HTML i browser" åbner intet | Systemet har ingen standardbrowser (fx Linux uden `xdg-open`) | Filen er skrevet alligevel; åbn stien fra statuslinjen manuelt, eller brug **Gem HTML-manual...** |
+| Projektfil fra en tidligere etape mangler værdier | Nye felter fandtes ikke dengang | Forventet: nye felter starter med standardværdier |
+
+<a id="s12-3"></a>
+### 12.3 Ofte stillede spørgsmål
+
+**Sender programmet data nogen steder hen?**
+Nej. Der er ingen netværkskode i programmet. Se [1.2](#s1-2).
+
+**Hvorfor er der ingen .lfm-filer?**
+Hele brugerfladen bygges i kode. Det gør koden selvforklarende, versionsstyring nemmere og High-DPI-skaleringen ensartet (`Px`).
+
+**Hvorfor styrer den globale E-serie kun modstande?**
+Kondensatorer og spoler fås sjældent finere end E12 eller E24. De har derfor deres egen serie i de moduler, hvor det er relevant. Kombinationer, der også vælger kondensatorer (Pierce, 555 i Modul 9, RC i Modul 10), beholder deres egen serie.
+
+**Kan jeg bruge motorerne uden brugerflade?**
+Ja. `uEngine_*` og `uCore_*` har ingen LCL-afhængighed og kan bruges i konsol- og testprogrammer.
+
+**Hvordan tilføjer jeg et nyt modul?**
+Arv fra `TEEModuleFrame`, læg motoren i en separat `uEngine_*`-unit, registrér rammen i `uMainForm` med `AddModule`, og tilføj unit'en i både `.lpr` og `.lpi`. Se [4.3](#s4-3).
+
+**Hvorfor er SPICE-resultatet en smule anderledes end programmet i Modul 9 og 10?**
+Fordi motoren og netlisten har kendte modelforskelle (konstante kapaciteter, MOSFET'ens hjælp i niveauskifteren). Afvigelserne er dokumenteret i [10.4](#s10-4) og [11.2](#s11-2).
+
+**Kan tallene fra Modul 5 bruges direkte i en godkendelse?**
+Nej. Se [2.1](#s2-1).
+
+**Hvor finder jeg den korte tekniske oversigt?**
+I `README_Etape10_teknisk.md`.
+
+**Hvordan sammenligner jeg to versioner af et design?**
+Gem begge som `.eeproj.json` og brug `git diff` eller et andet tekstsammenligningsværktøj.
+
+<a id="s12-4"></a>
+### 12.4 Normativ litteraturliste
+
+**Standarder**
+
+| Reference | Titel | Bruges i |
+|---|---|---|
+| IEC 60063 | Preferred number series for resistors and capacitors | E-serier (kerne, alle moduler) |
+| IEC 60062 | Marking codes for resistors and capacitors | Ingeniørnotation (4k7, 4R7) |
+| IEC 60664-1 | Insulation coordination for equipment within low-voltage supply systems | Modul 5 |
+| IEC 62368-1 | Audio/video, information and communication technology equipment – Safety | Modul 5 |
+| IEC 60601-1 | Medical electrical equipment – General requirements for basic safety and essential performance | Modul 5 |
+| IEC 61010-1 | Safety requirements for electrical equipment for measurement, control and laboratory use | Modul 5 |
+| IPC-2221B | Generic Standard on Printed Board Design | Modul 2 og 5 |
+| IPC-2152 | Standard for Determining Current-Carrying Capacity in Printed Board Design | Modul 2 |
+| IEC 61000-4-2 | Electrostatic discharge immunity test | Modul 4 |
+| CISPR 32 | Electromagnetic compatibility of multimedia equipment – Emission requirements | Modul 4 |
+| FCC 47 CFR Part 15 | Radio frequency devices | Modul 4 |
+| IEC 60751 | Industrial platinum resistance thermometers and platinum temperature sensors | Modul 8 |
+| NIST ITS-90 (NIST SRD 60 / Monograph 175) | Thermocouple reference functions | Modul 8 |
+| NAMUR NE 43 | Standardization of the signal level for the failure information of digital transmitters | Modul 8 |
+| NXP UM10204 | I²C-bus specification and user manual | Modul 10 |
+| TIA/EIA-485-A | Electrical characteristics of generators and receivers for balanced digital multipoint systems | Modul 10 |
+| ISO 11898-2 | Road vehicles – Controller area network (CAN) – High-speed medium access unit | Modul 10 |
+| JEITA | Retningslinjer for sikker opladning af Li-ion-batterier | Modul 11 |
+| IEC 60228 | Conductors of insulated cables | Værktøjer (kabelfald) |
+| ICAO Doc 7488 | Manual of the ICAO Standard Atmosphere | Modul 5 (Paschen ved højde) |
+| IEC/IEEE 82079-1 | Preparation of information for use (instructions for use) of products | Struktur af denne manual |
+| ISO/IEC/IEEE 26514 | Design and development of information for users | Struktur af denne manual |
+
+**Faglitteratur**
+
+| Forfatter | Titel | Bruges i |
+|---|---|---|
+| D. Brooks og J. Adam | *PCB Trace and Via Currents and Temperatures: The Complete Analysis* (2015) og artikler i PCD&F og Bodo's Power (2011) | Modul 2 (IPC-2152) |
+| E. Hammerstad og Ø. Jensen | "Accurate Models for Microstrip Computer-Aided Design", IEEE MTT-S (1980) | Modul 2 |
+| M. Kirschning og R. H. Jansen | Modeller for dispersion og koblet microstrip, IEEE MTT (1982–1984) | Modul 2 |
+| A. R. Djordjevic, R. M. Biljic, V. D. Likar-Smiljanic og T. K. Sarkar | "Wideband Frequency-Domain Characterization of FR-4 and Time-Domain Causality", IEEE Trans. EMC (2001) | Modul 2 |
+| P. G. Huray | *The Foundations of Signal Integrity* (2009) | Modul 2 (ruhed) |
+| S. S. Mohan, M. del Mar Hershenson, S. P. Boyd og T. H. Lee | "Simple Accurate Expressions for Planar Spiral Inductances", IEEE JSSC (1999) | Modul 2 |
+| H. W. Johnson og M. Graham | *High-Speed Digital Design: A Handbook of Black Magic* (1993) | Modul 2 og 4 |
+| F. W. Grover | *Inductance Calculations* (1946) | Modul 2 (via-arrays) |
+| H. Venable | "The K Factor: A New Mathematical Tool for Stability Analysis and Synthesis" (1983) | Modul 3 |
+| T. Okoshi | *Planar Circuits for Microwaves and Lightwaves* (1985) | Modul 3 (kavitetsmodel) |
+| H. W. Ott | *Electromagnetic Compatibility Engineering* (2009) | Modul 4 |
+| S. A. Schelkunoff | *Electromagnetic Waves* (1943) | Modul 4 (skærmning) |
+| F. Heidler | Analytisk strømfunktion for lynudladning (1985), anvendt i IEC 61000-4-2 | Modul 4 |
+| E. Vittoz, M. Degrauwe og S. Bitz | "High-Performance Crystal Oscillator Circuits: Theory and Application", IEEE JSSC (1988) | Modul 9 |
+| C. W. T. McLyman | *Transformer and Inductor Design Handbook* | Modul 9 |
+| S. J. Orfanidis | *Lecture Notes on Elliptic Filter Design* | Modul 1 |
+| D. Banerjee | *PLL Performance, Simulation, and Design* (kap. 22–23) | Modul 12 |
+| S. Skogestad | "Simple Analytic Rules for Model Reduction and PID Controller Tuning", J. Process Control (2003) | Modul 12 (SIMC) |
+| K. Lichtenecker | Logaritmisk blandingsregel for dielektrika (1926) | Modul 2 (fiber weave) |
+| H. T. Friis | "Noise Figures of Radio Receivers", Proc. IRE (1944) | Modul 6 |
+
+---
+
+*EE-Suite Pro 1.0.0 – Etape 10. Bygget og testet på Linux (FPC 3.2.2, Lazarus 3.0, GTK2). Programmet er et beregningsværktøj og erstatter ikke datablade, målinger eller godkendelse efter en standard.*
