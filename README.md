@@ -3,7 +3,7 @@
 **Hardware, Analog, RF & PCB Engineering Suite i Free Pascal / Lazarus**
 Komplet bruger-, kompilerings- og verifikationsmanual
 
-> **STATUS:** Etape 10 er færdig. Programmet har tolv fagmoduler, Værktøjer-fanen med elleve hurtigberegnere og en indbygget, interaktiv brugermanual (`uUI_Help`). Projektet bygges med `lazbuild -B` uden fejl og uden compiler-advarsler. Det er bygget og testet på Linux (FPC 3.2.2, Lazarus 3.0, GTK2). Udvikleren har kun bygget det på Linux og Windows. Ikke på macOS.
+> **STATUS:** Etape 10 er færdig. Programmet har tolv fagmoduler, Værktøjer-fanen med elleve hurtigberegnere og en indbygget, interaktiv brugermanual (`uUI_Help`). Projektet bygges med `lazbuild -B` uden fejl og uden compiler-advarsler. Det er bygget og testet på Linux (FPC 3.2.2, Lazarus 3.0, GTK2). Udvikleren har ikke selv bygget det på Windows eller macOS.
 
 | Felt | Værdi |
 |---|---|
