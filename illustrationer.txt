@@ -1,0 +1,1720 @@
+====================================================================
+EE-SUITE PRO - MODUL 1: OP-AMP & AKTIVE FILTRE
+====================================================================
+
+--------------------------------------------------------------------
+1. FILTERTOPOLOGIER (1. & 2. ORDENS SEKTIONER)
+--------------------------------------------------------------------
+
+SALLEN-KEY LP2 (Ikke-inverterende, K = 1 + Rf/Rg):
+               +---------[ C1 ]---------+
+
+               |                        |
+  Ind --[ R1 ]-+--[ R2 ]--+----|\       |
+
+                          |    | \      |
+                         [C2]  |  >-----+---> Ud
+
+                          |  +-| /      |
+                         GND | |/     [ Rf ]
+                             +----------+
+                             |
+                           [ Rg ]
+                             |
+                            GND
+
+  w0 = 1 / sqrt(R1*R2*C1*C2)
+  Q  = sqrt(R1*R2*C1*C2) / (C2*(R1 + R2))  (ved K = 1)
+
+
+SALLEN-KEY HP2 (Ikke-inverterende, K = 1):
+               +---------[ R1 ]---------+
+
+               |                        |
+  Ind --[ C1 ]-+--[ C2 ]--+----|\       |
+
+                          |    | \      |
+                         [R2]  |  >-----+---> Ud
+
+                          |  +-| /
+                         GND | |/
+                             +----------+
+
+
+MFB LP2 (Multiple Feedback, Inverterende, H0 = -R2/R1):
+               +---------[ C1 ]---------+
+
+               |                        |
+               +---------[ R2 ]---------+
+
+               |                        |
+  Ind --[ R1 ]-+--[ R3 ]--+----|\       |
+
+                          |    | \      |
+                         [C2]  |  >-----+---> Ud
+
+                          |  +-| /
+                         GND | |/
+                            GND
+
+  w0 = 1 / sqrt(R2*R3*C1*C2)
+
+
+MFB BP2 (Baandpas / Deliyannis-Friend, Inverterende):
+               +---------[ C1 ]---------+
+
+               |                        |
+               +---[ R2 ]---+           |
+
+               |            |           |
+  Ind --[ R1 ]-+--[ C2 ]----+--|\       |
+
+               |               | \      |
+              [R3]             |  >-----+---> Ud
+
+               |             +-| /
+              GND            | |/
+                            GND
+
+
+1. ORDEN INVERTERENDE (LP1 / HP1 til ulige filterorden):
+               +---[ Rf ]---+  (LP1: Rf || Cf)
+
+               |            |
+  Ind --[ Rin ]+------------|--|\
+  (HP1: Cin+Rin)            |  | \
+
+                            |  |  >-----+---> Ud
+                            +--| /
+                               |/ (GND paa +)
+
+
+KHN STATE-VARIABLE (3 op-amps: HP, BP, LP + Notch-summer):
+  Ind --> [ Summer ] --> (HP) --> [ Int.1 ] --> (BP) --> [ Int.2 ] --> (LP)
+              ^                      |                      |
+              +------ Q-feedback ----+                      |
+              +----------------- w0-feedback ---------------+
+  (Notch dannes ved at summere HP + LP)
+
+
+TOW-THOMAS BIQUAD (3 op-amps: BP, LP + summer til HP/Notch):
+  Ind --> [ Daempet Int.1 ] --> (BP) --> [ Int.2 ] --> (LP)
+                 ^                                       |
+                 +-------------- feedback ---------------+
+
+
+TWIN-T NOTCH (Med bootstrap-Q):
+         +-----[ R ]-----+-----[ R ]-----+
+
+         |               |               |
+  Ind ---+               +---[ 2*C ]-----+---> Buffer ---> Ud
+
+         |               |               |        |
+         +-----[ C ]-----+-----[ C ]-----+        |
+
+                         |                        |
+                      [ R/2 ]                     |
+
+                         |                        |
+                         +--- (Bootstrap fra ud) -+
+
+
+--------------------------------------------------------------------
+2. KASKADE & Q-SORTERING (Eks. 4. orden = 2 x 2. ordens trin)
+--------------------------------------------------------------------
+
+  Ind ---> [ Trin 1: Lav Q ] ---> [ Trin 2: Hoej Q ] ---> Ud
+
+  Formaal: Lavt Q foerst forhindrer klipning i tidlige trin.
+  Gain fordeles ligeligt i dB over alle trin.
+  Refdes: R101/C101/U101 (Trin 1), R201/C201/U201 (Trin 2)...
+
+
+--------------------------------------------------------------------
+3. DIGITAL TVILLING (Bilineær transformation / Biquad SOS)
+--------------------------------------------------------------------
+
+  x[n] ---> [ b0 + b1*z^-1 + b2*z^-2 ] / [ 1 + a1*z^-1 + a2*z^-2 ] ---> y[n]
+
+  Differensligning:
+    y[n] = b0*x[n] + b1*x[n-1] + b2*x[n-2] - a1*y[n-1] - a2*y[n-2]
+
+  Prewarp:   wa = (2/T) * tan(wd * T / 2)   (kraever fs > 2 * f_max)
+  C-header:  FILTER_SOS       = {b0, b1, b2,  a1,  a2}
+             FILTER_SOS_CMSIS = {b0, b1, b2, -a1, -a2}
+
+
+--------------------------------------------------------------------
+4. OP-AMP APPLIKATIONSBIBLIOTEK (13 STANDARDKOBLINGER)
+--------------------------------------------------------------------
+
+1. INVERTERENDE:                  2. IKKE-INVERTERENDE:
+         +---[ Rf ]---+                     +---[ Rf ]---+
+
+         |            |                     |            |
+  Vin -[Rin]-|\       |              Vin ---|-\          |
+
+             | >------+-> Vout              |  >---------+-> Vout
+         GND-|/                         GND-[Rg]-+
+  Vout = -(Rf/Rin)*Vin               Vout = (1 + Rf/Rg)*Vin
+  Noise gain = 1 + Rf/Rin            Noise gain = 1 + Rf/Rg
+
+3. SUMMERENDE:                    4. DIFFERENSFORSTAERKER:
+  V1 -[R1]-+---[ Rf ]---+                   +---[ R2 ]---+
+  V2 -[R2]-+            |            V1 -[R1]-|\         |
+           +--|\        |                     | >--------+-> Vout
+
+              | >-------+-> Vout     V2 -[R1]-+-|/
+          GND-|/                                |
+  Vout = -Rf * sum(Vi/Ri)                      [R2]--GND
+                                     Vout = (R2/R1)*(V2 - V1)
+
+5. INSTRUMENTERINGSFORST. (3 op-amps):
+  V1 ---|\        +--[R2]--+--[R3]--+
+
+        | >--[R]--+        |        |
+  +-Rg--+         +--|\    |        |
+
+  |                  | >---+        +--|\
+  +-Rg--+         +--|/                | >---> Vout
+        | >--[R]--+        +--[R2]-----+
+  V2 ---|/                 |
+                          [R3]--GND
+  G = (1 + 2*R/Rg) * (R3/R2)
+
+6. TIA (Transimpedans):           7. CURRENT-SENSE (Shunt):
+         +---[ Cf ]---+              I --> [ R_shunt ] --> Last
+
+         |            |                    |         |
+         +---[ Rf ]---+                   [R1]      [R1]
+
+         |            |                    |         |
+  I_in --+--|\        |              Differensforst. (Gain G)
+            | >-------+-> Vout       Vout = I * R_shunt * G
+        GND-|/
+  Vout = -I_in * Rf
+  Cf ~= sqrt(Cin / (2*pi*Rf*GBW))
+
+8. HOWLAND STROEMKILDE:           9. PRAECISIONSENSRETTER:
+         +---[ R2 ]---+                     +-[D2]-+---[ Rf ]---+
+
+         |            |                     |      |            |
+  V1 -[R1]-|\         |              Vin -[Rin]-|\ |            |
+
+           | >--------+--[R4]-+                 | >+-[D1]-------+-> Vout
+  V2 -[R1]-+-|/               +-> Iout      GND-|/
+
+             |                |
+            [R2]--GND        [R_last]--GND
+  Iout = (V2 - V1) / R4 (naar R2/R1 = (R4+R2)/R1)
+
+10. PEAK-DETEKTOR:                11. KOMPARATOR MED HYSTERESE:
+  Vin --|\                                  +-----[ R2 ]-----+
+
+        | >--[ D ]--+---> Vout              |                |
+     +--|/          |                Vin ---|-\              |
+
+     |             [C_hold]                 |  >-------------+-> Vout
+     +--------------+-- GND          Vref --+-|/
+  Droop = I_laekage / C_hold         Skifter ved V_T+ og V_T-
+
+12. STOEJBEREGNING:               13. R_ISO STABILISERING:
+  e_tot = sqrt(e_n^2 + (i_n*R)^2 + 4*k*T*R)
+  V_n   = e_tot * sqrt(BW_stoej)     Op-amp ---> [ R_iso ] ---+---> Vout
+                                                              |
+  Generelle graenser:                                        [C_L]
+    f_-3dB ~= GBW / noise_gain                                |
+    f_p     = SR / (2 * pi * Vout,pk)                        GND
+                                     Nul ved fz = 1/(2*pi*R_iso*C_L)
+====================================================================
+====================================================================
+EE-SUITE PRO - MODUL 2: HIGH-SPEED PCB & SIGNALINTEGRITET
+====================================================================
+
+--------------------------------------------------------------------
+1. TRANSMISSIONS- OG IMPEDANSSTRUKTURER (Tværsnit)
+--------------------------------------------------------------------
+
+MICROSTRIP:                        EMBEDDED MICROSTRIP:
+        [ W ]                        .......... eps_r ..........
+       +-----+  <- T                 :         [ W ]           : H2
+  .....|=====|.....                  :        +-----+  <- T    :
+  :    dielektrikum : H              :   .....|=====|.....     :
+  :     (eps_r)     :                :   :                 : H :
+  =================== GND            =========================== GND
+
+STRIPLINE:                         ASYMMETRISK STRIPLINE:
+  =================== GND            =========================== GND
+  :                 :                :      (H2 != H)          : H2
+  :      [ W ]      : H              :      [ W ]              :
+  :     +-----+     :                :     +-----+  <- T       :
+  :     |=====|<-T  :                :     |=====|             : H
+  :                 : H              :                         :
+  =================== GND            =========================== GND
+
+EDGE-COUPLED MICROSTRIP:           EDGE-COUPLED STRIPLINE:
+      [ W ]  S  [ W ]                =========================== GND
+     +-----+<->+-----+  <- T         :    [ W ]  S  [ W ]      :
+  ...|=====|...|=====|...            :   +-----+<->+-----+     : H
+  :         eps_r       : H          :   |=====|   |=====|<-T  :
+  ======================= GND        =========================== GND
+
+BROADSIDE-COUPLED STRIPLINE:       GCPW (Coplanar Waveguide m. GND):
+  ======================= GND        GND    S    [ W ]    S    GND
+  :       [ W ]         :            ====+<--->++-----++<--->+====
+  :      +-----+        : H          ....|=====||=====||=====|....
+  :      |=====|<-T     :            :          eps_r            : H
+  :                     : H2         ============================= GND
+  :      +-----+        :
+  :      |=====|        : H          Bemaerk:
+  ======================= GND        Zdiff = 2 * Z0o
+                                     t_pd  = sqrt(eps_eff) / c0
+  Solder mask:                       Z0    = 1 / (c0 * sqrt(C*C_luft))
+  Daekker bane (saenker Z0 faa Ohm). eps_eff = C / C_luft
+
+
+--------------------------------------------------------------------
+2. HOEJFREKVENSTAB, RUHED & S-PARAMETRE
+--------------------------------------------------------------------
+
+  Port 1 (Zref) ---> [ RLGC-transmissionslinje (Laengde l) ] ---> Port 2
+
+  S11 = Refleksion (Returtab)        S21 = Transmission (Indsaetningstab)
+
+  Skin-dybde:       delta = sqrt(rho / (pi * f * mu0))
+  Dielektrisk tab:  alpha_d ~= pi * f * sqrt(eps_eff) * tan(d) / c0
+  Hammerstad-ruhed: K = 1 + (2/pi) * arctan(1.4 * (Rq / delta)^2)
+
+  SPICE-eksport: RLGC-stige med 20 sektioner pr. boelgelaengde ved fmax.
+
+
+--------------------------------------------------------------------
+3. TIMING, FIBER WEAVE SKEW & MEANDER-LAENGDEMATCHING
+--------------------------------------------------------------------
+
+FIBER WEAVE SKEW (FR-4 glasbundter vs. harpiks):
+  Ben +  ------======------======------   (Over glas: hoejere eps_r)
+  Ben -  -------------------------------   (Over harpiks: lavere eps_r)
+  -> Forsinkelsesforskel (skew) omdanner DM til CM-stoej.
+  -> Loesning: Roter routing (fx 10 grader) for at midle effekten.
+  Lichtenecker: ln(eps_eff) = v*ln(eps_glas) + (1-v)*ln(eps_harpiks)
+
+MEANDER / SERPENTINE (Laengdematching):
+        +---+   +---+
+
+        |   |   |   |   <- Hold afstand S >= 3..4 * H (over GND)
+  ------+   +---+   +------   for at minimere koblingsfejl.
+
+        |<->|
+          S
+
+
+--------------------------------------------------------------------
+4. STROEMBAEREEVNE (IPC-2152) & ONDERDONK FUSING
+--------------------------------------------------------------------
+
+  Ydre lag:   ======= [ Bane: Bredde W, Kobber oz, Str. I ] =======
+              ................... FR-4 / Substrat .................
+  Indre lag:  ................... [ Bane: W, I ] ..................
+              ................... FR-4 / Substrat .................
+  Plan:       =================== (Kobberplan koeleer banen) ======
+
+  IPC-2221 (sammenligning): I = k * dT^0.44 * A^0.725
+  Onderdonk fusing:         Beregner stroem der smelter banen paa tid t.
+
+
+--------------------------------------------------------------------
+5. VIAS (Induktans, Stub, Antipad & Stitching)
+--------------------------------------------------------------------
+
+       Pad
+     +-----+
+  ===|     |===  Lag 1 (Signal ind)
+
+     |     |
+  ---|     |---  Antipad (friholdt omraade i plan)
+
+     |     |
+  ===|     |===  Lag 2 (Signal ud)
+
+     |     |  ^
+     |     |  |  Stub (ubrugt via-del -> giver resonansdyk i S21)
+     +-----+  v
+
+  Via-induktans:      L_via = 2e-7 * h * (ln(4*h / d) + 1)  [H]
+  Stitching-afstand:  d_stitch <= lambda / 20  (ved hoejeste frekvens)
+
+
+--------------------------------------------------------------------
+6. PLANAR SPIRALSPOLE (Cirkulaer, Kvadratisk, Hexagonal)
+--------------------------------------------------------------------
+
+       +---------------+
+
+       |  +---------+  |
+       |  |  +---+  |  |   n    = Antal vindinger
+       |  |  |   o  |  |   d_in = Indre diameter
+       |  |  +------+  |   d_ud = Ydre diameter
+       |  +------------+
+  o----+
+
+  Mohan/Wheeler: L = (mu0 * n^2 * d_avg * c1 / 2) *
+                     (ln(c2 / rho) + c3*rho + c4*rho^2)
+                 rho = (d_ud - d_in) / (d_ud + d_in)
+====================================================================
+====================================================================
+EE-SUITE PRO - MODUL 3: PDN & EFFEKTELEKTRONIK
+====================================================================
+
+--------------------------------------------------------------------
+1. PDN (Power Distribution Network & Maalimpedans)
+--------------------------------------------------------------------
+
+  [ VRM ]---+-------+-------+-------+-------> [ Last: dI ]
+  R_out     |       |       |       |
+  L_out   [ESL1]  [ESL2]  [Plan]  (Port x,y)
+
+            |       |       |
+          [ESR1]  [ESR2]  [C_pl]  (Kavitet: a x b, afstand d)
+
+            |       |       |
+           [C1]    [C2]     |
+
+            |       |       |
+  GND ------+-------+-------+--------------- GND
+
+  Maalimpedans: Z_target = (V_DD * ripple%) / dI
+  Bank-SRF:     SRF      = 1 / (2 * pi * sqrt((ESL + L_mount) * C))
+  Plan-resonans (kavitet):
+                f_mn     = (c0 / (2 * sqrt(eps_r))) *
+                           sqrt((m/a)^2 + (n/b)^2)
+
+
+--------------------------------------------------------------------
+2. SMPS-EFFEKTTRIN (4 Topologier)
+--------------------------------------------------------------------
+
+SYNKRON BUCK (Step-down):           BOOST (Step-up):
+  Vin --[ Q1 ]--+--[ L ]--+-> Vout    Vin --[ L ]--+--[ D / Q2 ]-+-> Vout
+
+                |         |                        |             |
+              [ Q2 ]    [Cout]                   [ Q1 ]        [Cout]
+
+                |         |                        |             |
+  GND ----------+---------+-- GND     GND ---------+-------------+-- GND
+  D = Vout / Vin                      D = 1 - Vin / Vout
+
+INVERTERENDE BUCK-BOOST:            FLYBACK (Isoleret, Np : Ns):
+  Vin --[ Q1 ]--+--[ D / Q2 ]-+-> -Vout Vin --+---)   (---+--[ D ]-+-> Vout
+
+                |             |               |   ) | (   |        |
+               [L]          [Cout]          [Q1]  ) | (   |      [Cout]
+
+                |             |               |   ) | (   |        |
+  GND ----------+-------------+-- GND   GND --+---)   (---+--------+-- GND
+  D = |Vout| / (Vin + |Vout|)         Vout/Vin = (Ns/Np) * D / (1 - D)
+
+  Udgangsripple: dV ~= dI/(8*f_sw*C) + dI*ESR + ESL*(di/dt)
+
+
+--------------------------------------------------------------------
+3. SLOEJFEKOMPENSATION (Voltage-mode Type II & Type III)
+--------------------------------------------------------------------
+
+TYPE II (Op til 90 gr. fasehaevning - 1 pol, 1 nul, 1 pol i 0):
+                   +---[ C2 ]---+
+
+                   |            |
+                   +-[R2]-[C1]--+
+
+                   |            |
+  Vout --[ R1 ]----+----|\      |
+
+                   |    | \     |
+                 [Rbot] |  >----+---> V_comp (til PWM-komparator)
+
+                   |  +-| /
+                  GND | |/
+                     Vref
+
+TYPE III (Op til 180 gr. fasehaevning - 2 poler, 2 nul, 1 pol i 0):
+                   +---[ C2 ]---+
+
+                   |            |
+                   +-[R2]-[C1]--+
+
+                   |            |
+  Vout -+-[ R1 ]---+----|\      |
+
+        |          |    | \     |
+        +-[R3][C3]-+    |  >----+---> V_comp
+
+                   |  +-| /
+                 [Rbot] |/
+                   |   Vref
+                  GND
+
+  K-faktor (Venable):
+    phi_boost = PM_oensket - 90 - fase(G_plant(f_c))
+    Type II:  K = tan(phi_boost / 2 + 45)
+    Type III: K = tan^2(phi_boost / 4 + 45)
+  Regel: Hold f_c < f_sw / 5 (og f_c < f_RHPZ / 3 for boost/flyback).
+
+
+--------------------------------------------------------------------
+4. RC-SNUBBER (Daempning af switch-ringning)
+--------------------------------------------------------------------
+
+  Switch-knude (V_sw) ---[ L_p (laek) ]---+---[ R_s ]---+
+
+                                          |             |
+                                        [C_p]         [C_s]
+
+                                          |             |
+  GND ------------------------------------+-------------+--- GND
+
+  Maalemetode (f0 uden C_add, f1 med kendt C_add):
+    C_p = C_add / ((f0 / f1)^2 - 1)
+    L_p = 1 / ((2 * pi * f0)^2 * C_p)
+  Dimensionering:
+    Z0  = sqrt(L_p / C_p),   R_s = k_R * Z0,   C_s = k_C * C_p
+    Tab i snubber: P = C_s * V^2 * f_sw
+
+
+--------------------------------------------------------------------
+5. TERMISK KAEDE & FOSTER-NETVAERK (Pulserende last)
+--------------------------------------------------------------------
+
+TRANSIENT TERMISK MODEL (4-leds Foster J-C + interface + koeleplade):
+  [P_pk] -> (T_J) -[R1||C1]-[R2||C2]-[R3||C3]-[R4||C4]-[R_cs]-[R_sa||C_sa]-> (T_A)
+
+                    |<------- R_thJC (normaliseret) ------>|
+
+  Pulstog (P_pk, pulsbredde t_p, periode T):
+    Z_th(t)  = sum( R_i * (1 - exp(-t / tau_i)) )
+    dT_J,pk  = P_pk * sum( R_i * (1 - exp(-t_p/tau_i)) / (1 - exp(-T/tau_i)) )
+====================================================================
+====================================================================
+EE-SUITE PRO - MODUL 4: EMC, EMI & ESD
+====================================================================
+
+--------------------------------------------------------------------
+1. KNAEFREKVENS, KRITISK LAENGDE & TRAPEZ-SPEKTRUM
+--------------------------------------------------------------------
+
+TRAPEZ-PULS (Periode T, pulsbredde tau, stigetid t_r):
+      A |      +-----------+
+        |     /             \
+      0 |----+               +-----------> t
+
+             |<->|           |<->|
+              t_r             t_r
+
+             |<----- tau ----->|
+
+SPEKTRUM-OMHYLLINGSKURVE:
+  dBuV |--------+
+
+       |  0 dB  | \  -20 dB/dekade
+       |  /dek  |  +---------------+
+       |        |  |               | \  -40 dB/dekade
+       +--------+--+---------------+--+---> log(f)
+                   f1              f2
+
+  f_knee = 0.5 / t_r               BW_-3dB ~= 0.35 / t_r
+  f1     = 1 / (pi * tau)          f2       = 1 / (pi * t_r)
+  l_krit ~= t_r / (6 * t_pd)       (over l_krit => transmissionslinje)
+
+
+--------------------------------------------------------------------
+2. DIFFERENTIAL-MODE (DM) & COMMON-MODE (CM) UDSTRAALING
+--------------------------------------------------------------------
+
+DIFFERENTIAL-MODE (Stroemsloejfe A):
+  +---------[ Signal (I) ]---------+
+
+  |                                |  --> Udstraaler ~ f^2 * A * I
+  +---------[ Retur (I)  ]---------+
+  E_DM = 263e-16 * f^2 * A * I / r   [V/m]
+
+COMMON-MODE (Kabel L virker som monopol-antenne):
+  [ Print / GND ] ====( Kabel L, I_CM )====>  --> Udstraaler ~ f * L * I_CM
+  E_CM = 1.257e-6 * f * L * I_CM / r  [V/m]  (gjaelder for L <= lambda/4)
+
+  Sammenlignes med CISPR 32 / FCC Part 15 Klasse A og B (3 m / 10 m).
+
+
+--------------------------------------------------------------------
+3. CROSSTALK (NEXT & FEXT mellem parallelle spor)
+--------------------------------------------------------------------
+
+  Aggressor:  ----[ W ]------------------------> (Stigetid t_r)
+                     |  (Afstand S, laengde l)
+  Victim:     <---[ NEXT ]--------------[ FEXT ]--->
+
+  K_b  = 0.25 * (L_m/L + C_m/C)
+  NEXT = K_b   (maettes ved koblingslaengde)
+  FEXT = 0.5 * (C_m/C - L_m/L) * l * t_pd / t_r  (0 i homogen stripline)
+  3W-regel: Centerafstand >= 3 * banebredde W daemper koblingen markant.
+
+
+--------------------------------------------------------------------
+4. ELEKTROMAGNETISK SKAERMNING (Schelkunoff + Aabninger)
+--------------------------------------------------------------------
+
+  Indfaldende ---> |  R (Refleksion)   | ---> Daempet
+  boelge           |  A (Absorption)   |      boelge
+
+                   |  B (Multirefl.)   |
+                   |<--- Tykkelse t -->|
+
+  SE_plade  = A + R + B  [dB],     A = 8.686 * (t / delta)  [dB]
+  Fjernfelt: R = 168 - 10 * log10(mu_r * f / sigma_r)  [dB]
+  Slids (laengde l): SE_slids ~= 20 * log10(lambda / (2 * l))  [dB]
+  n huller forvaerrer SE med 10 * log10(n)  [dB].
+
+
+--------------------------------------------------------------------
+5. FERRITPERLE (RLC-model, DC-bias & LC-resonans)
+--------------------------------------------------------------------
+
+  Kilde ---[ Z_s ]---+---[ R_dc ]---[ L_fb || R_fb || C_fb ]---+---[ Z_L ]
+                                                               |
+                                                            [C_shunt]
+                                                               |
+                                                              GND
+  Bemaerk:
+  - Hoej DC-stroem maetter kernen og saenker impedansen (DC-bias).
+  - Ferritperle + lav-ESR keramisk C kan give LC-resonanstop (forstaerker
+    stoej!). Daemp evt. med serie-R eller elektrolyt med ESR.
+
+
+--------------------------------------------------------------------
+6. COMMON-MODE DROSSEL (CM-drossel)
+--------------------------------------------------------------------
+
+  L1 (Ind) ----o  )   (  o---- L1 (Ud)   CM-stroem (ens retning):
+                  ) | (                  Hoej impedans (L_CM)
+  L2 (Ind) ----o  ) | (  o---- L2 (Ud)   DM-stroem (modsat retning):
+                                         Lav impedans (kun L_laek)
+  L_laek er typisk 0.5 - 2 % af L_CM og virker som DM-filter.
+
+
+--------------------------------------------------------------------
+7. ESD-SIMULERING (IEC 61000-4-2 & PCB-gnistgab)
+--------------------------------------------------------------------
+
+  [ IEC 61000-4-2 ] --+---[ L_forb ]---+---[ L_trace ]---[ R_s ]---+--> IC
+  (Heidler-kilde)     |                |                           |
+  2/4/6/8 kV kontakt [C_A]           [TVS]                       [C_pin]
+  2/4/8/15 kV luft    |                |                           |
+                     GND              GND                         GND
+
+  Tommelfingerregel: 1 nH ledningsinduktans giver 30 V ved 30 A/ns!
+                     Placer TVS-dioden helt taet paa stikket.
+
+  PCB-GNISTGAB (Spark gap):
+    Signal ----|>  <|---- GND   (Gab d, feltforstaerkning eta)
+====================================================================
+====================================================================
+EE-SUITE PRO - MODUL 5: HOEJSPAENDING & SIKKERHEDSISOLATION
+====================================================================
+
+--------------------------------------------------------------------
+1. CREEPAGE (Krybeafstand) & CLEARANCE (Luftafstand)
+--------------------------------------------------------------------
+
+  [ Kobber A ] <--- Clearance (gennem luft) ---> [ Kobber B ]
+  =============+                                +=============
+
+               | <-- Creepage (langs overfl.) -> |
+               +--------------------------------+  (Isolator / PCB)
+
+  Clearance (luftafstand):
+    - Korteste afstand gennem luft mellem ledende dele.
+    - Bestemmes af spidsspaending (U_peak) og transienter (OVC I-IV).
+    - Korrigeres for hoejde over havet over 2000 m (op til 5000 m).
+
+  Creepage (krybeafstand):
+    - Korteste afstand langs overfladen af isolationsmaterialet.
+    - Bestemmes af arbejdsspaending (U_rms), forureningsgrad (PD 1-3)
+      og materialegruppe (CTI: I >= 600, II 400-599, IIIa 175-399,
+      IIIb 100-174; standard FR-4 er typisk CTI = 175 / Gruppe IIIa).
+    - Regel: Creepage kan aldrig vaere mindre end clearance.
+
+  Isolationsklasser:
+    - Funktionel:   Kun til kredsloebets funktion (ingen personbesk.)
+    - Basis:        Enkelt beskyttelseslag (1 MOOP / 1 MOPP)
+    - Supplerende:  Ekstra lag ud over basis
+    - Forstærket:   Dobbelt sikkerhed (svarer til 2x basis / 2 MOPP)
+
+  Standarder i modulet:
+    - IEC 62368-1 (IT & Audio/Video, via IEC 60664-1)
+    - IEC 60601-1 (Medicinsk udstyr: MOOP og MOPP)
+    - IEC 61010-1 (Maale-, styre- og laboratorieudstyr)
+    - IPC-2221B   (Generelt printdesign, tabel 6-1)
+
+
+--------------------------------------------------------------------
+2. PRINTUDFRAESNINGER / SLIDSER (Forlaengelse af krybevej)
+--------------------------------------------------------------------
+
+SET FRA OVEN (Top view):
+  +----------------------------------------------------------+
+
+  |        Kobber A  [=======================]               |
+  |                         <-- L_c -->                      |
+  |  <-- e --> +-----------------------------------+ <-- e ->|
+  |  ==========|           Fraeset slids (w)       |=========|
+  |            +-----------------------------------+         |
+  |                                                          |
+  |        Kobber B  [=======================]               |
+  +----------------------------------------------------------+
+  e = Noedvendig forlaengelse af slidsen forbi kobberet.
+
+TVAERSNIT (Side view):
+  [ Kobber A ] <--- Clearance (d) ---> [ Kobber B ]
+  =============+                       +=============
+
+               |                       |
+               |   Slidsbredde w       |  <- Printtykkelse t
+               +-----------------------+
+
+               |<--- Creepage-vej ---->| (gaar ned og op i slidsen)
+
+  Minimum slidsbredde X (under X taeller slidsen IKKE med):
+    - Forureningsgrad 1 (PD1): w >= 0.25 mm
+    - Forureningsgrad 2 (PD2): w >= 1.00 mm
+    - Forureningsgrad 3 (PD3): w >= 1.50 mm
+
+
+--------------------------------------------------------------------
+3. PASCHENS LOV (Gennemslagsspaending i gasser)
+--------------------------------------------------------------------
+
+  Elektrode 1 (+)  ====================
+                           ^
+                           |  Gab d, Gas (Luft, N2, SF6, He, Ar...),
+                           |  Tryk p (eller hoejde h op til 32 km)
+                           v
+  Elektrode 2 (-)  ====================
+
+  Formel:
+    V_b = (B * p * d) / (ln(A * p * d) - ln(ln(1 + 1/gamma)))
+
+  Paschen-minimum:
+    - Under ca. 327 V i luft kan der ikke opstaa gnistoverslag
+      uanset hvor lille gabet d goeres.
+    - Ved 1 atm og d = 1 mm i luft giver formlen 5035 V (maalt ~4.5 kV).
+
+--------------------------------------------------------------------
+VIGTIGT SIKKERHEDSFORBEHOLD:
+  Normtabellerne er baseret paa sekundaere kilder og erstatter IKKE
+  de koebte standarder eller godkendelse hos et akkrediteret testhus.
+  Laeg altid 10-20 % produktionsmargin til fraese- og loddetolerancer.
+====================================================================
+====================================================================
+EE-SUITE PRO - MODUL 6: RF, IMPEDANSTILPASNING & LINK BUDGET
+====================================================================
+
+--------------------------------------------------------------------
+1. IMPEDANSTILPASNING (Konjugeret tilpasning: Z_in = Z_S*)
+--------------------------------------------------------------------
+
+  [ Kilde: Z_S = R_S + jX_S ] ---> [ Netvaerk ] ---> [ Last: Z_L = R_L + jX_L ]
+
+L-NETVAERK (2 komponenter, Q fastlagt af impedansforholdet):
+  Loeb 1 (R_S < R_L):              Loeb 2 (R_S > R_L):
+  o---[ jX_serie ]---+---o         o---+---[ jX_serie ]---o
+
+                     |                 |
+                [jB_shunt]        [jB_shunt]
+
+                     |                 |
+  GND ---------------+---GND       GND-+------------------GND
+
+  Q        = sqrt(R_hoej / R_lav - 1)
+  X_serie  = Q * R_lav,      X_shunt = R_hoej / Q
+
+PI-NETVAERK (3 komp., frit Q > Q_min):  T-NETVAERK (3 komp., frit Q > Q_min):
+  o---+---[ jX2 ]---+---o               o---[ jX1 ]---+---[ jX2 ]---o
+
+      |             |                                 |
+    [jB1]         [jB3]                             [jB3]
+
+      |             |                                 |
+  GND-+-------------+---GND             GND-----------+-----------GND
+
+  Baandbredde:  BW ~= f0 / Q_belastet
+  Refleksion:   VSWR = (1 + |Gamma|) / (1 - |Gamma|)
+                RL   = -20 * log10(|Gamma|)  [dB]
+  Smith-diagram: Viser vejen fra Z_L til Z_S* ved f0 komponent for komponent.
+
+
+--------------------------------------------------------------------
+2. TRAADLOEST LINK BUDGET & 1. FRESNEL-ZONE
+--------------------------------------------------------------------
+
+  [ TX ] -[L_tx]-> (Ant TX) ~~~~ Luftvej (PL) ~~~~> (Ant RX) -[L_rx]-> [ RX ]
+   P_tx             G_tx         Afstand d           G_rx               NF, B
+
+  1. FRESNEL-ZONE (Sigtekorridor mellem antenner):
+               _..---.._
+    (TX) ----'    | r   '---- (RX)   <- Hold mindst 60% af 1. Fresnel-zone
+             '._  |   _.'               fri for forhindringer!
+                ''---''
+
+             |<d1>|<d2>|
+             |<--- d --->|
+
+  Formler:
+    EIRP     = P_tx + G_tx - L_kabel,tx  [dBm]
+    Fri rum:   FSPL = 20 * log10(4 * pi * d / lambda)  [dB]
+    Log-afst.: PL(d) = PL(d0) + 10 * n * log10(d / d0)  [dB]
+    To-straale: PL = 40*log10(d) - 20*log10(h_t*h_r) (over d_c = 4*pi*h_t*h_r/lambda)
+    Stoejgulv: N = -174 dBm/Hz + 10 * log10(B) + NF  [dBm]
+    Fresnel:   r = 17.32 * sqrt((d1 * d2) / (f_GHz * d_km))  [m]
+
+
+--------------------------------------------------------------------
+3. RF-KASKADEANALYSE (Friis' stoej- og linearitetsformler)
+--------------------------------------------------------------------
+
+  Ant -> [ Trin 1: Filter ] -> [ Trin 2: LNA ] -> [ Trin 3: Mixer ] -> ...
+           G1, NF1, OIP3_1       G2, NF2, OIP3_2    G3, NF3, OIP3_3
+
+  Samlet stoejfaktor (Friis):
+    F = F1 + (F2 - 1)/G1 + (F3 - 1)/(G1*G2) + ...   (lineaer skala)
+
+  Samlet 3. ordens intercept-punkt (IIP3):
+    1/IIP3 = 1/IIP3_1 + G1/IIP3_2 + (G1*G2)/IIP3_3 + ...  (lineaer effekt)
+
+  Foelsomhed & Dynamikomraade:
+    MDS  = -174 + 10 * log10(B) + NF  [dBm]
+    SFDR = (2 / 3) * (IIP3 - MDS)     [dB]
+
+  Tommelfingerregel:
+    Et passivt trin foer LNA'en (filter/kabel) laegger sit tab direkte
+    til systemets stoejtal. Placer LNA'en saa taet paa antennen som muligt!
+====================================================================
+====================================================================
+EE-SUITE PRO - MODUL 7: ADC, DAC & MIXED-SIGNAL-GRAENSEFLADER
+====================================================================
+
+--------------------------------------------------------------------
+1. ADC-DIMENSIONERING, ENOB-BUDGET & APERTURE JITTER
+--------------------------------------------------------------------
+
+  [ Signal: f_in ] ---> +-------------+
+
+                        |  N-bit ADC  | ---> Digital udgang (ENOB)
+  [ Clock: t_j ] -----> +-------------+
+
+  Stoej- og forvraengningsbidrag (laegges sammen som uafhaengige effekter):
+    Kvantisering: SNR_q = 6.02 * N + 1.76  [dB]
+    Jitter:       SNR_j = -20 * log10(2 * pi * f_in * t_j)  [dB]
+    Samlet SNR:   SNR   = -10 * log10( sum(10^(-SNR_i / 10)) )  [dB]
+    SINAD:        SINAD = -10 * log10( 10^(-SNR/10) + 10^(-SFDR/10) )
+    ENOB:         ENOB  = (SINAD - 1.76) / 6.02  [bit]
+
+  Tommelfingerregel:
+    1 ps RMS jitter begraenser SNR til 64 dB ved 100 MHz (~10.3 bit).
+
+
+--------------------------------------------------------------------
+2. ANTI-ALIASING & SAMPLE-AND-HOLD (S&H) INDSVINGNING
+--------------------------------------------------------------------
+
+  Driver                  Anti-aliasing        ADC Sample & Hold
+  (V_in) --[ R_out ]--+---[ R701 ]---+-------o / o---[ R_on ]---+
+
+                      |              |        S&H               |
+                      |            [C701]    kontakt          [C_SH]
+
+                      |              |                          |
+                     GND            GND                        GND
+
+  Kickback-dyk ved kontaktlukning:
+    dV ~= V * C_SH / (C701 + C_SH)
+
+  Indsvingningstid til 1/2 LSB (1-polet tilnaermelse):
+    t_settle = tau * ln(2^(N + 1))   (~= 11.8 * tau ved 16 bit)
+
+  Tommelfingerregel:
+    Vaelg C701 >= 20 * C_SH for et lille spaendingsdyk, og goer R701
+    lille nok til, at spaendingen falder til ro inden for t_acq.
+
+
+--------------------------------------------------------------------
+3. SPAENDINGSREFERENCE-DRIFT (Fejlbudget)
+--------------------------------------------------------------------
+
+  [ V_ref ] ---> (ADC Reference-indgang)
+    |-- Initial tolerance (kan evt. kalibreres ud ved produktion)
+    |-- Temperaturdrift (TC [ppm/C] * dT)
+    |-- Langtidsdrift ([ppm/sqrt(kh)] * sqrt(tid))
+    |-- Termisk hysterese & line/load-regulering (PSRR)
+    +-- Referencestoej (RMS)
+
+  Samlet fejl:
+    Vaerste tilfaelde: E_vaerst = sum(|e_i|)
+    Statistisk (RSS):  E_RSS    = sqrt(sum(e_i^2))
+    1 LSB i ppm:       1 LSB    = 10^6 / 2^N  [ppm]  (15.26 ppm @ 16 bit)
+
+
+--------------------------------------------------------------------
+4. OVERSAMPLING & DITHER (Foroegelse af oploesning)
+--------------------------------------------------------------------
+
+  [ Analogt signal ] + [ Dither-stoej ] ---> [ ADC (f_s) ]
+                                                   |
+                                            [ Summer OSR ]
+                                                   |
+                                            [ Hoejreskift ]
+                                                   v
+                                        Ny datarate = f_s / OSR
+                                        Oploesning  = N + dN bit
+
+  Formler:
+    Ekstra bit:       dN  = 0.5 * log2(OSR)   =>   OSR = 4^dN
+    Min. gaussisk     sigma_min = LSB * sqrt( ln(2^(w+1) / pi) / (2*pi^2) )
+    dither-stoej:     (eller ligefordelt dither paa 1 LSB top-top)
+
+  Bemaerk:
+    Oversampling kraever nok stoej/dither til at sloere kvantiseringstrin,
+    og det fjerner IKKE systematiske fejl som INL.
+====================================================================
+====================================================================
+EE-SUITE PRO - MODUL 8: SENSORER, MAALEBROER & SIGNALKONDITIONERING
+====================================================================
+
+--------------------------------------------------------------------
+1. WHEATSTONE-BRO & STRAIN GAUGE
+--------------------------------------------------------------------
+
+                    V_exc (V_b)
+                         |
+                 +-------+-------+
+
+                 |               |
+               [ R1 ]          [ R3 ]
+
+                 |               |
+        V_out(+) +-------o-------+ V_out(-)
+
+                 |               |
+        [ R2 (aktiv) ]         [ R4 ]
+
+                 |               |
+                 +-------+-------+
+                         |
+                        GND
+
+  Udgangsspaending:
+    V_out = V_b * ( R2 / (R1 + R2) - R4 / (R3 + R4) )
+    Lineaer tilnaermelse: V_out ~= V_exc * GF * eps * (k / 4)
+    (k = 1 kvartbro, k = 2 halvbro, k = 4 fuldbro; GF = Gauge Factor)
+
+  Ledningskobling (R_L = ledningsmodstand pr. leder):
+    - Kvartbro 2-leder: Gauge-arm faar 2*R_L i serie (offset + drift).
+    - Kvartbro 3-leder: Gauge + nabo-arm faar hver R_L (kompenserer).
+    - 4-/6-leder sense: Excitation maales ved broen (ingen daempning).
+
+  Trim & Shunt-kalibrering:
+    Nul-trim (parallel): R_p   = R0 * (R0 - dR) / dR
+    Shunt-kalibrering:   R_cal = R0 / (GF * eps_cal) - R0
+
+
+--------------------------------------------------------------------
+2. TEMPERATURSENSORER (NTC, Pt100/Pt1000 & Termoelement)
+--------------------------------------------------------------------
+
+NTC SPAENDINGSDELER (Med valgfri parallel-linearisering R808):
+       V_ref
+         |
+     [ R807 ]  (R_serie, 0 = auto E96)
+         |
+         +-------> V_adc (til ADC)
+         |
+     +---+---+
+
+     |       |
+  [RT801] [R808]  (RT801 = NTC, R808 = valgfri R_par)
+
+     |       |
+     +---+---+
+         |
+        GND
+
+  Beta-model:      R(T) = R0 * exp(beta * (1/T - 1/T0))  [T i Kelvin]
+  Steinhart-Hart:  1/T  = A + B * ln(R) + C * (ln(R))^3
+  Linearisering:   R_par = R_T0 * (beta - 2*T0) / (beta + 2*T0)
+  Selvopvarmning:  dT = P_NTC / delta  (delta = dissipationskonstant)
+
+PT100 / PT1000 (IEC 60751, Callendar-Van Dusen):
+  T >= 0 C: R = R0 * (1 + A*T + B*T^2)
+  T <  0 C: R = R0 * (1 + A*T + B*T^2 + C*(T - 100)*T^3)
+  2-leder: +2*R_L fejl | 3-leder: kompenseret | 4-leder: noejagtig
+
+TERMOELEMENT (Type K, J, T, E, N - NIST ITS-90):
+  Varmt maale-      (+) ========[ Leder A ]========+--> (+)
+  sted (T_varm)      X                             |     V_maalt
+                    (-) ========[ Leder B ]========+--> (-)
+                                             Koldt loddested (T_kold)
+  V_maalt = E(T_varm) - E(T_kold)  (husk CJC-kompensation ved klemmer)
+
+
+--------------------------------------------------------------------
+3. 4-20 mA STROEMSLOEJFE (Compliance & NAMUR NE43)
+--------------------------------------------------------------------
+
+  [ V_forsyning ] ---> [ Transmitter ] ====( Kabel: 2*L*r )====+
+
+                       (Min. V_tx,min)                         |
+                                                           [ R_oevrig ]
+                                                               |
+  GND <------------------------------------[ R809 (Shunt) ]----+
+                                             |--> V_shunt til ADC
+
+  Sløjfebudget:
+    R_sloejfe,max = (V_s,min - V_tx,min) / I_max
+    R_shunt      <= R_sloejfe,max - 2*L*r - R_oevrig
+  NAMUR NE43: Maaleomraade 3.8 - 20.5 mA (<=3.6 mA eller >=21 mA = fejl)
+
+
+--------------------------------------------------------------------
+4. LAVNIVEAU-STOEJ & LOCK-IN FORSTAERKER
+--------------------------------------------------------------------
+
+  DC-maaling:      Samler al 1/f-stoej op ved lave frekvenser.
+  Lock-in (f_m):   Modulerer signalet langt over 1/f-knaekket f_c og
+                   demodulerer synkront i et smalt baand (ENBW):
+
+  [ Signal ] ---> ( Modulator f_m ) ---> [ Forst. ] ---> ( Demod. f_m )
+                                                               |
+  Udgang <--- [ Lavpasfilter (tau, orden 1..4) ] <-------------+
+
+  Stoejtaethed: e_n^2(f) = (4*k*T*R + e_amp^2 + (i_amp*R)^2)*(1 + f_c/f)
+  Lock-in stoej: V_n = e_n(f_m) * sqrt(ENBW)   (ENBW_1 = 1 / (4*tau))
+====================================================================
+====================================================================
+EE-SUITE PRO - MODUL 9: DISKRETE HALVLEDERE, MAGNETIK & TIDSKREDSLOEB
+====================================================================
+
+--------------------------------------------------------------------
+1. MOSFET GATE-CHARGE, SWITCHTAB & BJT-MAETNING
+--------------------------------------------------------------------
+
+MOSFET SWITCHTRIN (Klampet induktiv last):
+                 V_DS (bus)
+                     |
+                  [ Last ] (I_D, frihjul)
+                     |
+                   |-+ Drain
+  Driver           | |
+  (V_drv) -[R_drv]-[R901]-[R_g,int]-| |  MOSFET (C_gs, C_gd, C_oss)
+                   |-+ Source
+                     |
+                    GND
+
+  R_tot  = R_drv + R901 + R_g,int
+  Taend:   t_ri = tau1 * ln((V_drv - V_th)/(V_drv - V_gp)), tau1=R_tot*C1
+  Miller:  t_fv = Q_gd * R_tot / (V_drv - V_gp)
+  Sluk:    t_rv = Q_gd * R_tot / V_gp,   t_fi = tau1 * ln(V_gp / V_th)
+  Tab:     P_cond = I_D^2 * D * R_DS(on)(T_J)
+           P_sw   = 0.5*V_DS*I_D*(t_ri+t_fv+t_rv+t_fi)*f_sw + 0.5*C_oss*V_DS^2*f_sw
+           P_gate = Q_g * V_drv * f_sw  (afsaettes i gate-modstandene)
+
+BJT SOM KONTAKT (Tvungen maetning):
+                 V_CC
+                  |
+               [ Last ] (I_C)
+                  |
+                |/  Collector
+  V_in -[ R_B ]-+|   NPN
+                |\  Emitter
+
+                | |
+             [R903] GND   (R903 = valgfri R_BE til GND)
+                |
+               GND
+
+  I_B,krav = I_C / beta_forced + V_BE(sat) / R_BE   (beta_forced ~ 10-20)
+  R_B     <= (V_in,min - V_BE) / I_B,krav
+
+
+--------------------------------------------------------------------
+2. SPOLER & TRANSFORMATORER (A_L, Luftgab, Maetning & Litz-traad)
+--------------------------------------------------------------------
+
+KERNE MED LUFTGAB (l_g):
+  +-----------------------+
+
+  |   +---------------+   |
+  |   |   Vindue A_w  |   |   N    = Antal vindinger
+  |   |   (Hoejde G)  |   |   A_e  = Effektivt kernetvaersnit
+  |   +---------------+   |   l_e  = Magnetisk vejlaengde
+  +-------++     ++-------+   l_g  = Luftgab (forhindrer maetning)
+          ||<-l_g>|
+
+  Flux:      B_pk = (L * I_pk) / (N * A_e) < B_max
+  Induktans: L    = F * mu0 * N^2 * A_e / (l_g + l_e / mu_r)
+  A_L-met.:  N    = ceil(sqrt(L / A_L))
+  Skin-dybde: delta = sqrt(rho / (pi * f * mu0))  (Cu: ~0.21 mm @ 100 kHz)
+  Litz-traad anbefales naar traaddiameter d > 2 * delta (streng <= delta).
+
+
+--------------------------------------------------------------------
+3. PIERCE-OSCILLATOR & NE555 / CMOS-555
+--------------------------------------------------------------------
+
+PIERCE-OSCILLATOR (Krystal Y901):
+         +---------[ R_f (intern) ]---------+
+
+         |                                  |
+         |             |\                   |
+         +-------------| >O---[ R_serie ]---+
+
+         |             |/                   |
+         +-------------[ Y901 ]-------------+
+
+         |         (C0, Cm, ESR, C_L)       |
+      [ C901 ]                           [ C902 ]
+
+         |                                  |
+        GND                                GND
+
+  Lastkapacitet: C_L = (C901 * C902) / (C901 + C902) + C_stray
+  Startmargin:   |R_neg| / ESR >= 5  og  g_m / g_m,crit >= 5
+  Drive level:   DL = ESR * (pi * f * (C0 + C_L) * V_pp)^2 / 2
+
+555 ASTABIL MED DIODE OVER R_B (Duty < 50 % mulig):
+       V_CC
+        |
+      [ R_A ]
+        |
+        +-----+---> DISCH (ben 7)
+
+        |     |
+      [ R_B ] [D] (Diode kortslutter R_B under opladning)
+
+        |     |
+        +-----+---> THRES / TRIG (ben 2, 6)
+        |
+     [ C903 ]
+        |
+       GND   (Med diode: t_H styres af R_A, t_L styres af R_B)
+
+
+--------------------------------------------------------------------
+4. ZENER-SHUNT & LDO-REGULATOR
+--------------------------------------------------------------------
+
+ZENER-SHUNT:                       LDO (Med valgfri formodstand R908):
+  V_in ---[ R907 ]---+---> V_out     V_in -[ R908 ]-[ LDO ]-+-> V_out
+
+                     |      (I_L)                    |      |
+                   [D901] (Zener)                  [C_in] [C_out]
+
+                     |                               |      |
+  GND ---------------+--- GND        GND ------------+------+-- GND
+
+  Zener: R_s,max = (V_in,min - V_Z,max) / (I_L,max + I_Z,min)
+  LDO:   P_LDO   = (V_in - V_out) * I_out + V_in * I_q
+         T_J     = T_a + R_thJA * P_LDO
+====================================================================
+====================================================================
+EE-SUITE PRO - MODUL 10: DIGITALE INTERFACES, TIMING & LOGIKNIVEAUER
+====================================================================
+
+--------------------------------------------------------------------
+1. I2C PULL-UP-DIMENSIONERING & BUSKAPACITANS
+--------------------------------------------------------------------
+
+           V_DD
+            |
+         [ R_p ]  (Pull-up paa SDA / SCL)
+            |
+  Master ---+--- Slave 1 --- Slave 2 ---+--- (C_b = spor + pins)
+  (Open-    |                           |
+   drain)  GND                        [C_b]
+                                        |
+                                       GND
+
+  Graenser (NXP UM10204):
+    R_p,min = (V_DD - V_OL,max) / I_OL      (saenkestroem-graense)
+    R_p,max = t_r / (0.8473 * C_b)          (stigetid 30% -> 70%)
+    Anbefaling: Stoerste E-serie mellem R_p,min og 80% af R_p,max.
+
+  Standard-tilstande:
+    Sm  (100 kHz): t_r <= 1000 ns, I_OL =  3 mA, C_b <= 400 pF
+    Fm  (400 kHz): t_r <=  300 ns, I_OL =  3 mA, C_b <= 400 pF
+    Fm+ (  1 MHz): t_r <=  120 ns, I_OL = 20 mA, C_b <= 550 pF
+
+
+--------------------------------------------------------------------
+2. RS-485 & CAN (Terminering, Fail-safe & Kabellaengde)
+--------------------------------------------------------------------
+
+RS-485 BUS MED FAIL-SAFE BIAS (Tomgang V_AB > 200 mV):
+                  V_CC
+                   |
+                [ R_pu ] (Fail-safe pull-up)
+                   |
+  A (D+) o----+----+---------( Kablets Z0 = 120 Ohm )---------+----o A
+
+              |                                               |
+           [ R_T1 ]  (Terminering)                         [ R_T2 ]
+
+              |                                               |
+  B (D-) o----+----+------------------------------------------+----o B
+                   |
+                [ R_pd ] (Fail-safe pull-down)
+                   |
+                  GND
+
+  RS-485 formler:
+    V_AB = V_CC * R_L / (2*R_b + R_L),   R_L = R_T1 || R_T2 || R_rx
+    Tilpasset ende: R_T1 || 2*R_b = Z0,  R_rx = 24 kOhm / UL_total
+    Samlet driverlast >= 54 Ohm (maks. 32 unit loads).
+    Kabellaengde: bitrate * L <= 1e8 bit*m/s (og L <= 1200 m).
+
+CAN BUS MED DELT TERMINERING (Split termination, ISO 11898-2):
+  CAN_H o----+---[ Z0/2 ]---+---( Kabel Z0 )---+---[ Z0/2 ]---+----o CAN_H
+
+                            |                  |
+                         [C_split]          [C_split]  (typ. 4.7 nF)
+
+                            |                  |
+                           GND                GND
+  CAN_L o----+---[ Z0/2 ]---+------------------+---[ Z0/2 ]---+----o CAN_L
+
+  CAN formler:
+    L_max = (SP * t_bit / 2 - t_loop) / t_p   (SP = samplepunkt)
+    Knækfrekvens CM-stoej: f_c = 1 / (2 * pi * (Z0 / 4) * C_split)
+
+
+--------------------------------------------------------------------
+3. LOGIKNIVEAUER & BIDIREKTIONEL N-MOSFET-NIVEAUSKIFTER
+--------------------------------------------------------------------
+
+STOJMARGINER (Driver -> Modtager):
+  V_OH,min (driver) ----+  } NM_H = V_OH,min - V_IH,min  (skal vaere > 0)
+  V_IH,min (modt.)  ----+
+  ...
+  V_IL,max (modt.)  ----+  } NM_L = V_IL,max - V_OL,max  (skal vaere > 0)
+  V_OL,max (driver) ----+
+
+BIDIREKTIONEL N-MOSFET-NIVEAUSKIFTER (Q1021):
+             V_DD,L                     V_DD,H
+
+               |                          |
+            [ R_L ]   +--- V_DD,L      [ R_H ]
+
+               |      | (Gate)            |
+               |     ===                  |
+  Lav side o---+----|-+-|-----------------+----o Hoej side
+  (fx 3.3 V)   |   Source               Drain    (fx 5.0 V)
+             [C_L]                      [C_H]
+
+               |                          |
+              GND                        GND
+
+  Krav til MOSFET: V_DD,L >= V_GS(th),max + 0.4 V
+  Pull-ups:        R <= t_r / (0.8473 * C)  paa hver side
+  Saenkestroem:    I_sink = V_DD,L / R_L + V_DD,H / R_H <= I_OL
+
+
+--------------------------------------------------------------------
+4. RC-DEBOUNCE (Med Schmitt-trigger) & RC-RESET
+--------------------------------------------------------------------
+
+RC-DEBOUNCE (Trykknap / relae til GND):
+                 V_DD
+                  |
+               [ R1 ] (Pull-up)
+                  |
+  Knap ---+-------+---[ R2 ]---+---> Schmitt-indgang (U1031)
+
+          |                    |     (Taerskler V_T+ og V_T-)
+         o/o                 [ C ]
+
+          |                    |
+         GND                  GND
+
+  Tider (vaerste tilfaelde):
+    t_tryk = R2 * C * ln(V_DD / V_T-,max)
+    t_slip = (R1 + R2) * C * ln(V_DD / (V_DD - V_T+,min))
+    Begge tider skal vaere laengere end kontaktens prelletid!
+
+RC-RESET:
+  V_DD ---[ R_ext (|| R_pu,int) ]---+---> RESET-ben (taerskel V_th)
+                                    |
+                                  [ C ]
+                                    |
+                                   GND
+  t_reset = R * C * ln(V_DD / (V_DD - V_th))
+====================================================================
+====================================================================
+EE-SUITE PRO - MODUL 11: BATTERI, ENERGY HARVESTING & LAVENERGI
+====================================================================
+
+--------------------------------------------------------------------
+1. STROEMPROFIL, REGULATOR & BATTERILEVETID
+--------------------------------------------------------------------
+
+  [ Batteri ] ------> [ Regulator ] ------> [ Last (op til 10 trin) ]
+  (C_nom, N_p,        Lineaer (I_Q)         - Tilstand 0 (Deep sleep)
+   k_T(T),            eller Switch          - Tilstand 1 (Aktiv, t1/T1)
+   selvafladning)     (eta, I_Q)            - Tilstand 2 (Radio, t2/T2)
+
+  STROEMPROFIL OVER TID:
+    I ^
+   I2 |       +--+
+   I1 |  +--+ |  |
+   I0 |--+  +-+  +-------------> t   (d_0 = 1 - sum(d_k), d_k = t_k/T_k)
+
+  Formler:
+    Last-gennemsnit: I_last,avg = sum(I_k * d_k)
+    Lineaer reg.:    I_bat      = I_last + I_Q
+    Switch-reg.:     I_bat      = (I_last * V_last) / (eta * V_bat) + I_Q
+    Brugbar kap.:    Q_0        = C_nom * N_p * k_T(T) * (1 - reserve)
+    Levetid:         t_liv      = ln(1 + lambda * Q_0 / I_bat) / lambda
+                     (for lambda -> 0: t_liv = Q_0 / I_bat)
+
+
+--------------------------------------------------------------------
+2. PULSLAST & PEAK-SHAVING (Bufferkondensator C1101)
+--------------------------------------------------------------------
+
+  Batteri                   Bufferkondensator
+  (V_oc) ---[ R_int ]---+---------[ ESR ]---------+---> [ Pulslast ]
+
+                        |                         |     (I_hvile + dI
+                        +---------[ C1101 ]-------+      i tid t_puls)
+                        |
+                       GND
+
+  SPAENDINGSDYK UNDER RADIO-/GSM-BURST:
+    V ^
+  V_oc|----+
+      |     \  Med C1101 (holder V_min > V_brownout)
+      |      '----+
+
+      |      |    |    /--- Genopladning i pausen
+      |      |    '---'
+  V_bo| - - -|- - - - - - - - - (Brown-out graense)
+      |       \ (Uden C: dV = I_peak * R_int -> reset!)
+      +------------------------> t
+
+  Formler:
+    Uden C:  dV    = I_peak * R_int
+    Med C:   dV(t) = dI * (R_p + (R_int - R_p) * (1 - exp(-t / tau)))
+             R_p   = R_int || ESR,     tau = C * (R_int + ESR)
+    Valg:    C_nom >= C_min / (1 - tolerance)  (dimensioner ved kulde!)
+
+
+--------------------------------------------------------------------
+3. OPLADNING (R_prog), JEITA NTC-VINDUE & UVLO
+--------------------------------------------------------------------
+
+LADE-IC (MCP73831, TP4056, LTC4054, bq2407x):
+  V_in ---> [ Lade-IC ] ---> V_bat   (Tab: P = (V_in - V_bat) * I_lad)
+                 |
+            [ R_prog ]               (Ladestroem: I_lad = K / R_prog)
+                 |
+                GND
+
+JEITA NTC-VINDUE (Temperaturovervaagning paa TS-ben):
+       V_ref
+         |
+     [ R_T1 ]
+         |
+         +-------> TS-ben (skifter ved 0 / 10 / 45 / 60 C)
+         |
+     +---+---+
+
+     |       |
+  [RT1101] [R_T2]  (RT1101 = NTC, R_T2 = parallel-tilpasning)
+
+     |       |
+     +---+---+
+         |
+        GND
+
+  a = 1/k - 1 (k = V_TS / V_ref)
+  R_T1 = (a_kold - a_varm) / (1/R_kold - 1/R_varm)
+  1/R_T2 = a_kold / R_T1 - 1 / R_kold
+
+UVLO MED HYSTERESE (EN-ben med hysterese-stroem I_hys):
+       V_bat
+         |
+      [ R1 ]   (R1 = (V_start - V_stop) / I_hys)
+         |
+         +-------> EN-ben (taerskel V_th, kilde/draen I_hys)
+         |
+      [ R2 ]   (Kilde: R2 = R1*V_th/(V_start - V_th))
+         |     (Draen: R2 = R1*V_th/(V_stop  - V_th))
+        GND
+====================================================================
+====================================================================
+EE-SUITE PRO - MODUL 12: KONTROLTEORI, PID & FASELAAST SLOEJFE (PLL)
+====================================================================
+
+--------------------------------------------------------------------
+1. ANALOG & DIGITAL PID-REGULATOR
+--------------------------------------------------------------------
+
+LUKKET REGULERINGSSLOEJFE:
+  Setpunkt ---> ( + ) --- e(t) ---> [ PID: C(s) ] --- u(t) ---> [ Proces: G(s) ] --+--> Maaling
+                  ^                                                                |
+                  +------------------------------- ( - ) --------------------------+
+
+  Regulator (parallel- / standardform med derivatfilter Tf = Td/N):
+    C(s) = Kp + Ki/s + (Kd * s) / (Tf * s + 1)
+    Ki   = Kp / Ti,    Kd = Kp * Td
+
+  Procesmodel (1. eller 2. orden med doedtid theta):
+    1. orden: G(s) = (K / (tau * s + 1)) * exp(-theta * s)
+    2. orden: G(s) = (K * wn^2 / (s^2 + 2*zeta*wn*s + wn^2)) * exp(-theta * s)
+
+ANALOG OP-AMP-REALISERING (Enkelt op-amp + inverter):
+                   +---[ R2 ]---[ C2 ]---+
+
+                   |                     |
+      +---[ R1 ]---+---------|\          |
+
+      |            |         | \         |
+  e --+-[Rd]-[C1]--+         |  >--------+---> [ Inverter (-1) ] ---> u
+
+                           +-| /
+                          GND|/
+
+  Z_in = R1 || (Rd + 1/(s*C1)),     Z_f = R2 + 1/(s*C2)
+
+DIGITAL REALISERING (Tustin eller Backward Euler ved fs):
+  u[k] = B0*e[k] + B1*e[k-1] + B2*e[k-2] - A1*u[k-1] - A2*u[k-2]
+
+  Anti-windup i firmware (betinget integration / clamping):
+    Begraens u til [U_MIN, U_MAX], og gem den begraensede u i u1
+    for at undgaa integrator-windup ved aktuatormaetning.
+
+
+--------------------------------------------------------------------
+2. FASELAAST SLOEJFE (PLL LOOP-FILTER: 2. & 3. ORDEN)
+--------------------------------------------------------------------
+
+PLL-BLOKDIAGRAM:
+  f_ref ---> [ / R ] --- f_PFD ---> [ PFD / CP ] --- I_CP ---> [ Loop-filter ]
+                                        ^                            |
+                                        |                          V_tune
+                                        |                            v
+  f_VCO <-------------------------------+------- [ / N ] <------ [ VCO ]
+  (N = f_VCO / f_PFD; ikke-helt N => Fractional-N)
+
+PASSIVT LOOP-FILTER (2. orden: C1, C2, R2 | 3. orden: + R3, C3):
+  I_CP (fra Charge Pump)
+   |
+   +-----------+---[ R3 (kun 3. ord.) ]---+---> V_tune (til VCO)
+
+   |           |                          |
+  [C1]       [ R2 ]                     [ C3 ] (kun 3. ord.)
+
+   |           |                          |
+   |         [ C2 ]                       |
+
+   |           |                          |
+  GND---------+--------------------------+--- GND
+
+  Open-loop overfoering:
+    L(s) = (K_phi * K_VCO * Z(s)) / (N * s)
+
+  2. ordens design (Banerjees metode):
+    T1 = (sec(phi_m) - tan(phi_m)) / wc,    T2 = 1 / (wc^2 * T1)
+    C1 = A0 * (T1 / T2),   C2 = A0 - C1,    R2 = T2 / C2
+
+  Spurs & Tommelfingerregler:
+    Referencespur (CP-laek): spur = 20 * log10(K_VCO * I_laek * |Z(j*w_PFD)| / f_PFD) [dBc]
+    Sloejfebaandbredde:      fc <= f_PFD / 10,   fasemargin phi_m = 45 - 60 grader.
+====================================================================
+
+
+====================================================================
+EE-SUITE PRO - VAERKTOEJER: KREDSLOEB OG FORBINDELSER
+====================================================================
+
+--------------------------------------------------------------------
+1. ENHEDER & E-SERIE
+--------------------------------------------------------------------
+SERIE:                             PARALLEL:
+                                         +---[ R1 ]---+
+o---[ R1 ]---[ R2 ]---o            o-----+            +-----o
+                                         +---[ R2 ]---+
+
+Modstande:
+  R_serie = R1 + R2                R_par = (R1 * R2) / (R1 + R2)
+Kondensatorer:
+  C_serie = (C1*C2) / (C1+C2)      C_par = C1 + C2
+
+AWG (Kobber ved 20 C, IEC 60028):
+  d(n) = 0.127 mm * 92^((36 - n) / 39)   (0000=-3, 000=-2, 00=-1)
+  A    = pi * d^2 / 4
+  R'   = rho_Cu / A                     (rho_Cu = 17.241e-9 Ohm*m)
+
+Effekt og spaending (Sinus ved Z0):
+  P     = 1e-3 * 10^(dBm / 10) [W]
+  V_rms = sqrt(P * Z0)
+  V_pk  = sqrt(2) * V_rms
+  V_pp  = 2 * sqrt(2) * V_rms
+
+
+--------------------------------------------------------------------
+2. dB (Forhold, Summering & Niveauomregning)
+--------------------------------------------------------------------
+FORHOLD:                           0 dBFS SINUS (ADC / DAC):
+                                     +V_FS --   .-.
+P1, V1 --> [ Blok ] --> P2, V2         0 V --  /   \  /  V_rms =
+                                     -V_FS --       '-'  V_FS/sqrt(2)
+Formler:
+  Effektforhold:   G_P = 10 * log10(P2 / P1)
+  Spaendingsforh.: G_V = 20 * log10(V2 / V1)
+  Inkohaerent sum: L   = 10 * log10( sum(10^(L_i / 10)) )
+  Kohaerent sum:   L   = 20 * log10( sum(10^(L_i / 20)) )
+
+
+--------------------------------------------------------------------
+3. Y-DELTA & DAEMPNINGSLED
+--------------------------------------------------------------------
+STJERNE (Y):                       TREKANT (Delta):
+      1                                  1
+      o                                  o
+      |                                 / \
+    [Z1]                            [Z_C] [Z_B]
+      |                               /     \
+      +-----o 3                  2 o---[Z_A]---o 3
+     /
+  [Z2]
+   /
+  o 2
+
+  Y -> Delta: Z_A = (Z1*Z2 + Z2*Z3 + Z3*Z1) / Z1  (cyklisk)
+  Delta -> Y: Z1  = (Z_B * Z_C) / (Z_A + Z_B + Z_C) (cyklisk)
+
+PI-LED:                            T-LED:
+o-----[ R_serie ]-----o            o---[ R1 ]---+---[ R2 ]---o
+
+   |               |                            |
+ [R_sh1]         [R_sh2]                      [R3]
+
+   |               |                            |
+GND+---------------+GND            GND----------+----------GND
+
+BRIDGED-T (Z_in = Z_out):          L-PAD (tilpasset ved Z_in):
+   +---[ R_bro ]---+               o---[ R_serie ]---+---o
+
+   |               |                                 |
+o--+-[Z0]-+-[Z0]---+--o                            [R_shunt]
+
+          |                                          |
+      [R_shunt]                    GND---------------+---GND
+          |
+GND-------+-------GND
+
+  K = 10^(A_dB / 10)
+
+
+--------------------------------------------------------------------
+4. SPAENDINGSDELER (n-kaede & 2-R-optimering)
+--------------------------------------------------------------------
+KAEDE AF n MODSTANDE:              2-R-OPTIMERING:
+     V_in                               V_in
+
+      |                                  |
+    [ R1 ]                             [ R1 ]  (oeverst)
+
+      |                                  |
+      +--> V1 --[ R_last1 ]-- GND        +---> V_out
+
+      |                                  |
+    [ R2 ]                             [ R2 ]  (nederst)
+
+      |                                  |
+      +--> V2 --[ R_last2 ]-- GND       GND
+      :
+    [ Rn ]
+      |
+     GND (ingen last paa knude n)
+
+  Ubelastet: V_k   = V_in * sum(R_i for i > k) / sum(R_i)
+  2-R-deler: V_out = V_in * R2 / (R1 + R2)
+
+
+--------------------------------------------------------------------
+5. STROEMDELER (n parallelle grene)
+--------------------------------------------------------------------
+       I_in (eller V_in)
+        |
+  +-----+-----+--- ... ---+
+
+  |     |     |           |
+ [R1]  [R2]  [R3]        [Rn]
+
+  | I1  | I2  | I3        | In
+  +-----+-----+--- ... ---+
+        |
+       GND
+
+  G_k = 1 / R_k
+  I_k = I_in * G_k / sum(G_i)
+
+
+--------------------------------------------------------------------
+6. RC-ATTENUATOR (Frekvenskompenseret deler / Probe)
+--------------------------------------------------------------------
+  V_ind -+-[ R1 ]-+-+-[ R2 ]-+- ... -+-+-----> V_ud
+
+         |        | |        |       | |
+         +-[C_s1]-+ +-[C_s2]-+      [Rn] [C_sn] [C_in]
+         +-[C_t1]-+ +-[C_t2]-+       |   |      |
+                                  GND+---+------+GND
+
+  C_s = stroekapacitet, C_t = tilfoejet kapacitet
+  Kompensation: R_k * (C_s,k + C_t,k) = tau (nederst inkl. C_in)
+  DC-forhold:   R_n / sum(R_i)
+  HF-forhold:   (1 / C_n) / sum(1 / C_i)
+
+
+--------------------------------------------------------------------
+7. EFFEKTTAB & KOELING (Termisk kaede & Kilder)
+--------------------------------------------------------------------
+MED KOELEPLADE:
+  [P] --> (T_J) -[R_thJC]-> (T_C) -[R_thCS]-> (T_S) -[R_thSA]-> (T_A)
+           Chip              Kapsel  Pasta/Pad Koeleplade        Luft
+
+UDEN KOELEPLADE:
+  [P] --> (T_J) -------------------[ R_thJA ]-----------------> (T_A)
+
+KILDER:
+  Lineaer: V_in --[ Regulator (I_Q) ]-- V_out   (Last: I_last)
+           P = (V_in - V_out) * I_last + V_in * I_Q
+
+  MOSFET:  I_rms --> [ R_DS(on)(T_J) ]
+           R_DS(on)(T_J) = R_DS(on),25 * (1 + alpha * (T_J - 25))
+           P = I_rms^2 * R_DS(on)(T_J)
+
+Termisk ligning:
+  T_J        = T_A + P * (R_thJC + R_thCS + R_thSA)
+  R_thSA,max = (T_J,max - T_A) / P - R_thJC - R_thCS
+
+
+--------------------------------------------------------------------
+8. BATTERILEVETID (Aktiv / Sleep-cyklus)
+--------------------------------------------------------------------
+  Stroem I
+    ^
+I_a |   +---+               +---+
+
+    |   |   |               |   |
+I_s |---+   +---------------+   +---> Tid
+
+        |<->|<------------->|
+         t_a       t_s
+
+        |<----- 1 cyklus ----->|
+
+  I_avg   = (I_a * t_a + I_s * t_s) / (t_a + t_s)
+  Levetid = (C * udnyttelse) / I_avg
+
+
+--------------------------------------------------------------------
+9. RC-TID, SCHMITT-OSCILLATOR & NE555
+--------------------------------------------------------------------
+RC-LED:                            SCHMITT-OSCILLATOR:
+                                        +-----[ R ]-----+
+  V_CC --[ R ]--+--> V_C                |     |\        |
+
+                |                       +-----| >O------+--> Ud
+               [C]                            |/
+                |                       +-----+
+               GND                     [C] -- GND (V_T+ / V_T-)
+
+  tau   = R * C
+  t_op  = tau * ln((V_CC - V_0) / (V_CC - V_th))
+  t_af  = tau * ln(V_CC / V_th)
+
+NE555 ASTABIL (Duty > 50%):        NE555 MONOSTABIL:
+       V_CC                               V_CC
+
+        |                                  |
+      [R_A]                               [R]
+
+        |                                  |
+        +-----> DISCH (ben 7)              +-----> DISCH/THRES (6,7)
+
+        |                                  |
+      [R_B]                               [C]
+
+        |                                  |
+        +-----> THRES/TRIG (2,6)          GND     (TRIG ben 2)
+        |
+       [C]
+        |
+       GND
+
+  Astabil:    t_H = ln(2)*(R_A + R_B)*C,  t_L = ln(2)*R_B*C
+  Monostabil: t   = ln(3)*R*C  (ca. 1.1 * R * C)
+
+
+--------------------------------------------------------------------
+10. KABELFALD (DC / 1-faset / 3-faset)
+--------------------------------------------------------------------
+DC / 1-FASET (Frem + retur = 2*L):
+  V_kilde (+) ----[ Leder: L, A, rho(T) ]----> (+)
+                                                  [ Last: I ]
+  V_kilde (-) <---[ Leder: L, A, rho(T) ]----- (-)
+  dV = 2 * L * I * rho(T) / A
+
+3-FASET SYMMETRISK (Linje-linje = sqrt(3)*L):
+  L1 ----[ L, A, rho(T) ]---->
+  L2 ----[ L, A, rho(T) ]---->  [ 3-faset last: I ]
+  L3 ----[ L, A, rho(T) ]---->
+  dV (linje-linje) = sqrt(3) * L * I * rho(T) / A
+
+Temperaturkorrektion:
+  rho(T) = rho_20 * (1 + alpha * (T - 20))
+
+
+--------------------------------------------------------------------
+11. PASSIVE FILTRE (RC, RL og 2. ordens LC)
+--------------------------------------------------------------------
+RC LAVPAS:                         RC HOEJPAS:
+  Ind --[ R ]--+--> Ud               Ind --[ C ]--+--> Ud
+
+               |                                  |
+              [C]                                [R]
+
+               |                                  |
+  GND ---------+-- GND               GND ---------+-- GND
+  f_c = 1 / (2 * pi * R * C)
+
+RL LAVPAS:                         RL HOEJPAS:
+  Ind --[ L ]--+--> Ud               Ind --[ R ]--+--> Ud
+
+               |                                  |
+              [R]                                [L]
+
+               |                                  |
+  GND ---------+-- GND               GND ---------+-- GND
+  f_c = R / (2 * pi * L)
+
+LC LAVPAS (Serie-R-L-C):           LC HOEJPAS (Serie-R-C-L):
+  Ind --[ R ]--[ L ]--+--> Ud        Ind --[ R ]--[ C ]--+--> Ud
+
+                      |                                  |
+                     [C]                                [L]
+
+                      |                                  |
+  GND ----------------+-- GND        GND ----------------+-- GND
+  f0 = 1 / (2 * pi * sqrt(L * C))
+  Q  = sqrt(L / C) / R,   zeta = 1 / (2 * Q)
+====================================================================
