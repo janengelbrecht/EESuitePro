@@ -2929,8 +2929,10 @@ begin
   M.Chapter('5', 'Modul 3: PDN og effektelektronik', 'pdn smps effektelektronik modul 3 strømforsyning');
   M.Para(
     'Modul 3 har fem under-faner: PDN, SMPS-effekttrin, Kompensation, RC-snubber og Termik.' +
-    ' Modulet dækker hele vejen fra strømforsyningens effekttrin og regulering til' +
-    ' forsyningsnettet på printet og den termiske dimensionering.');
+    ' Knappen Send til Modul 4 under SMPS-effekttrin sender indgangsstrømmen ved V_in,min til' +
+    ' fanen Ledningsbåren EMI i Modul 4 (se [[6.5|afsnit 6.5]]). Modulet dækker hele vejen fra' +
+    ' strømforsyningens effekttrin og regulering til forsyningsnettet på printet og den' +
+    ' termiske dimensionering.');
   M.Section('5.1', 'PDN-målimpedans, kondensatorbanker og kavitetsmodel', 'pdn ztarget målimpedans afkobling kondensator esr esl srf antiresonans kavitet okoshi lei plan vrm');
   M.Para(
     'Et forsyningsnet (PDN) skal holde spændingen inden for tolerancen, mens lasten skifter' +
@@ -2975,7 +2977,7 @@ begin
   M.Note(
     'Ved den laveste last kan en buck gå i DCM, hvilket ændrer både duty cycle og' +
     ' overføringsfunktion. Se kolonnen Tilstand for hver V_in.');
-  M.Section('5.3', 'Sløjfekompensation (Type II og Type III)', 'kompensation type ii type iii venable k-faktor fasemargin overkrydsningsfrekvens plant' + ' gvd voltage mode');
+  M.Section('5.3', 'Sløjfekompensation (Type II og Type III, voltage og peak current mode)', 'kompensation type ii type iii venable k-faktor fasemargin overkrydsningsfrekvens plant' + ' gvd voltage mode peak current mode strømstyret slope compensation ridley subharmonisk mc qp rsense');
   M.Para(
     'Kompensationsfanen designer fejlforstærkeren for spændingsstyret PWM (voltage mode).' +
     ' Plant-modellen er den eksakte gennemsnitsmodel for buck, den kanoniske model med' +
@@ -2996,7 +2998,42 @@ begin
   M.Warning(
     'Hold f_c under en femtedel af f_sw og, for boost og flyback, under en tredjedel af' +
     ' højreplan-nullet. Højreplan-nullet kan ikke kompenseres væk.');
-  M.Note('Peak current mode er ikke modelleret.');
+  M.Sub('Peak current mode (Etape 16)');
+  M.Para(
+    'Vælg Kontrolmetode = Peak current mode. Strømmålingen R_i er spændingen på' +
+    ' strømkomparatorens indgang pr. ampere spolestrøm, altså R_sense gange strømforstærkerens' +
+    ' forstærkning (primærstrømmen for flyback). Programmet bruger Ridleys model, hvor' +
+    ' strømsløjfen lukkes om gennemsnitsmodellen med en samplingsfunktion, der giver en' +
+    ' dobbeltpol ved f_sw/2.');
+  M.Formula(
+    'd = F_m·(v_c − R_i·H_e(s)·i_L + k_f·v_on + k_r·v_off),   F_m = 1/((S_n + S_e)·T_s)' +
+    #10 +
+    'H_e(s) = 1 + s/(ω_n·Q_z) + s²/ω_n²,   ω_n = π·f_sw,   Q_z = −2/π' +
+    #10 +
+    'k_f = −D·T_s·R_i/L·(1 − D/2),   k_r = D''²·T_s·R_i/(2L)' +
+    #10 +
+    'm_c = 1 + S_e/S_n,   Q_p = 1/(π·(m_c·D'' − 0,5))');
+  M.Para(
+    'S_n er hældningen af R_i·i_L i on-tiden og S_e er den eksterne rampe (slope compensation)' +
+    ' på samme side. Uden rampe er strømsløjfen subharmonisk ustabil, når D > 0,5, fordi' +
+    ' m_c·D'' ≤ 0,5. Med Slope compensation = Automatisk vælger programmet den mindste S_e, der' +
+    ' holder Q_p under målet (standard 1) ved V_in,min, V_in,nom og V_in,max. Med Fast' +
+    ' rampe-amplitude skriver du rampens spænding pr. periode fra controllerens datablad.');
+  M.Para(
+    'Tabellen viser S_e, S_n og S_f, m_c og Q_p ved de tre indgangsspændinger, plantens' +
+    ' DC-forstærkning og fejlforstærkerens udgang V_c ved fuld last. Kompensatoren' +
+    ' dimensioneres med samme K-faktor-metode som ved voltage mode; Type II er normalt nok,' +
+    ' fordi planten kun har én dominerende pol. Worst-case-rækkerne tager også R_i (R_sense) med.');
+  M.Para(
+    'Eksempel (standard-buck 12 → 3,3 V, 5 A, 500 kHz, R_i = 0,1 V/A, Type II): S_e = 46,2' +
+    ' kV/s (92,4 mV pr. periode), Q_p = 1 / 0,91 / 0,86, f_c = 49,3 kHz og fasemargin 55,6°.');
+  M.Para(
+    'Kontrol: modellen er sammenlignet med en cyklus-for-cyklus switching-simulering (eksakt' +
+    ' stykvis lineær løsning med strømkomparator og rampe) for buck, boost, buck-boost og' +
+    ' flyback. Afvigelsen er under 0,1 dB og 0,3° op til f_sw/10 og under 0,6 dB og 1° op til f_sw/6.');
+  M.Note(
+    'Modellen gælder CCM. I DCM opfører strømstyring sig som en enkelt pol; programmet melder' +
+    ' fejl, hvis driftspunktet ved V_in,nom er DCM.');
   M.Section('5.4', 'RC-snubber og termisk kæde med Foster-netværk', 'snubber rc ringning parasitisk lp cp termik foster zth pulserende last tj køleplade');
   M.Sub('RC-snubber');
   M.Para(
@@ -3034,9 +3071,10 @@ procedure AddHelpChapter6(M: THelpManual);
 begin
   M.Chapter('6', 'Modul 4: EMC, EMI og ESD', 'emc emi esd modul 4 udstråling');
   M.Para(
-    'Modul 4 har syv under-faner: Knæfrekvens, Udstråling, Crosstalk, Skærmning, Ferritperle,' +
-    ' CM-drossel og ESD. Modellerne er førsteordens estimater, der er velegnede til at' +
-    ' sammenligne designvalg tidligt i forløbet og til at forstå, hvilke parametre der betyder noget.');
+    'Modul 4 har otte under-faner: Knæfrekvens, Udstråling, Crosstalk, Skærmning, Ferritperle,' +
+    ' CM-drossel, ESD og Ledningsbåren EMI. Modellerne er førsteordens estimater, der er' +
+    ' velegnede til at sammenligne designvalg tidligt i forløbet og til at forstå, hvilke' +
+    ' parametre der betyder noget.');
   M.Warning(
     'Udstrålingsmodellerne erstatter ikke en måling i et akkrediteret EMC-laboratorium. Brug' +
     ' dem til at finde de største bidrag og til at vurdere margin, ikke til at erklære' +
@@ -3141,6 +3179,57 @@ begin
     'Kilden skalerer 4 kV-bølgeformen lineært med spændingen. Luftudladning bruger samme' +
     ' bølgeform; i virkeligheden varierer luftudladning meget mere. Hold TVS-dioden tæt på' +
     ' stikket, så ledningsinduktansen er lille: 1 nH giver 30 V ved 30 A/ns.');
+  M.Section('6.5', 'Ledningsbåren EMI og SMPS-indgangsfilter', 'ledningsbåren emi conducted lisn cispr 32 dm differential mode indgangsfilter pi-filter' + ' l-filter dæmpning erickson middlebrook negativ indgangsimpedans stabilitet harmoniske dbµv qp av');
+  M.Para(
+    'Fanen Ledningsbåren EMI regner differential-mode-støjen fra en switch-mode konverter, som' +
+    ' den måles med en LISN, og sammenligner den med CISPR 32. Støjkilden er strømmen ind i' +
+    ' kontakten: pulserende for buck, buck-boost og flyback, kontinuert for boost. Knappen' +
+    ' Send til Modul 4 i Modul 3 udfylder felterne fra driftspunktet ved V_in,min.');
+  M.Formula(
+    'c_n = 1/T · Σ [ y·e^(−jωt)/(−jω) + m/ω²·e^(−jωt) ] over bølgeformens lineære stykker,  ' +
+    ' I_n,RMS = √2·|c_n|' +
+    #10 +
+    'Z_line = 50 Ω ∥ (5 Ω + jω·50 µH),   V_måler = I_LISN·Z_line');
+  M.Para(
+    'Hver harmonisk mellem 150 kHz og 30 MHz føres gennem netværket: C_in (med ESR og ESL) ved' +
+    ' konverteren, eventuel dæmpning R_d + C_d over C_in, filterspolen L_f med DCR, eventuel' +
+    ' C_f på linjesiden (pi-filter) og LISN''en med to linjer i serie. Fourierkoefficienterne' +
+    ' er eksakte for den stykvis lineære bølgeform, så stige- og faldtiden er med.');
+  M.Table(
+    'Grænse (AV-netport) | 0,15–0,5 MHz | 0,5–5 MHz | 5–30 MHz' +
+    #10 +
+    'CISPR 32 klasse B, QP / AV | 66–56 / 56–46 dBµV | 56 / 46 dBµV | 60 / 50 dBµV' +
+    #10 +
+    'CISPR 32 klasse A, QP / AV | 79 / 66 dBµV | 73 / 60 dBµV | 73 / 60 dBµV');
+  M.Para(
+    'En stabil switchfrekvens giver rene sinustoner, som QP- og AV-detektoren aflæser ens.' +
+    ' Kravet sættes derfor mod AV-grænsen med den ønskede margin. Med Find mindste L_f' +
+    ' automatisk søger programmet den mindste L_f, der opfylder kravet ved alle harmoniske.');
+  M.Sub('Dæmpning og Middlebrook-stabilitet');
+  M.Para(
+    'Filteret L_f-C_in har en resonans, og en reguleret konverter har negativ' +
+    ' indgangsimpedans. Optimal dæmpning (Erickson) lægger R_d i serie med C_d = n·C_in over C_in:');
+  M.Formula(
+    'R0 = √(L_f/C_in),   R_d = R0·√((2+n)(4+3n)/(2n²(4+n))),   |Z_o|max = R0·√(2(2+n))/n' +
+    #10 +
+    '|Z_in| = V_in,min²·η/P_out,   Middlebrook-margin = 20·log(|Z_in|/|Z_o|max)');
+  M.Para(
+    'Filterets udgangsimpedans regnes med ideel kilde (0 Ω), som er værste tilfælde. Margin' +
+    ' under ca. 6 dB kan give svingninger mellem filter og regulator.');
+  M.Para(
+    'Eksempel (standardværdier: buck-indgang 400 kHz, D = 0,33, 2,6–3,4 A, C_in = 10 µF,' +
+    ' klasse B, 6 dB margin): kun C_in giver −39,0 dB margin ved 400 kHz. Pi-filteret med C_f' +
+    ' = 2,2 µF kræver L_f = 12,5 µH; dæmpningen bliver R_d = 0,69 Ω og C_d = 40 µF, og' +
+    ' Middlebrook-margin er 19,5 dB. Et rent L-filter kræver 6,4 mH, fordi C_in alene skal' +
+    ' klare hele shunt-funktionen.');
+  M.Para(
+    'Kontrol: harmoniske og netværk er sammenlignet med en uafhængig Python-beregning (FFT af' +
+    ' den samplede bølgeform) med 4 decimaler, og LISN- og filternetværket med ngspice (6' +
+    ' cifre). Formlerne for optimal R_d og |Z_o|max er kontrolleret numerisk for n = 0,5–10.');
+  M.Note(
+    'Kun differential-mode. Common-mode-støj gennem kølepladens og transformerens kapacitet er' +
+    ' ikke med; brug CM-drosslen i [[6.4|afsnit 6.4]]. C_in skal være den effektive kapacitet' +
+    ' ved DC-spændingen.');
 end;
 
 procedure AddHelpChapter7(M: THelpManual);
@@ -4160,11 +4249,13 @@ begin
     'Modul 2 | Lukkede formler mod 2D-feltløser; netliste i ngspice ved 1 GHz | 1,1–2,9 %' +
     ' (typisk); −6,504 dB i begge' +
     #10 +
-    'Modul 3 | PDN, kompensator, plant og snubber i ngspice | Identisk til 7 cifre; snubber' +
-    ' 65,86 V i begge' +
+    'Modul 3 | PDN, kompensator, plant og snubber i ngspice; peak current mode mod' +
+    ' switching-simulering (4 topologier) | Identisk til 7 cifre; snubber 65,86 V i begge; PCM' +
+    ' < 0,1 dB op til f_sw/10' +
     #10 +
-    'Modul 4 | ESD-kilde mod IEC 61000-4-2; ESD-netværk og perlefilter i ngspice | Inden for' +
-    ' standardens tolerance; pin-top 17,90 mod 17,904 V' +
+    'Modul 4 | ESD-kilde mod IEC 61000-4-2; ESD-netværk og perlefilter i ngspice;' +
+    ' ledningsbåren EMI mod Python og ngspice | Inden for standardens tolerance; pin-top 17,90' +
+    ' mod 17,904 V; EMI 4–6 cifre' +
     #10 +
     'Modul 5 | Tabelopslag kontrolleret i hånden | Se forbeholdet i afsnit 7.3' +
     #10 +
@@ -4199,10 +4290,11 @@ begin
     #10 +
     'Modul 2: SPICE-linjemodellen fastfryser R, L, G og C ved referencefrekvensen.' +
     #10 +
-    'Modul 3: kompensationen gælder voltage mode; peak current mode er ikke modelleret. I' +
-    ' kavitetsmodellen sidder alle kondensatorer ved observationsporten.' +
+    'Modul 3: peak current mode bruger Ridleys model, som kun gælder i CCM. I kavitetsmodellen' +
+    ' sidder alle kondensatorer ved observationsporten.' +
     #10 +
-    'Modul 4: udstrålingsmodellerne er førsteordens estimater; ESD-kilden skaleres lineært fra 4 kV.' +
+    'Modul 4: udstrålingsmodellerne er førsteordens estimater; ESD-kilden skaleres lineært fra' +
+    ' 4 kV. Ledningsbåren EMI dækker kun differential-mode.' +
     #10 +
     'Modul 5: normtabellerne skal kontrolleres mod de købte standarder.' +
     #10 +

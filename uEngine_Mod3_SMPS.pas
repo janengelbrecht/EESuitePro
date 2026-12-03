@@ -58,6 +58,18 @@
                   C2 = 1/(2 pi fc G R1), C1 = C2(K-1), R2 = sqrt(K)/(2 pi fc C1)
                   R3 = R1/(K-1),        C3 = 1/(2 pi fc sqrt(K) R3)
         G = 1/|Gvd(fc)/Vramp|.  R_bias = R1*Vref/(Vo - Vref).
+
+  Peak current mode (Etape 16, Ridley 1991, kontrolleret mod en cyklus-for-
+  cyklus switching-simulering): gennemsnitsmodellen (i_L, v_C) lukkes med
+        d = Fm*(v_c - Ri*He(s)*i_L + kf*v_on + kr*v_off)
+        Fm = 1/((Sn + Se)*Ts),  Sn = Ri*V_on/L,  mc = 1 + Se/Sn
+        He(s) = 1 + s/(wn*Qz) + s^2/wn^2,  wn = pi*fsw,  Qz = -2/pi
+        kf = -D*Ts*Ri/L*(1 - D/2),  kr = D'^2*Ts*Ri/(2L)
+  v_on/v_off er spolespændingen i on/off-tid (buck: Vin-Vo og Vo; boost: Vin og
+  Vo-Vin; buck-boost og flyback (primærhenført): Vin og n*Vo).  Plantens
+  dobbeltpol ved fsw/2 har Qp = 1/(pi*(mc*D' - 0.5)); subharmonisk stabilitet
+  kræver mc*D' > 0.5.  Automatisk slope compensation vælger Se, så Qp <= Qp,mål
+  ved alle tre Vin.  Kompensatoren dimensioneres med samme K-faktor-metode.
   Kompensatoren evalueres derefter eksakt ud fra komponentværdierne
   (evt. afrundet til E-serie), og fc, fasemargin og forstærkningsmargin
   aflæses af det beregnede sløjfeforstærkningsplot.
@@ -76,12 +88,14 @@ type
   TSMPSTopology = (stBuck, stBoost, stBuckBoost, stFlyback);
   TSMPSMode = (smCCM, smDCM);
   TCompType = (ctTypeII, ctTypeIII);
+  TCtlMode = (cmVoltage, cmPeakCurrent);
 
 const
   SMPSTopologyNames: array[TSMPSTopology] of string = (
     'Synkron buck', 'Boost', 'Inverterende buck-boost', 'Flyback');
   SMPSModeNames: array[TSMPSMode] of string = ('CCM', 'DCM');
   CompTypeNames: array[TCompType] of string = ('Type II', 'Type III');
+  CtlModeNames: array[TCtlMode] of string = ('Voltage mode (PWM-rampe)', 'Peak current mode');
 
 type
   TSMPSInput = record
@@ -159,6 +173,12 @@ type
     RoundE: Boolean;
     ESeriesR: TESeries;
     ESeriesC: TESeries;
+    { peak current mode (Etape 16) }
+    Control: TCtlMode;
+    Ri: Double;                { strømmålingens forstærkning R_sense*A_cs [V/A] }
+    SlopeAuto: Boolean;        { True: Se vælges ud fra QpTarget }
+    VSlope: Double;            { fast rampe: amplitude pr. periode [V] }
+    QpTarget: Double;          { største Qp ved fsw/2 (automatisk Se) }
   end;
 
   TCompResult = record
@@ -179,6 +199,14 @@ type
     F180: Double;
     Freq: TDoubleDynArray;
     PlantDB, PlantPh, CompDB, CompPh, LoopDB, LoopPh: TDoubleDynArray;
+    { peak current mode }
+    Se: Double;                { ekstern rampe [V/s] (målt side) }
+    VSlope: Double;            { Se/fsw [V] }
+    Sn, Sf: array[0..2] of Double;  { on/off-hældning af Ri*i_L ved VinMin/Nom/Max [V/s] }
+    Mc, Qp: array[0..2] of Double;  { NaN hvis driftspunktet ikke er CCM }
+    SubOK: Boolean;            { mc*D' > 0.5 i alle CCM-driftspunkter }
+    VcPk: Double;              { fejlforstærkerens udgang ved fuld last, Vin nom [V] }
+    GvcDC: Double;             { |Gvc(0)| [V/V] }
   end;
 
 function DefaultSMPS: TSMPSInput;
@@ -190,9 +218,17 @@ function PlantGvd(const S: TSMPSInput; const R: TSMPSResult; const F: Double): C
 function CompZfOverZin(const CT: TCompType; const R1, R2, R3, C1, C2, C3, F: Double): Complex;
 function DesignCompensation(const S: TSMPSInput; const R: TSMPSResult;
   const CI: TCompInput): TCompResult;
+{ kontrol-til-udgang: voltage mode Gvd/V_ramp, peak current mode Gvc (Ridley) med rampen Se }
+function PlantCtl(const S: TSMPSInput; const R: TSMPSResult; const CI: TCompInput;
+  const Se, F: Double): Complex;
+{ peak current mode: hældninger (målt side) i et driftspunkt; False uden CCM }
+function PCMSlopes(const S: TSMPSInput; const R: TSMPSResult; const OP: TOperatingPoint;
+  const Ri: Double; out Sn, Sf: Double): Boolean;
+{ automatisk eller fast Se [V/s] }
+function PCMSe(const S: TSMPSInput; const R: TSMPSResult; const CI: TCompInput): Double;
 { sløjfens krydsningsfrekvens og fasemargin for givne komponentværdier (samme sweep som
   DesignCompensation); False hvis 0 dB ikke krydses }
-function EvalLoop(const S: TSMPSInput; const R: TSMPSResult; CT: TCompType; VRamp,
+function EvalLoop(const S: TSMPSInput; const R: TSMPSResult; const CI: TCompInput; Se,
   R1, R2, R3, C1, C2, C3, FStart: Double; out Fc, PM: Double): Boolean;
 { fælles worst-case (Etape 15): udgangsripple og spolens topstrøm over V_in,min..V_in,max
   med L- og C_out-tolerance; sløjfens f_c og PM med L, C_out og kompensationens R/C }
@@ -262,6 +298,11 @@ begin
   Result.RoundE := True;
   Result.ESeriesR := esE96;
   Result.ESeriesC := esE12;
+  Result.Control := cmVoltage;
+  Result.Ri := 0.1;
+  Result.SlopeAuto := True;
+  Result.VSlope := 0.2;
+  Result.QpTarget := 1.0;
 end;
 
 { --------------------------------------------------------- effekttrin }
@@ -747,20 +788,149 @@ begin
   end;
 end;
 
+{ ------------------------------------------------ peak current mode }
+
+function PCMSlopes(const S: TSMPSInput; const R: TSMPSResult; const OP: TOperatingPoint;
+  const Ri: Double; out Sn, Sf: Double): Boolean;
+var
+  Von: Double;
+begin
+  Sn := NaN;
+  Sf := NaN;
+  Result := False;
+  if (not OP.OK) or (OP.Mode <> smCCM) or (R.L <= 0) or (Ri <= 0) then Exit;
+  if (OP.D <= 0) or (OP.D >= 1) then Exit;
+  if S.Topology = stBuck then Von := OP.Vin - S.Vout else Von := OP.Vin;
+  if Von <= 0 then Exit;
+  Sn := Ri * Von / R.L;
+  Sf := Sn * OP.D / (1 - OP.D);   { volt-sekund-balance }
+  Result := True;
+end;
+
+function PCMSe(const S: TSMPSInput; const R: TSMPSResult; const CI: TCompInput): Double;
+var
+  i: Integer;
+  Sn, Sf, Qt, Mc, Need: Double;
+begin
+  if not CI.SlopeAuto then
+  begin
+    Result := Max(CI.VSlope, 0) * S.Fsw;
+    Exit;
+  end;
+  Qt := CI.QpTarget;
+  if Qt <= 0 then Qt := 1;
+  Result := 0;
+  for i := 0 to 2 do
+    if PCMSlopes(S, R, R.OP[i], CI.Ri, Sn, Sf) then
+    begin
+      Mc := (1 / (Pi * Qt) + 0.5) / (1 - R.OP[i].D);
+      Need := (Mc - 1) * Sn;
+      if Need > Result then Result := Need;
+    end;
+end;
+
+{ Ridley-modellen løst som 2x2-system i (i_L, d) ved driftspunktet Vin nom }
+function PCMGvc(const S: TSMPSInput; const R: TSMPSResult; const CI: TCompInput;
+  const Se, F: Double): Complex;
+var
+  OP: TOperatingPoint;
+  Ts, D, Dp, Rl, Cc, Rc, Vo, Io, N, RLs, IL, Von, Kd, A, Alpha, Beta, Con, Sn, Fm,
+    Kf, Kr, G, Wn, Qz, W: Double;
+  Sc, He, Zo, A11, A12, A21, A22, Det, Ii, Dd: Complex;
+begin
+  Result := Cx(NaN, NaN);
+  OP := R.OP[1];
+  if (not OP.OK) or (OP.Mode <> smCCM) or (CI.Ri <= 0) or (R.L <= 0) then Exit;
+  Ts := 1 / S.Fsw;
+  D := OP.D;
+  Dp := 1 - D;
+  Rl := S.Vout / S.Iout;
+  Cc := S.Cout;
+  Rc := S.ESR;
+  Vo := S.Vout;
+  Io := S.Iout;
+  N := 1;
+  if S.Topology = stFlyback then
+  begin
+    { primærhenført }
+    N := R.N;
+    Rl := Rl * N * N;
+    Cc := Cc / (N * N);
+    Rc := Rc * N * N;
+    Vo := Vo * N;
+    Io := Io / N;
+  end;
+  RLs := S.DCR;
+  case S.Topology of
+    stBuck:
+      begin
+        RLs := S.DCR + S.RdsHigh * D + S.RdsLow * Dp;
+        IL := Io;
+        Von := OP.Vin - Vo;
+        Kd := OP.Vin;
+        A := 1; Alpha := 1; Beta := 0; Con := -1;
+      end;
+    stBoost:
+      begin
+        IL := Io / Dp;
+        Von := OP.Vin;
+        Kd := (OP.Vin - IL * RLs) / Dp;
+        A := Dp; Alpha := Dp; Beta := -IL; Con := 0;
+      end;
+  else
+    begin
+      IL := Io / Dp;
+      Von := OP.Vin;
+      Kd := OP.Vin + (D * OP.Vin - RLs * IL) / Dp;
+      A := Dp; Alpha := Dp; Beta := -IL; Con := 0;
+    end;
+  end;
+  if Von <= 0 then Exit;
+  Sn := CI.Ri * Von / R.L;
+  Fm := 1 / ((Sn + Se) * Ts);
+  Kf := -D * Ts * CI.Ri / R.L * (1 - D / 2);
+  Kr := Dp * Dp * Ts * CI.Ri / (2 * R.L);
+  G := Kf * Con + Kr;
+  Wn := Pi * S.Fsw;
+  Qz := -2 / Pi;
+  W := 2 * Pi * F;
+  Sc := Cx(0, W);
+  He := Cx(1 - Sqr(W / Wn), W / (Wn * Qz));
+  Zo := (Cx(1, W * Rc * Cc) / Cx(1, W * (Rl + Rc) * Cc)) * Rl;
+  A11 := Sc * R.L + RLs + Zo * (A * Alpha);
+  A12 := Zo * (A * Beta) - Kd;
+  A21 := He * (Fm * CI.Ri) - Zo * (Fm * G * Alpha);
+  A22 := Cx(1, 0) - Zo * (Fm * G * Beta);
+  Det := A11 * A22 - A12 * A21;
+  if CAbsX(Det) = 0 then Exit;
+  Ii := -(A12 * Fm) / Det;
+  Dd := (A11 * Fm) / Det;
+  Result := (Zo * (Ii * Alpha + Dd * Beta)) / N;
+end;
+
+function PlantCtl(const S: TSMPSInput; const R: TSMPSResult; const CI: TCompInput;
+  const Se, F: Double): Complex;
+begin
+  if CI.Control = cmPeakCurrent then
+    Result := PCMGvc(S, R, CI, Se, F)
+  else
+    Result := PlantGvd(S, R, F) / CI.VRamp;
+end;
+
 { Plantens fase ved F, udfoldet kontinuert fra lav frekvens (fase 0 ved DC),
   så f.eks. -188° ikke rapporteres som +172° }
 function PlantPhaseUnwrapped(const S: TSMPSInput; const R: TSMPSResult;
-  const VRamp, F: Double): Double;
+  const CI: TCompInput; const Se, F: Double): Double;
 var
   i: Integer;
   F0, Fi, Ph, Prev: Double;
 begin
   F0 := F * 1e-4;
-  Prev := CArgDeg(PlantGvd(S, R, F0) / VRamp);
+  Prev := CArgDeg(PlantCtl(S, R, CI, Se, F0));
   for i := 1 to 400 do
   begin
     Fi := F0 * Power(F / F0, i / 400);
-    Ph := CArgDeg(PlantGvd(S, R, Fi) / VRamp);
+    Ph := CArgDeg(PlantCtl(S, R, CI, Se, Fi));
     while Ph - Prev > 180 do Ph := Ph - 360;
     while Ph - Prev < -180 do Ph := Ph + 360;
     Prev := Ph;
@@ -794,7 +964,7 @@ const
   NPts = 400;
 var
   Gp, Gc, T: Complex;
-  Fc, G, Bst, K, SK, FMin, FMax, F, Ph, PrevPh, PrevDB, Ph0: Double;
+  Fc, G, Bst, K, SK, FMin, FMax, F, Ph, PrevPh, PrevDB, Ph0, Se, Sn, Sf, McD: Double;
   i: Integer;
   Freq: TDoubleDynArray;
 
@@ -817,11 +987,62 @@ begin
     Result.Msg := 'Effekttrinnet er ikke gyldigt';
     Exit;
   end;
-  if (CI.VRamp <= 0) or (CI.R1 <= 0) or (CI.VRef <= 0) or (CI.VRef >= S.Vout) then
+  if (CI.R1 <= 0) or (CI.VRef <= 0) or (CI.VRef >= S.Vout) then
   begin
-    Result.Msg := 'Kræver V_ramp > 0, R1 > 0 og 0 < Vref < Vout';
+    Result.Msg := 'Kræver R1 > 0 og 0 < Vref < Vout';
     Exit;
   end;
+  if (CI.Control = cmVoltage) and (CI.VRamp <= 0) then
+  begin
+    Result.Msg := 'Kræver V_ramp > 0';
+    Exit;
+  end;
+  Se := 0;
+  Result.SubOK := True;
+  Result.VcPk := NaN;
+  Result.GvcDC := NaN;
+  for i := 0 to 2 do
+  begin
+    Result.Sn[i] := NaN;
+    Result.Sf[i] := NaN;
+    Result.Mc[i] := NaN;
+    Result.Qp[i] := NaN;
+  end;
+  if CI.Control = cmPeakCurrent then
+  begin
+    if CI.Ri <= 0 then
+    begin
+      Result.Msg := 'Peak current mode kræver R_i > 0';
+      Exit;
+    end;
+    if (not CI.SlopeAuto) and (CI.VSlope < 0) then
+    begin
+      Result.Msg := 'Rampens amplitude må ikke være negativ';
+      Exit;
+    end;
+    if R.OP[1].Mode <> smCCM then
+    begin
+      Result.Msg := 'Peak current mode-modellen kræver CCM ved Vin nom';
+      Exit;
+    end;
+    Se := PCMSe(S, R, CI);
+    for i := 0 to 2 do
+      if PCMSlopes(S, R, R.OP[i], CI.Ri, Sn, Sf) then
+      begin
+        Result.Sn[i] := Sn;
+        Result.Sf[i] := Sf;
+        Result.Mc[i] := 1 + Se / Sn;
+        McD := Result.Mc[i] * (1 - R.OP[i].D);
+        if McD > 0.5 then
+          Result.Qp[i] := 1 / (Pi * (McD - 0.5))
+        else
+          Result.SubOK := False;
+      end;
+    Result.VcPk := CI.Ri * R.OP[1].IPk + Se * R.OP[1].D / S.Fsw;
+    Result.GvcDC := CAbsX(PlantCtl(S, R, CI, Se, S.Fsw * 1e-7));
+  end;
+  Result.Se := Se;
+  Result.VSlope := Se / S.Fsw;
   if (CI.PMTarget <= 0) or (CI.PMTarget >= 90) then
   begin
     Result.Msg := 'Fasemargin-mål skal ligge mellem 0 og 90°';
@@ -841,9 +1062,9 @@ begin
     Exit;
   end;
   Result.FcTarget := Fc;
-  Gp := PlantGvd(S, R, Fc) / CI.VRamp;
+  Gp := PlantCtl(S, R, CI, Se, Fc);
   Result.PlantGainDB := 20 * Log10(CAbsX(Gp));
-  Result.PlantPhase := PlantPhaseUnwrapped(S, R, CI.VRamp, Fc);
+  Result.PlantPhase := PlantPhaseUnwrapped(S, R, CI, Se, Fc);
   G := 1 / CAbsX(Gp);
   Bst := CI.PMTarget - Result.PlantPhase - 90;
   Result.BoostClamped := False;
@@ -915,7 +1136,7 @@ begin
   begin
     F := FMin * Power(FMax / FMin, i / (NPts - 1));
     Freq[i] := F;
-    Gp := PlantGvd(S, R, F) / CI.VRamp;
+    Gp := PlantCtl(S, R, CI, Se, F);
     Gc := CompZfOverZin(CI.CType, CI.R1, Result.R2, Result.R3, Result.C1, Result.C2,
       Result.C3, F);
     T := Gp * Gc;
@@ -927,7 +1148,7 @@ begin
     Ph := CArgDeg(T);
     if i = 0 then
     begin
-      Result.PlantPh[0] := PlantPhaseUnwrapped(S, R, CI.VRamp, F);
+      Result.PlantPh[0] := PlantPhaseUnwrapped(S, R, CI, Se, F);
       Ph := Result.PlantPh[0] + Result.CompPh[0];
     end;
     { udfold fasen kontinuert }
@@ -974,6 +1195,8 @@ begin
   Result.OK := True;
   if IsNan(Result.Fc) then
     Result.Msg := 'Sløjfeforstærkningen krydser ikke 0 dB i området'
+  else if not Result.SubOK then
+    Result.Msg := 'Subharmonisk ustabil: mc·D'' <= 0,5 i mindst ét driftspunkt; øg slope compensation'
   else if Result.BoostClamped then
     Result.Msg := 'Fase-boost begrænset; vælg Type III, lavere fc eller lavere PM-mål';
 end;
@@ -1021,7 +1244,7 @@ end;
 {                       Fælles worst-case (Etape 15)                        }
 { ======================================================================== }
 
-function EvalLoop(const S: TSMPSInput; const R: TSMPSResult; CT: TCompType; VRamp,
+function EvalLoop(const S: TSMPSInput; const R: TSMPSResult; const CI: TCompInput; Se,
   R1, R2, R3, C1, C2, C3, FStart: Double; out Fc, PM: Double): Boolean;
 const
   NPts = 400;
@@ -1029,13 +1252,18 @@ var
   i: Integer;
   F, FPrev, FMin, FMax, DB, DBPrev, Ph, PhPrev, Fr: Double;
   T: Complex;
+  CT: TCompType;
 begin
   Fc := NaN;
   PM := NaN;
   Result := False;
-  if IsNan(R1) or IsNan(R2) or IsNan(C1) or IsNan(C2) or IsNan(VRamp) or IsNan(FStart) then Exit;
+  CT := CI.CType;
+  if IsNan(R1) or IsNan(R2) or IsNan(C1) or IsNan(C2) or IsNan(CI.VRamp) or IsNan(FStart) or
+    IsNan(Se) then Exit;
   if FStart <= 0 then Exit;
-  if (R1 <= 0) or (R2 <= 0) or (C1 <= 0) or (C2 <= 0) or (VRamp = 0) then Exit;
+  if (R1 <= 0) or (R2 <= 0) or (C1 <= 0) or (C2 <= 0) then Exit;
+  if (CI.Control = cmVoltage) and (CI.VRamp = 0) then Exit;
+  if (CI.Control = cmPeakCurrent) and ((not R.OP[1].OK) or (R.OP[1].Mode <> smCCM)) then Exit;
   FMin := FStart;
   FMax := S.Fsw;
   if FMax <= FMin then Exit;
@@ -1045,10 +1273,11 @@ begin
   for i := 0 to NPts - 1 do
   begin
     F := FMin * Power(FMax / FMin, i / (NPts - 1));
-    T := PlantGvd(S, R, F) / VRamp * CompZfOverZin(CT, R1, R2, R3, C1, C2, C3, F);
+    T := PlantCtl(S, R, CI, Se, F) * CompZfOverZin(CT, R1, R2, R3, C1, C2, C3, F);
+    if IsNan(T.re) or IsNan(T.im) then Exit;
     DB := 20 * Log10(CAbsX(T));
     if i = 0 then
-      Ph := PlantPhaseUnwrapped(S, R, VRamp, F) + CArgDeg(CompZfOverZin(CT, R1, R2, R3, C1, C2, C3, F))
+      Ph := PlantPhaseUnwrapped(S, R, CI, Se, F) + CArgDeg(CompZfOverZin(CT, R1, R2, R3, C1, C2, C3, F))
     else
     begin
       Ph := CArgDeg(T);
@@ -1125,9 +1354,12 @@ procedure CompWorstCase(const S: TSMPSInput; const R: TSMPSResult; const CI: TCo
   var
     S2: TSMPSInput;
     R2r: TSMPSResult;
+    CI2: TCompInput;
     Fc, PM, R3, C3: Double;
   begin
     S2 := S;
+    CI2 := CI;
+    if CI.Control = cmPeakCurrent then CI2.Ri := X[High(X)];
     S2.Cout := X[1];
     R2r := R;
     R2r.L := X[0];
@@ -1143,7 +1375,7 @@ procedure CompWorstCase(const S: TSMPSInput; const R: TSMPSResult; const CI: TCo
       R3 := C.R3;
       C3 := C.C3;
     end;
-    if not EvalLoop(S2, R2r, CI.CType, CI.VRamp, X[2], X[3], R3, X[4], X[5], C3,
+    if not EvalLoop(S2, R2r, CI2, C.Se, X[2], X[3], R3, X[4], X[5], C3,
       Min(C.FcTarget / 1000, 10), Fc, PM) then
       Exit(NaN);
     if Which = 0 then Result := Fc else Result := PM;
@@ -1175,6 +1407,8 @@ begin
     WCAdd(Vars, WCRes('R3', C.R3, WS));
     WCAdd(Vars, WCCap('C3', C.C3, WS));
   end;
+  if CI.Control = cmPeakCurrent then
+    WCAdd(Vars, WCRes('R_i', CI.Ri, WS));    { strømmålingen (R_sense) }
   WFc := WCAnalyze(Vars, WS, @FFc);
   WPM := WCAnalyze(Vars, WS, @FPM);
 end;

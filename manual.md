@@ -1,18 +1,18 @@
 # EE-Suite Pro – Brugermanual
 
 **Hardware, Analog, RF & PCB Engineering Suite i Free Pascal / Lazarus**
-Komplet brugermanual for version 1.0.0, Etape 15
+Komplet brugermanual for version 1.0.0, Etape 16
 
 | Felt | Værdi |
 |---|---|
 | Produkt | EE-Suite Pro – Hardware, Analog, RF & PCB Engineering Suite |
-| Version | 1.0.0, Etape 15 (Modul 1–12, Værktøjer med 12 hurtigberegnere, interaktiv brugermanual, ordensberegning i Modul 1, feedback-deler, anti-aliasing-krav, anti-windup, R_par, støj og sving i aktive filtre, MOSFET-SOA og inrush samt fælles worst-case i alle moduler) |
+| Version | 1.0.0, Etape 16 (Modul 1–12, Værktøjer med 12 hurtigberegnere, interaktiv brugermanual, ordensberegning i Modul 1, feedback-deler, anti-aliasing-krav, anti-windup, R_par, støj og sving i aktive filtre, MOSFET-SOA og inrush, fælles worst-case i alle moduler, peak current mode og ledningsbåren EMI) |
 | Platforme | Windows (Win32/Win64), Linux (GTK2, testet), macOS (Cocoa, ikke testet) |
 | Netværk | Ingen. Programmet kører 100 % offline |
 | Eksport | SPICE-netliste (`.cir`), stykliste (`.csv`, `.md`), C99-header (`.h`), JSON-projektfil (`.eeproj.json`) og offline HTML-manual |
 | Denne manual | `manual.md` (Markdown) og `readme.html` (selvstændig HTML-udgave med samme indhold) |
 
-> **BEMÆRK:** Manualen beskriver programmet, som det ser ud i Etape 15. Alle tal i eksemplerne er enten programmets egne verificerede resultater eller håndregninger med programmets formler. Håndregnede tal er markeret som *håndregning*, og programmet kan vise flere decimaler eller vælge en anden, lige så god E-serie-kombination.
+> **BEMÆRK:** Manualen beskriver programmet, som det ser ud i Etape 16. Alle tal i eksemplerne er enten programmets egne verificerede resultater eller håndregninger med programmets formler. Håndregnede tal er markeret som *håndregning*, og programmet kan vise flere decimaler eller vælge en anden, lige så god E-serie-kombination.
 
 <a id="toc"></a>
 ## Indholdsfortegnelse
@@ -81,8 +81,9 @@ Komplet brugermanual for version 1.0.0, Etape 15
   - [7.5 Ferritperle](#s7-5)
   - [7.6 CM-drossel](#s7-6)
   - [7.7 ESD](#s7-7)
-  - [7.8 Eksport](#s7-8)
-  - [7.9 Nøjagtighed og verifikation](#s7-9)
+  - [7.8 Ledningsbåren EMI (Etape 16)](#s7-8)
+  - [7.9 Eksport](#s7-9)
+  - [7.10 Nøjagtighed og verifikation](#s7-10)
 - [8. Modul 5: High Voltage & Isolation](#kap8)
   - [8.1 Creepage & clearance](#s8-1)
   - [8.2 Slids / fræsning](#s8-2)
@@ -255,7 +256,7 @@ EE-Suite Pro indeholder ingen netværkskode. Kildekoden bruger ingen HTTP-klient
 | 1 Op-Amp & Filtre | Modul 1 | Aktiv filtersyntese; Op-amp applikationsbibliotek (13 koblinger) | [kapitel 4](#kap4) |
 | 2 PCB & SI | Modul 2 | Impedans; Tab & S-parametre; Timing & skew; Strøm (IPC-2152); Vias; Spiralspole | [kapitel 5](#kap5) |
 | 3 PDN & SMPS | Modul 3 | PDN; SMPS-effekttrin; Kompensation; RC-snubber; Termik | [kapitel 6](#kap6) |
-| 4 EMC/ESD | Modul 4 | Knæfrekvens; Udstråling; Crosstalk; Skærmning; Ferritperle; CM-drossel; ESD | [kapitel 7](#kap7) |
+| 4 EMC/ESD | Modul 4 | Knæfrekvens; Udstråling; Crosstalk; Skærmning; Ferritperle; CM-drossel; ESD; Ledningsbåren EMI | [kapitel 7](#kap7) |
 | 5 HV & Isolation | Modul 5 | Creepage & clearance; Slids / fræsning; Paschen | [kapitel 8](#kap8) |
 | 6 RF & Link | Modul 6 | Impedanstilpasning; Link budget; Kaskade (NF / IP3) | [kapitel 9](#kap9) |
 | 7 Mixed-signal | Modul 7 | ENOB-budget; Anti-aliasing & S/H; Referencedrift; Oversampling | [kapitel 10](#kap10) |
@@ -1420,6 +1421,8 @@ Worst case regnes eksakt i alle 16 hjørner af V_ref (±), R1 (±), R2 (±) og I
 | Fuzz-test | 4 × 20 000 runder med tilfældige og ugyldige værdier i alle værktøjer | Ingen undtagelser | 0 fejl |
 | Fælles worst-case (Etape 14) | Spændingsdeler (n = 3 og 7, med og uden last; 14 variable via fortegnsmetoden), I²C, 555 (4 varianter), zener, NTC (med/uden R_par) og UVLO (3 metoder) mod uafhængig Python-hjørneberegning | Samme min/max | 47 tilfælde, største afvigelse < 10⁻¹³ relativt |
 | Fælles worst-case (Etape 15) | Værktøjer (strømdeler, dæmpningsled, RC, 555, køleplade, kabel, filtre), bro, RS-485, RC-tider, Pierce og PID mod uafhængig Python; alle nominelle værdier mod modulernes analyser; Modul 1 mod Monte Carlo | Samme min/max; samme nominelle | Største afvigelse 6,5·10⁻¹⁴; 26 kontroller, 0 afvigelser |
+| Peak current mode (Etape 16) | Ridley-modellen (buck, boost, buck-boost, flyback) mod en cyklus-for-cyklus switch-simulering i Python (eksakt matrixeksponential, sweep af små signaler) | Samme $v_o/v_c$ | Under 0,1 dB og 0,3° op til $f_{sw}/10$; under 0,6 dB og 1° op til $f_{sw}/6$ |
+| Ledningsbåren EMI (Etape 16) | Harmoniske, filtre og LISN mod uafhængig Python (numerisk Fourier-integration) og ngspice (filter + LISN, .ac pr. harmonisk); Erickson-dæmpning mod numerisk søgning af $|Z_o|_{max}$; fuzz med 3 000 tilfælde | Samme dBµV; samme optimum | Afvigelse < 10⁻⁴ dB; $|Z_o|_{max}$ 0,8660 Ω begge; 0 undtagelser |
 | Fuzz-test, worst-case | 3000 runder med tilfældige indstillinger og indtastninger i alle seks beregninger (43 500 resultater), FPU-undtagelser slået til | Ingen undtagelser; min ≤ nominel ≤ max | 0 fejl |
 
 GUI'en er kørt med FPU-undtagelser slået til gennem alle 11 under-faner uden undtagelser (Etape 10); feedback-deleren er testet i GUI'en i Etape 12. Projektfil-rundturen er testet: en Etape 8-fil indlæses uændret for Modul 1–12, og ændrede værktøjsværdier (inkl. tabellerne for spændingsdeler, strømdeler og RC-attenuator) gemmes og indlæses identisk.
@@ -1923,11 +1926,12 @@ $$\Delta V \approx \frac{\Delta I}{8f_{sw}C} + \Delta I\cdot\text{ESR} + \text{E
 <a id="s6-3"></a>
 ### 6.3 Kompensation
 
-Spændingsstyret PWM med Type II eller Type III (K-faktor, Venable). Plant-modeller: eksakt gennemsnitsmodel for buck, kanonisk model med højreplan-nul for boost/buck-boost/flyback i CCM og reduceret orden i DCM. Komponenterne kan afrundes til E-serie, og sløjfens f_c, fasemargin og forstærkningsmargin aflæses af den faktiske kurve.
+Spændingsstyret PWM (voltage mode) eller peak current mode med Type II eller Type III (K-faktor, Venable). Plant-modeller: eksakt gennemsnitsmodel for buck, kanonisk model med højreplan-nul for boost/buck-boost/flyback i CCM og reduceret orden i DCM. Komponenterne kan afrundes til E-serie, og sløjfens f_c, fasemargin og forstærkningsmargin aflæses af den faktiske kurve.
 
 | Gruppe | Felter |
 |---|---|
-| Fejlforstærker | Kompensator (Type II/III), PWM-rampe V_ramp, Referencespænding, R1 (top i deler), Krydsning f_c (0 = auto), Ønsket fasemargin, Afrund til E-serie, E-serie for C |
+| Styring (Etape 16) | Kontrolmetode (voltage mode / peak current mode), PWM-rampe V_ramp (voltage mode), Strømmåling R_i [V/A], Slope compensation (automatisk efter Q_p-mål / fast rampe-amplitude), Største Q_p ved f_sw/2, Rampe-amplitude pr. periode |
+| Fejlforstærker | Kompensator (Type II/III), Referencespænding, R1 (top i deler), Krydsning f_c (0 = auto), Ønsket fasemargin, Afrund til E-serie, E-serie for C |
 
 **Trin 1.** Effekttrinnet hentes fra fanen SMPS-effekttrin.
 **Trin 2.** Vælg Type II eller Type III, og skriv rampe, reference og $R_1$.
@@ -1939,7 +1943,17 @@ I Type II placeres nulpunktet ved $f_c/K$ og polen ved $f_cK$. I Type III placer
 
 **Trin 4.** Slå **Afrund til E-serie** til og læs $f_c$, fasemargin og forstærkningsmargin af den faktiske sløjfekurve med de afrundede værdier.
 
-> **ADVARSEL:** Hold $f_c$ under en femtedel af $f_{sw}$ og, for boost og flyback, under en tredjedel af højreplan-nullet. Højreplan-nullet kan ikke kompenseres væk. Peak current mode er ikke modelleret.
+> **ADVARSEL:** Hold $f_c$ under en femtedel af $f_{sw}$ og, for boost og flyback, under en tredjedel af højreplan-nullet. Højreplan-nullet kan ikke kompenseres væk.
+
+**Peak current mode (Etape 16).** Vælg *Peak current mode* under **Styring**. Modellen er Ridleys: modulatoren $F_m = 1/((S_n+S_e)T_s)$, strømsløjfen med samplingsfunktionen $H_e(s)$ og fremkoblingerne $k_f$ og $k_r$. Overføringen fra fejlforstærkerens udgang $v_c$ til $v_o$ regnes eksakt (2×2-ligningssystem) i stedet for med den forenklede enkeltpolsmodel, så både den lavfrekvente pol og dobbeltpolen ved $f_{sw}/2$ kommer med.
+
+$$S_n = \frac{R_i V_{on}}{L} \qquad m_c = 1 + \frac{S_e}{S_n} \qquad Q_p = \frac{1}{\pi\,(m_c D' - 0{,}5)} \qquad H_e(s) = 1 + \frac{s}{\omega_n Q_z} + \frac{s^2}{\omega_n^2},\ \omega_n = \pi f_{sw},\ Q_z = -\frac{2}{\pi}$$
+
+$V_{on}$ er $V_{in}-V_{out}$ for buck og $V_{in}$ for de øvrige. Flyback regnes primærhenført. Med *Automatisk* vælges den mindste rampe $S_e$, der holder $Q_p$ under målet ved alle tre $V_{in}$; ellers skrives rampens amplitude pr. periode. Resultatet viser $S_e$, $m_c$ og $Q_p$ ved Vin min/nom/max og om $m_cD' > 0{,}5$ (ellers subharmonisk svingning ved $D > 0{,}5$). Current mode kræver CCM ved Vin nom. Worst-case-rækkerne tager også $R_i$ med. C-headeren får `EE_SMPS_RI_V_PER_A`, `EE_SMPS_SLOPE_V_PER_S` og `EE_SMPS_VC_FULL_LOAD_V`.
+
+> **TIP:** Current mode gør effekttrinnet til en førsteordens plant op til ca. $f_{sw}/10$, så Type II er normalt nok. Kontrollér med controllerens datablad, om den har intern slope compensation, og træk den fra.
+
+**Send til Modul 4.** Knappen *Send til Modul 4 (ledningsbåren EMI)* i fanen SMPS-effekttrin sender bølgeform, $f_{sw}$, duty cycle, dal- og topstrøm, $V_{in}$ min, $P_{out}$ og virkningsgrad (driftspunktet ved Vin min) til fanen *Ledningsbåren EMI* i Modul 4.
 
 #### Eksempel på brug: Type III til en buck i CCM
 
@@ -2013,7 +2027,7 @@ SPICE-netliste med PDN-netværket (I-kilde, V(pdn) = Z) og kompensatoren med ide
 
 **Formål.** Førsteordens EMC-estimater tidligt i forløbet, så designvalg kan sammenlignes, og ESD-beskyttelse kan dimensioneres.
 
-**Under-faner:** *Knæfrekvens*, *Udstråling*, *Crosstalk*, *Skærmning*, *Ferritperle*, *CM-drossel* og *ESD*.
+**Under-faner:** *Knæfrekvens*, *Udstråling*, *Crosstalk*, *Skærmning*, *Ferritperle*, *CM-drossel*, *ESD* og *Ledningsbåren EMI* (Etape 16).
 
 > **ADVARSEL:** Udstrålingsmodellerne erstatter ikke en måling i et akkrediteret EMC-laboratorium. Brug dem til at finde de største bidrag og til at vurdere margin, ikke til at erklære overensstemmelse.
 
@@ -2144,12 +2158,40 @@ Vælg kontaktudladning, niveau 4 (8 kV), slå **Med TVS ved stikket** til, og sk
 Hold TVS-dioden tæt på stikket: 1 nH ledningsinduktans giver 30 V ved 30 A/ns. En seriemodstand på få ohm mellem TVS og IC sænker pin-strømmen markant. Kontrol: 4 kV kontaktudladning giver 29,84 A top og stigetid 0,81 ns (standarden: 30 A, 0,8 ns ± 25 %).
 
 <a id="s7-8"></a>
-### 7.8 Eksport
+### 7.8 Ledningsbåren EMI (Etape 16)
 
-SPICE-netliste med ESD-netværket (PWL-kilde, TVS som B-kilde) og perlefilteret (.ac). BOM med R4xx/C4xx/L4xx/D4xx/FB4xx. C-header med `EE_EMC_*`, `EE_XTALK_*`, `EE_SHIELD_SE_DB` og `EE_ESD_*`.
+Differential-mode-støjen fra en switch-mode-konverters indgangsstrøm ved LISN (CISPR 16, 50 µH ∥ 50 Ω) i 150 kHz–30 MHz, sammenlignet med CISPR 32 klasse A eller B (QP og AV). Programmet dimensionerer et L- eller pi-indgangsfilter med parallel R_d-C_d-dæmpning og kontrollerer stabiliteten mod konverterens negative indgangsimpedans (Middlebrook).
+
+| Gruppe | Felter |
+|---|---|
+| Støjkilde | Bølgeform (pulserende: buck, flyback, buck-boost / kontinuert: boost), f_sw, Duty cycle D, Faldandel D2, I_dal, I_top, Stige-/faldtid t_r |
+| Indgangskondensator | C_in (effektiv ved DC-bias), ESR, ESL |
+| DM-filter | Filter (intet / L / pi), Find mindste L_f automatisk, L_f, L_f DCR, C_f (linjeside) med ESR og ESL, Dæmpning R_d + C_d, Optimal dæmpning (Erickson), n = C_d/C_in, R_d, C_d |
+| Krav | Grænse (CISPR 32 klasse A/B), Margin til AV-grænse |
+| Stabilitet (Middlebrook) | V_in min, P_out, Virkningsgrad η, Krævet margin |
+
+**Trin 1.** Udfyld støjkilden, eller tryk *Send til Modul 4* i Modul 3's SMPS-effekttrin.
+**Trin 2.** Skriv indgangskondensatorens effektive værdi, ESR og ESL.
+**Trin 3.** Vælg filtertype og slå *Find mindste L_f automatisk* til.
+**Trin 4.** Læs niveau og margin pr. harmonisk, den fundne L_f, dæmpningen og Middlebrook-marginen.
+
+Strømmen er stykkevis lineær, så Fourier-koefficienterne regnes eksakt (også stige- og faldtider). Støjen deles mellem $C_{in}$ (med ESR/ESL) og filteret, og spændingen over én LISN er $V = I_{LISN}\,Z_{LISN}$ med DM-sløjfen $2Z_{LISN}$. Automatisk $L_f$ findes ved et logaritmisk sweep fra 1 nH til 10 mH og bisektion. Erickson-dæmpningen:
+
+$$R_0 = \sqrt{L_f/C_{in}} \qquad R_d = R_0\sqrt{\frac{(2+n)(4+3n)}{2n^2(4+n)}} \qquad |Z_o|_{max} = R_0\frac{\sqrt{2(2+n)}}{n} \qquad |Z_{in}| = \frac{V_{in}^2\,\eta}{P}$$
+
+Middlebrook-marginen er $20\log(|Z_{in}|/|Z_o|_{max})$ med en ideel kilde (0 Ω) som værste tilfælde. Grafen viser harmoniske uden og med filter mod QP- og AV-grænsen og filterets $|Z_o|$ mod $|Z_{in}|$. Worst-case-rækkerne varierer $L_f$, $C_{in}$, $C_f$, $C_d$ og $R_d$ med de fælles tolerancer.
+
+> **BEMÆRK:** Kun DM-støj. CM-støj kommer fra $dv/dt$ over kølepladens og transformatorens kapacitans og kræver en CM-drossel (se [7.6](#s7-6)) og Y-kondensatorer. Modellen tæller hver harmonisk for sig; en rigtig QP-detektor med 9 kHz båndbredde kan summere flere harmoniske ved høje frekvenser.
+
+> **TIP:** Et rent L-filter kræver ofte flere mH. Et pi-filter med en lille $C_f$ på linjesiden giver samme dæmpning med få µH.
 
 <a id="s7-9"></a>
-### 7.9 Nøjagtighed og verifikation
+### 7.9 Eksport
+
+SPICE-netliste med ESD-netværket (PWL-kilde, TVS som B-kilde), perlefilteret (.ac) og, fra Etape 16, DM-filteret med LISN (Del 3). BOM med R4xx/C4xx/L4xx/D4xx/FB4xx (filteret: L410, C410–C412, R410). C-header med `EE_EMC_*`, `EE_XTALK_*`, `EE_SHIELD_SE_DB`, `EE_ESD_*` og `EE_EMI_*`.
+
+<a id="s7-10"></a>
+### 7.10 Nøjagtighed og verifikation
 
 | Kontrol | Resultat |
 |---|---|
@@ -3280,7 +3322,8 @@ Programmets forfattere påtager sig intet ansvar for konstruktioner, der er base
 | Funktion | Status | Begrundelse | Anbefalet alternativ |
 |---|---|---|---|
 | Fliege-notch (Modul 1) | **Ikke implementeret** | Den præcise kobling kunne ikke verificeres ud fra kilderne, og en topologi, der måske er forkert, leveres ikke | Notch-filtre laves i stedet med Twin-T (bootstrap-Q) eller med KHN/Tow-Thomas-biquad. Begge dele er verificeret i ngspice |
-| Peak current mode (Modul 3) | Ikke modelleret | Kompensationen gælder spændingsstyret PWM (voltage mode) | Brug Type II-kompensationen som udgangspunkt og controllerens applikationsnote til slope compensation |
+| Average current mode (Modul 3) | Ikke modelleret | Kompensationen gælder voltage mode og peak current mode (Ridley) | Brug controllerens applikationsnote |
+| CM-støj (Modul 4, ledningsbåren EMI) | Ikke modelleret | Kun DM-støj ved LISN; hver harmonisk for sig (ingen QP-detektor) | Byg en CM-drossel i fanen CM-drossel og mål på en LISN |
 | Touchstone-import (Modul 6) | Ikke muligt | Kilde og last regnes som R i serie med en fast L eller C uden for f0. En målt S-parameterfil (Touchstone) kan ikke indlæses | Aflæs Z_S og Z_L ved f0 fra målingen; kontrollér båndbredden på netværksanalysator |
 | Anti-windup-grænser i C-headeren (Modul 12) | **Tilføjet i Etape 12** | — | `EE_CTRL_U_MIN`/`EE_CTRL_U_MAX` og `ee_ctrl_step()` med betinget integration (se [kapitel 15](#kap15)) |
 | Eksplicit R_par-formel (Modul 8) | **Tilføjet i Etape 12** | — | R_par ved midttemperatur, valgt T0 eller egen værdi med R-linearitetsfejl (se [kapitel 11](#kap11)) |
@@ -3301,7 +3344,7 @@ Programmets forfattere påtager sig intet ansvar for konstruktioner, der er base
 
 **Modul 3 – PDN & Power Electronics**
 - I kavitetsmodellen sidder alle kondensatorer ved observationsporten. Spredningsinduktansen til kondensatorer, der står længere væk, skal lægges i L_mount.
-- Kompensationen gælder spændingsstyret PWM (voltage mode). Peak current mode er ikke modelleret.
+- Kompensationen gælder voltage mode og peak current mode (Ridleys model, gyldig op til ca. $f_{sw}/3$). Average current mode er ikke modelleret.
 - Den kanoniske boost-model ser bort fra DCR i DC-forstærkningen (amplitude inden for 0,8 % af storsignalmodellen).
 - Foster-led i serie er en tilnærmelse, der er god, når kølepladens tidskonstant er meget længere end komponentens.
 
@@ -3381,7 +3424,7 @@ Programmets forfattere påtager sig intet ansvar for konstruktioner, der er base
 
 | Symptom | Årsag | Løsning |
 |---|---|---|
-| F1 eller **Hjælp** viser kun "Om EE-Suite Pro" uden manual | Du kører en eksekverbar fil fra en ældre etape | Kontrollér **Hjælp → Om**: der skal stå "Etape 15 – fælles worst-case i alle moduler". Pak Etape 15 ud i en ny mappe, åbn netop den `.lpi`, byg med **Byg igen** og start den nye `.exe` (se [17.2](#s17-2) og [17.5](#s17-5)) |
+| F1 eller **Hjælp** viser kun "Om EE-Suite Pro" uden manual | Du kører en eksekverbar fil fra en ældre etape | Kontrollér **Hjælp → Om**: der skal stå "Etape 16 – current mode og ledningsbåren EMI". Pak Etape 16 ud i en ny mappe, åbn netop den `.lpi`, byg med **Byg igen** og start den nye `.exe` (se [17.2](#s17-2) og [17.5](#s17-5)) |
 | Et felt er rødt | Værdien kan ikke fortolkes eller er uden for området | Hold musen over feltet for at se fejlen. Husk `m` = milli og `M`/`Meg` = mega |
 | Resultattabellen viser `—` eller `∞` | Kombinationen giver ingen fysisk løsning (fx division med nul) | Ret indtastningen; FPU-undtagelser er maskeret, så programmet går ikke ned |
 | "Termisk løbskhed" | Tabet stiger hurtigere med temperaturen, end kølingen kan fjerne det | Større køleplade, lavere $R_{DS(on)}$ eller lavere strøm |
@@ -3442,7 +3485,7 @@ Windows er den primære målplatform for brugerne. Udvikleren har bygget og test
 
 **Trin 5 – Kør.** Tryk `F9`. Lazarus laver `EESuitePro.exe` i projektmappen.
 
-**Trin 6 – Kontrollér versionen.** Vælg **Hjælp → Om EE-Suite Pro**. Første linje skal være `EE-Suite Pro 1.0.0 (Etape 15 – fælles worst-case i alle moduler)`.
+**Trin 6 – Kontrollér versionen.** Vælg **Hjælp → Om EE-Suite Pro**. Første linje skal være `EE-Suite Pro 1.0.0 (Etape 16 – current mode og ledningsbåren EMI)`.
 
 Bygning fra kommandolinjen:
 
@@ -3542,7 +3585,7 @@ Forventede forskelle på macOS: menuen ligger i skærmens menulinje, `Ctrl`-genv
 
 | Kontrol | Forventet i Etape 12 |
 |---|---|
-| **Hjælp → Om EE-Suite Pro**, første linje | `EE-Suite Pro 1.0.0 (Etape 15 – fælles worst-case i alle moduler)` |
+| **Hjælp → Om EE-Suite Pro**, første linje | `EE-Suite Pro 1.0.0 (Etape 16 – current mode og ledningsbåren EMI)` |
 | **Hjælp → Om**, sidste linje | `Brugermanual: Hjælp → Brugermanual eller F1.` |
 | Menuen **Hjælp** | Brugermanual (F1), Indholdsfortegnelse, Om EE-Suite Pro |
 | Værktøjslinjen | Knappen **Hjælp** yderst til højre |
@@ -3658,4 +3701,4 @@ Gem begge som `.eeproj.json` og brug `git diff` eller et andet tekstsammenlignin
 
 ---
 
-*EE-Suite Pro 1.0.0 – Etape 15. Bygget og testet på Linux (FPC 3.2.2, Lazarus 3.0, GTK2). Programmet er et beregningsværktøj og erstatter ikke datablade, målinger eller godkendelse efter en standard.*
+*EE-Suite Pro 1.0.0 – Etape 16. Bygget og testet på Linux (FPC 3.2.2, Lazarus 3.0, GTK2). Programmet er et beregningsværktøj og erstatter ikke datablade, målinger eller godkendelse efter en standard.*

@@ -65,6 +65,8 @@ type
     cbCType, cbCSer: TComboBox;
     edVRamp, edVRef, edR1, edFc, edPM: TEngEdit;
     chkRound: TCheckBox;
+    cbCtl, cbSlope: TComboBox;
+    edRi, edVSl, edQp: TEngEdit;
     gridComp: TStringGrid;
     chMag, chPh: TChart;
     sPlantDB, sCompDB, sLoopDB, sLoopPh, sPlantPh, sFcMark: TLineSeries;
@@ -113,6 +115,7 @@ type
     procedure CalcComp;
     procedure CalcSnubber;
     procedure CalcThermal;
+    procedure SendEMIClick(Sender: TObject);
   public
     constructor Create(AOwner: TComponent); override;
     function ModuleID: string; override;
@@ -163,6 +166,11 @@ end;
 function IfThenStr(Cond: Boolean; const A: string; const B: string = ''): string;
 begin
   if Cond then Result := A else Result := B;
+end;
+
+function QpText(const Q: Double): string;
+begin
+  if IsNan(Q) then Result := '—' else Result := FloatToStrF(Q, ffGeneral, 3, 0);
 end;
 
 function IfThenFloat(Cond: Boolean; const A, B: Double): Double;
@@ -233,7 +241,7 @@ begin
   BuildThermalTab(T[4]);
   MakePlain([edVDD, edRip, edDI, edPA, edPB, edPD, edPEr, edPTan, edPCu, edPX, edPY, edPW,
     edVinMin, edVinNom, edVinMax, edVout, edIout, edRipR, edDCMF, edVf, edNRat, edDMax,
-    edVRamp, edVRef, edPM, edSnV, edKR, edKC, edP, edTA, edTJM, edRJC, edRCS, edRSA,
+    edVRamp, edVRef, edPM, edQp, edSnV, edKR, edKC, edP, edTA, edTJM, edRJC, edRCS, edRSA,
     edPPk, edFR[0], edFR[1], edFR[2], edFR[3]]);
   FPages.ActivePageIndex := 0;
   FUpdating := False;
@@ -551,6 +559,7 @@ begin
   MakeInfoLabel(G, 'C_min, ESR_max og ESL_max beregnes hver for sig, som om hele ' +
     'ripple-budgettet går til det ene bidrag. Den faktiske ripple er summen.');
   Reg('cout', edCout); Reg('esr', edESR); Reg('esl', edESL); Reg('dvt', edDVt);
+  MakeButton(SB, 'Send til Modul 4 (ledningsbåren EMI)', @SendEMIClick);
   MakeButton(SB, 'Nulstil modul', @ResetClick);
 
   Right := RightPanel(Tab);
@@ -575,18 +584,31 @@ var
 begin
   D := DefaultComp;
   SB := MakeLeft(Tab);
+  G := MakeGroup(SB, 'Styring');
+  cbCtl := MakeCombo(G, 'Kontrolmetode', [CtlModeNames[cmVoltage], CtlModeNames[cmPeakCurrent]],
+    Ord(D.Control), @InputChanged);
+  edVRamp := MakeEngEdit(G, 'PWM-rampe V_ramp', 'V', D.VRamp, @InputChanged);
+  edRi := MakeEngEdit(G, 'Strømmåling R_i', 'V/A', D.Ri, @InputChanged);
+  cbSlope := MakeCombo(G, 'Slope compensation', ['Automatisk (Q_p-mål)', 'Fast rampe-amplitude'],
+    0, @InputChanged);
+  edQp := MakeEngEdit(G, 'Største Q_p ved f_sw/2', '', D.QpTarget, @InputChanged);
+  edVSl := MakeEngEdit(G, 'Rampe-amplitude pr. periode', 'V', D.VSlope, @InputChanged);
+  MakeInfoLabel(G, 'Peak current mode: Ridleys model med samplings-dobbeltpolen ved f_sw/2. ' +
+    'R_i = R_sense·A_cs er spændingen på strømkomparatorens indgang pr. ampere spolestrøm (primærstrøm for ' +
+    'flyback). Rampen er målt på samme side som R_i·i_L. Q_p = 1 giver god dæmpning; ' +
+    'mc·D'' skal være over 0,5 for at undgå subharmonisk svingning.');
+  Reg('ctl', cbCtl); Reg('ri', edRi); Reg('slope', cbSlope); Reg('qp', edQp); Reg('vsl', edVSl);
   G := MakeGroup(SB, 'Fejlforstærker');
   cbCType := MakeCombo(G, 'Kompensator', [CompTypeNames[ctTypeII], CompTypeNames[ctTypeIII]],
     Ord(D.CType), @InputChanged);
-  edVRamp := MakeEngEdit(G, 'PWM-rampe V_ramp', 'V', D.VRamp, @InputChanged);
   edVRef := MakeEngEdit(G, 'Referencespænding', 'V', D.VRef, @InputChanged);
   edR1 := MakeEngEdit(G, 'R1 (top i deler)', 'Ω', D.R1, @InputChanged);
   edFc := MakeEngEdit(G, 'Krydsning f_c (0 = auto)', 'Hz', D.Fc, @InputChanged);
   edPM := MakeEngEdit(G, 'Ønsket fasemargin', '°', D.PMTarget, @InputChanged);
   chkRound := MakeCheck(G, 'Afrund til E-serie', D.RoundE, @InputChanged);
   cbCSer := MakeCombo(G, 'E-serie for C', ESeriesCItems, Ord(D.ESeriesC), @InputChanged);
-  MakeInfoLabel(G, 'Spændingsstyret PWM med inverterende fejlforstærker (ideel op-amp). ' +
-    'K-faktor-metoden (Venable). Auto f_c = min(f_sw/10, f_RHP/4). ' +
+  MakeInfoLabel(G, 'Inverterende fejlforstærker (ideel op-amp). Current mode bruger normalt ' +
+    'Type II. K-faktor-metoden (Venable). Auto f_c = min(f_sw/10, f_RHP/4). ' +
     'Modstande afrundes til den globale E-serie fra værktøjslinjen. ' +
     'Plant-modellen bruger effekttrinnet ved Vin nom.');
   Reg('ctype', cbCType); Reg('vramp', edVRamp); Reg('vref', edVRef); Reg('r1', edR1);
@@ -735,6 +757,11 @@ begin
   edRipR.Parent.Visible := cbMode.ItemIndex = Ord(smCCM);
   edDCMF.Parent.Visible := cbMode.ItemIndex = Ord(smDCM);
   cbCSer.Parent.Visible := chkRound.Checked;
+  edVRamp.Parent.Visible := cbCtl.ItemIndex = Ord(cmVoltage);
+  edRi.Parent.Visible := cbCtl.ItemIndex = Ord(cmPeakCurrent);
+  cbSlope.Parent.Visible := cbCtl.ItemIndex = Ord(cmPeakCurrent);
+  edQp.Parent.Visible := (cbCtl.ItemIndex = Ord(cmPeakCurrent)) and (cbSlope.ItemIndex = 0);
+  edVSl.Parent.Visible := (cbCtl.ItemIndex = Ord(cmPeakCurrent)) and (cbSlope.ItemIndex = 1);
   PlaneOn := chkPlane.Checked;
   chkCavity.Visible := PlaneOn;
   edPA.Parent.Visible := PlaneOn;
@@ -753,7 +780,8 @@ procedure TMod3Frame.InputChanged(Sender: TObject);
 begin
   if FUpdating then Exit;
   if (Sender = cbSnM) or (Sender = cbTopo) or (Sender = cbMode) or (Sender = chkSync) or
-     (Sender = chkRound) or (Sender = chkPlane) or (Sender = chkCavity) then
+     (Sender = chkRound) or (Sender = chkPlane) or (Sender = chkCavity) or (Sender = cbCtl) or
+     (Sender = cbSlope) then
     UpdateVisibility;
   FTimer.Enabled := False;
   FTimer.Enabled := True;
@@ -1071,6 +1099,11 @@ begin
   CI := DefaultComp;
   CI.CType := TCompType(Max(0, cbCType.ItemIndex));
   CI.VRamp := edVRamp.Value;
+  CI.Control := TCtlMode(Max(0, cbCtl.ItemIndex));
+  CI.Ri := edRi.Value;
+  CI.SlopeAuto := cbSlope.ItemIndex <> 1;
+  CI.QpTarget := edQp.Value;
+  CI.VSlope := edVSl.Value;
   CI.VRef := edVRef.Value;
   CI.R1 := edR1.Value;
   CI.Fc := edFc.Value;
@@ -1088,6 +1121,20 @@ begin
   end;
   if C.Msg <> '' then GridRow(gridComp, ['Bemærk', C.Msg]);
   GridRow(gridComp, ['Mål: f_c / fasemargin', Eng(C.FcTarget, 'Hz') + ' / ' + Num(CI.PMTarget, 3) + '°']);
+  if CI.Control = cmPeakCurrent then
+  begin
+    GridRow(gridComp, ['Slope compensation S_e', Eng(C.Se, 'V/s') + '  (' + Eng(C.VSlope, 'V') +
+      ' pr. periode)']);
+    GridRow(gridComp, ['S_n / S_f ved Vin min', Eng(C.Sn[0], 'V/s') + ' / ' + Eng(C.Sf[0], 'V/s')]);
+    GridRow(gridComp, ['m_c ved Vin min / nom / max', Num(C.Mc[0], 4) + ' / ' + Num(C.Mc[1], 4) +
+      ' / ' + Num(C.Mc[2], 4)]);
+    GridRow(gridComp, ['Q_p ved Vin min / nom / max', QpText(C.Qp[0]) + ' / ' + QpText(C.Qp[1]) +
+      ' / ' + QpText(C.Qp[2]) + IfThenStr(not C.SubOK, '  – subharmonisk ustabil!')]);
+    GridRow(gridComp, ['Plant Gvc ved DC', Num(20 * Log10(C.GvcDC), 4) + ' dB (' +
+      Num(C.GvcDC, 4) + ' V/V)']);
+    GridRow(gridComp, ['V_c ved fuld last (Vin nom)', Eng(C.VcPk, 'V') +
+      '  = R_i·I_pk + S_e·D·T_s']);
+  end;
   GridRow(gridComp, ['Plant ved f_c', Num(C.PlantGainDB, 4) + ' dB, ' + Num(C.PlantPhase, 4) + '°']);
   GridRow(gridComp, ['Fase-boost / K', Num(C.Boost, 4) + '° / ' + Num(C.K, 4)]);
   GridRow(gridComp, ['R1 / R_bias', Eng(C.R1, 'Ω') + ' / ' + Eng(C.RBias, 'Ω')]);
@@ -1116,12 +1163,65 @@ begin
       '°  (mest ' + WCDominantText(WV, WPM) + ')' + IfThenStr(WPM.Min < 30, '  – under 30°!')])
   else if WFc.OK or (WPM.Msg <> '') then
     GridRow(gridComp, ['Worst-case fasemargin', 'sløjfen krydser ikke 0 dB i alle hjørner']);
+  if CI.Control = cmPeakCurrent then
+  begin
+    chMag.Title.Text.Text := 'Sløjfeforstærkning T = Gc · Gvc (peak current mode)';
+    sPlantDB.Title := 'Plant Gvc';
+  end
+  else
+  begin
+    chMag.Title.Text.Text := 'Sløjfeforstærkning T = Gc · Gvd / V_ramp';
+    sPlantDB.Title := 'Plant Gvd/V_ramp';
+  end;
   SetSeriesData(sPlantDB, C.Freq, C.PlantDB);
   SetSeriesData(sCompDB, C.Freq, C.CompDB);
   SetSeriesData(sLoopDB, C.Freq, C.LoopDB);
   SetSeriesData(sLoopPh, C.Freq, C.LoopPh);
   SetSeriesData(sPlantPh, C.Freq, C.PlantPh);
   if not IsNan(C.Fc) then sFcMark.AddXY(C.Fc, 0);
+end;
+
+{ Etape 16: indgangsstrømmen ved Vin min sendes til Modul 4 → Ledningsbåren EMI }
+procedure TMod3Frame.SendEMIClick(Sender: TObject);
+var
+  Data: TJSONObject;
+  OP: TOperatingPoint;
+  Iv: Double;
+begin
+  CalcSMPS;
+  if not FSMPS.OK then
+  begin
+    Status('Modul 3: effekttrinnet er ikke gyldigt – ' + FSMPS.Msg);
+    Exit;
+  end;
+  OP := FSMPS.OP[0];
+  if OP.Mode = smCCM then Iv := Max(OP.IL - OP.DeltaI / 2, 0) else Iv := 0;
+  Data := TJSONObject.Create;
+  try
+    Data.Add('kind', 'cond_emi');
+    if FSMPSIn.Topology = stBoost then
+    begin
+      Data.Add('wave', 1);
+      if OP.Mode = smCCM then Data.Add('d2', 0.0) else Data.Add('d2', OP.D2);
+    end
+    else
+      Data.Add('wave', 0);
+    Data.Add('fsw', FSMPSIn.Fsw);
+    Data.Add('d', OP.D);
+    Data.Add('ivalley', Iv);
+    Data.Add('ipeak', OP.IPk);
+    Data.Add('tr', FSMPSIn.TTrans);
+    Data.Add('vinmin', FSMPSIn.VinMin);
+    Data.Add('pout', FSMPSIn.Vout * FSMPSIn.Iout);
+    Data.Add('eff', OP.Efficiency);
+    if SendToModule('mod4_emc', Data) then
+      Status(Format('Indgangsstrøm ved Vin min sendt til Modul 4: D = %s, I_top = %s, f_sw = %s',
+        [Num(OP.D, 4), Eng(OP.IPk, 'A'), Eng(FSMPSIn.Fsw, 'Hz')]))
+    else
+      Status('Modul 4 blev ikke fundet');
+  finally
+    Data.Free;
+  end;
 end;
 
 procedure TMod3Frame.CalcSnubber;
@@ -1378,6 +1478,8 @@ begin
     edCout.SetValue(S.Cout); edESR.SetValue(S.ESR); edESL.SetValue(S.ESL);
     edDVt.SetValue(S.DeltaVTarget);
     cbCType.ItemIndex := Ord(CI.CType); edVRamp.SetValue(CI.VRamp); edVRef.SetValue(CI.VRef);
+    cbCtl.ItemIndex := Ord(CI.Control); edRi.SetValue(CI.Ri); cbSlope.ItemIndex := 0;
+    edQp.SetValue(CI.QpTarget); edVSl.SetValue(CI.VSlope);
     edR1.SetValue(CI.R1); edFc.SetValue(CI.Fc); edPM.SetValue(CI.PMTarget);
     chkRound.Checked := CI.RoundE; cbCSer.ItemIndex := Ord(CI.ESeriesC);
     cbSnM.ItemIndex := Ord(Sn.Method); edF0.SetValue(Sn.F0); edF1.SetValue(Sn.F1);
@@ -1441,7 +1543,7 @@ begin
   N.Blank;
   N.Comment('Del 2: kompensator Zf/Zin med ideel fejlforstærker (E1, forstærkning 1e6).');
   N.Comment('V(ea)/V(vo) = -Gc(s). Effekttrin: ' + SMPSTopologyNames[FSMPSIn.Topology] +
-    ', ' + CompTypeNames[FCompIn.CType]);
+    ', ' + CompTypeNames[FCompIn.CType] + ', ' + CtlModeNames[FCompIn.Control]);
   if FComp.OK then
   begin
     N.Line('VC vo 0 DC 0 AC 1');
@@ -1527,6 +1629,12 @@ begin
     H.DefineFloat('EE_SMPS_VREF_V', FCompIn.VRef);
     H.DefineFloat('EE_SMPS_FC_HZ', FComp.Fc, 'opnået krydsningsfrekvens');
     H.DefineFloat('EE_SMPS_PM_DEG', FComp.PM, 'fasemargin');
+    if FCompIn.Control = cmPeakCurrent then
+    begin
+      H.DefineFloat('EE_SMPS_RI_V_PER_A', FCompIn.Ri, 'peak current mode: R_sense*A_cs');
+      H.DefineFloat('EE_SMPS_SLOPE_V_PER_S', FComp.Se, 'slope compensation (maalt side)');
+      H.DefineFloat('EE_SMPS_VC_FULL_LOAD_V', FComp.VcPk, 'fejlforstaerkerens udgang ved fuld last');
+    end;
   end;
   if FTh.OK then
   begin

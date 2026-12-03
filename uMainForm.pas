@@ -609,7 +609,7 @@ end;
 procedure TMainForm.AboutClick(Sender: TObject);
 begin
   MessageDlg('Om ' + EESuiteAppName,
-    EESuiteAppName + ' ' + EESuiteVersion + ' (Etape 15 – fælles worst-case i alle moduler)' + LineEnding +
+    EESuiteAppName + ' ' + EESuiteVersion + ' (Etape 16 – current mode og ledningsbåren EMI)' + LineEnding +
     'Hardware, Analog, RF & PCB Engineering Suite' + LineEnding + LineEnding +
     'Free Pascal / Lazarus (LCL, FCL, TAChart) – ingen tredjepartspakker.' + LineEnding +
     'Moduler:' + LineEnding +

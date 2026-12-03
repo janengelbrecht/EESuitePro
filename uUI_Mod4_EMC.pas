@@ -10,6 +10,8 @@
     5. Ferritperle ...... Z(f) med DC-forspænding, filter med shunt-C
     6. CM-drossel ....... Z_cm, indsættelsestab, mætning
     7. ESD .............. IEC 61000-4-2 strøm, TVS + spor + IC-ben, gnistgab
+    8. Ledningsbåren EMI  SMPS-indgangsstrøm ved LISN mod CISPR 32, L/pi-filter,
+                          dæmpning og Middlebrook-stabilitet (Etape 16)
   ============================================================================ }
 unit uUI_Mod4_EMC;
 
@@ -22,7 +24,7 @@ uses
   Forms, Grids, Spin, fpjson,
   TAGraph, TASeries, TATypes,
   uCore_UnitParser, uCore_ESeries, uCore_Export, uCore_WorstCase, uUI_ModuleBase,
-  uEngine_Mod2_PCBSI, uEngine_Mod4_EMC, uEngine_Mod4_ESD;
+  uEngine_Mod2_PCBSI, uEngine_Mod4_EMC, uEngine_Mod4_ESD, uEngine_Mod4_CondEMI;
 
 type
   TM4StateItem = record
@@ -97,6 +99,17 @@ type
     FEIn: TESDInput;
     FG: TSparkResult;
     FGIn: TSparkInput;
+    { ledningsbåren EMI }
+    cbNWave, cbNFilt, cbNCls: TComboBox;
+    edNFsw, edND, edND2, edNIv, edNIp, edNTr, edNCin, edNCinESR, edNCinESL, edNLf, edNLfDCR,
+      edNCf, edNCfESR, edNCfESL, edNDampN, edNRd, edNCd, edNMar, edNVin, edNPout, edNEff,
+      edNStab: TEngEdit;
+    chkNLAuto, chkNDamp, chkNDampAuto: TCheckBox;
+    gridN: TStringGrid;
+    chN, chNZ: TChart;
+    sNUnf, sNFilt, sNQP, sNAV, sNZo, sNZin: TLineSeries;
+    FN: TEMIResult;
+    FNIn: TEMIInput;
 
     procedure Reg(const Key: string; C: TControl);
     function MakeLeft(Tab: TTabSheet): TPanel;
@@ -110,6 +123,7 @@ type
     procedure BuildBeadTab(Tab: TTabSheet);
     procedure BuildChokeTab(Tab: TTabSheet);
     procedure BuildESDTab(Tab: TTabSheet);
+    procedure BuildCEMITab(Tab: TTabSheet);
     procedure UpdateVisibility;
     procedure InputChanged(Sender: TObject);
     procedure LevelChanged(Sender: TObject);
@@ -123,6 +137,7 @@ type
     procedure CalcBead;
     procedure CalcChoke;
     procedure CalcESD;
+    procedure CalcCEMI;
   public
     constructor Create(AOwner: TComponent); override;
     function ModuleID: string; override;
@@ -137,6 +152,7 @@ type
     procedure BuildSpice(N: TSpiceNetlist); override;
     procedure BuildBOM(var L: TBOMList); override;
     procedure BuildCHeader(H: TCHeaderWriter); override;
+    function ReceiveData(Data: TJSONObject): Boolean; override;
   end;
 
 implementation
@@ -227,18 +243,18 @@ end;
 
 constructor TMod4Frame.Create(AOwner: TComponent);
 var
-  T: array[0..6] of TTabSheet;
+  T: array[0..7] of TTabSheet;
   i: Integer;
 const
-  Captions: array[0..6] of string = ('Knæfrekvens', 'Udstråling', 'Crosstalk',
-    'Skærmning', 'Ferritperle', 'CM-drossel', 'ESD');
+  Captions: array[0..7] of string = ('Knæfrekvens', 'Udstråling', 'Crosstalk',
+    'Skærmning', 'Ferritperle', 'CM-drossel', 'ESD', 'Ledningsbåren EMI');
 begin
   inherited Create(AOwner);
   FUpdating := True;
   FPages := TPageControl.Create(Self);
   FPages.Parent := Self;
   FPages.Align := alClient;
-  for i := 0 to 6 do
+  for i := 0 to 7 do
   begin
     T[i] := FPages.AddTabSheet;
     T[i].Caption := Captions[i];
@@ -254,7 +270,8 @@ begin
   BuildBeadTab(T[4]);
   BuildChokeTab(T[5]);
   BuildESDTab(T[6]);
-  MakePlain([edKEps, edKD, edKA, edRD, edRArea, edRCab, edRZa, edRDist, edXW, edXS, edXH,
+  BuildCEMITab(T[7]);
+  MakePlain([edND, edND2, edNDampN, edNMar, edNEff, edNStab, edKEps, edKD, edKA, edRD, edRArea, edRCab, edRZa, edRDist, edXW, edXS, edXH,
     edXH2, edXT, edXEr, edXLen, edXVa, edXPH, edSSig, edSMu, edST, edSDist, edSSlot,
     edSDepth, edSEr, edSTarget, edBZ100, edBZMax, edBRdc, edBI50, edBIdc, edBIr,
     edCLk, edCAe, edCBs, edCIcm, edCIdm, edCZs, edCZl, edEV, edEVbr, edERd, edEVic, edERic,
@@ -600,6 +617,99 @@ begin
   sBZB := AddLine(chBZ, 'Med DC-forspænding', clIdeal, 2);
 end;
 
+{ ---------------------------------------------------- ledningsbåren EMI }
+
+procedure TMod4Frame.BuildCEMITab(Tab: TTabSheet);
+var
+  SB, Right: TPanel;
+  G: TGroupBox;
+  D: TEMIInput;
+  W: TEMIWave;
+  F: TEMIFilter;
+  Items: TStringArray;
+begin
+  D := DefaultEMI;
+  SB := MakeLeft(Tab);
+  G := MakeGroup(SB, 'Støjkilde: konverterens indgangsstrøm');
+  SetLength(Items, Ord(High(TEMIWave)) + 1);
+  for W := Low(TEMIWave) to High(TEMIWave) do Items[Ord(W)] := EMIWaveNames[W];
+  cbNWave := MakeCombo(G, 'Bølgeform', Items, Ord(D.Wave), @InputChanged);
+  edNFsw := MakeEngEdit(G, 'Switchfrekvens f_sw', 'Hz', D.Fsw, @InputChanged);
+  edND := MakeEngEdit(G, 'Duty cycle D', '', D.D, @InputChanged);
+  edND2 := MakeEngEdit(G, 'Faldandel D2 (0 = 1 - D)', '', D.D2, @InputChanged);
+  edNIv := MakeEngEdit(G, 'Startstrøm I_dal', 'A', D.IValley, @InputChanged);
+  edNIp := MakeEngEdit(G, 'Topstrøm I_top', 'A', D.IPeak, @InputChanged);
+  edNTr := MakeEngEdit(G, 'Stige-/faldtid t_r', 's', D.TRise, @InputChanged);
+  MakeInfoLabel(G, 'Strømmen i kontakten (primærsiden); pulserende gælder også buck-boost. ' +
+    'C_in er den effektive værdi ved driftsspændingen (keramik taber kapacitet med DC-bias). Knappen Send til Modul 4 i Modul 3 ' +
+    '(SMPS-effekttrin) udfylder felterne fra driftspunktet ved Vin min.');
+  Reg('n_wave', cbNWave); Reg('n_fsw', edNFsw); Reg('n_d', edND); Reg('n_d2', edND2);
+  Reg('n_iv', edNIv); Reg('n_ip', edNIp); Reg('n_tr', edNTr);
+  G := MakeGroup(SB, 'Indgangskondensator C_in');
+  edNCin := MakeEngEdit(G, 'C_in (effektiv)', 'F', D.Cin, @InputChanged);
+  edNCinESR := MakeEngEdit(G, 'ESR', 'Ω', D.CinESR, @InputChanged);
+  edNCinESL := MakeEngEdit(G, 'ESL', 'H', D.CinESL, @InputChanged);
+  Reg('n_cin', edNCin); Reg('n_cesr', edNCinESR); Reg('n_cesl', edNCinESL);
+  G := MakeGroup(SB, 'DM-filter');
+  SetLength(Items, Ord(High(TEMIFilter)) + 1);
+  for F := Low(TEMIFilter) to High(TEMIFilter) do Items[Ord(F)] := EMIFilterNames[F];
+  cbNFilt := MakeCombo(G, 'Filter', Items, Ord(D.Filter), @InputChanged);
+  chkNLAuto := MakeCheck(G, 'Find mindste L_f automatisk', D.LAuto, @InputChanged);
+  edNLf := MakeEngEdit(G, 'L_f', 'H', D.Lf, @InputChanged);
+  edNLfDCR := MakeEngEdit(G, 'L_f DCR', 'Ω', D.LfDCR, @InputChanged);
+  edNCf := MakeEngEdit(G, 'C_f (linjeside)', 'F', D.Cf, @InputChanged);
+  edNCfESR := MakeEngEdit(G, 'C_f ESR', 'Ω', D.CfESR, @InputChanged);
+  edNCfESL := MakeEngEdit(G, 'C_f ESL', 'H', D.CfESL, @InputChanged);
+  chkNDamp := MakeCheck(G, 'Dæmpning R_d + C_d over C_in', D.DampOn, @InputChanged);
+  chkNDampAuto := MakeCheck(G, 'Optimal dæmpning (Erickson)', D.DampAuto, @InputChanged);
+  edNDampN := MakeEngEdit(G, 'n = C_d/C_in', '', D.DampN, @InputChanged);
+  edNRd := MakeEngEdit(G, 'R_d', 'Ω', D.Rd, @InputChanged);
+  edNCd := MakeEngEdit(G, 'C_d', 'F', D.Cd, @InputChanged);
+  MakeInfoLabel(G, 'L-filter: L_f + C_in. Pi-filter: C_f på linjesiden + L_f + C_in. ' +
+    'Automatisk L_f er den mindste værdi, der giver den ønskede margin ved ' +
+    'alle harmoniske. Dæmpningen tæmmer L_f-C_in-resonansen; R_d kan være ESR i en elektrolyt.');
+  Reg('n_filt', cbNFilt); Reg('n_lauto', chkNLAuto); Reg('n_lf', edNLf); Reg('n_ldcr', edNLfDCR);
+  Reg('n_cf', edNCf); Reg('n_cfesr', edNCfESR); Reg('n_cfesl', edNCfESL); Reg('n_damp', chkNDamp);
+  Reg('n_dauto', chkNDampAuto); Reg('n_dn', edNDampN); Reg('n_rd', edNRd); Reg('n_cd', edNCd);
+  G := MakeGroup(SB, 'Krav');
+  cbNCls := MakeCombo(G, 'Grænse', [CEClassNames[ceClassA], CEClassNames[ceClassB]],
+    Ord(D.EMIClass), @InputChanged);
+  edNMar := MakeEngEdit(G, 'Margin til AV-grænse', 'dB', D.MarginDB, @InputChanged);
+  Reg('n_cls', cbNCls); Reg('n_mar', edNMar);
+  G := MakeGroup(SB, 'Stabilitet (Middlebrook)');
+  edNVin := MakeEngEdit(G, 'V_in min', 'V', D.VinMin, @InputChanged);
+  edNPout := MakeEngEdit(G, 'P_out', 'W', D.POut, @InputChanged);
+  edNEff := MakeEngEdit(G, 'Virkningsgrad η', '%', D.Eff * 100, @InputChanged);
+  edNStab := MakeEngEdit(G, 'Krævet margin', 'dB', D.StabMarginDB, @InputChanged);
+  MakeInfoLabel(G, 'En reguleret konverter har negativ indgangsimpedans |Z_in| = V_in²·η/P. ' +
+    'Filterets udgangsimpedans skal ligge et godt stykke under, ellers kan filter og regulator ' +
+    'svinge. Kilden regnes ideel (0 Ω) som værste tilfælde.');
+  Reg('n_vin', edNVin); Reg('n_pout', edNPout); Reg('n_eff', edNEff); Reg('n_stab', edNStab);
+  MakeButton(SB, 'Nulstil modul', @ResetClick);
+
+  Right := RightPanel(Tab);
+  gridN := MakeResGrid(Right, Px(300));
+  AddSplitTop(Right, gridN);
+  chNZ := MakeChart(Self, Right, 'Middlebrook: filterets |Z_o| mod konverterens |Z_in|',
+    'Frekvens', '|Z| [dBΩ]', True);
+  chNZ.Align := alBottom;
+  chNZ.Height := Px(220);
+  sNZo := AddLine(chNZ, '|Z_o| filter', clIdeal, 2);
+  sNZin := AddLine(chNZ, '|Z_in| konverter', clReal, 2, psDash);
+  chN := MakeChart(Self, Right, 'Ledningsbåren DM-støj ved LISN (harmoniske)', 'Frekvens',
+    'Niveau [dBµV]', True);
+  sNQP := AddLine(chN, 'Grænse QP', TColor($000000C0), 1, psDash);
+  sNAV := AddLine(chN, 'Grænse AV', TColor($000000C0), 2);
+  sNUnf := AddLine(chN, 'Uden filter', clGray, 1);
+  sNFilt := AddLine(chN, 'Med filter', clIdeal, 2);
+  sNUnf.Pointer.Style := psCircle;
+  sNUnf.Pointer.Pen.Color := clGray;
+  sNUnf.Pointer.Brush.Color := clGray;
+  sNFilt.Pointer.Style := psDiamond;
+  sNFilt.Pointer.Pen.Color := clIdeal;
+  sNFilt.Pointer.Brush.Color := clIdeal;
+end;
+
 { ------------------------------------------------------------- CM-drossel }
 
 procedure TMod4Frame.BuildChokeTab(Tab: TTabSheet);
@@ -736,6 +846,19 @@ begin
   edELt.Parent.Visible := Tvs;
   edERt.Parent.Visible := Tvs;
   edEV.Enabled := cbELevel.ItemIndex = 4;
+  edNTr.Parent.Visible := cbNWave.ItemIndex = Ord(ewPulsed);
+  edND2.Parent.Visible := cbNWave.ItemIndex = Ord(ewContinuous);
+  chkNLAuto.Visible := cbNFilt.ItemIndex <> Ord(efNone);
+  edNLf.Parent.Visible := (cbNFilt.ItemIndex <> Ord(efNone)) and not chkNLAuto.Checked;
+  edNLfDCR.Parent.Visible := cbNFilt.ItemIndex <> Ord(efNone);
+  edNCf.Parent.Visible := cbNFilt.ItemIndex = Ord(efPi);
+  edNCfESR.Parent.Visible := cbNFilt.ItemIndex = Ord(efPi);
+  edNCfESL.Parent.Visible := cbNFilt.ItemIndex = Ord(efPi);
+  chkNDamp.Visible := cbNFilt.ItemIndex <> Ord(efNone);
+  chkNDampAuto.Visible := chkNDamp.Visible and chkNDamp.Checked;
+  edNDampN.Parent.Visible := chkNDampAuto.Visible and chkNDampAuto.Checked;
+  edNRd.Parent.Visible := chkNDampAuto.Visible and not chkNDampAuto.Checked;
+  edNCd.Parent.Visible := chkNDampAuto.Visible and not chkNDampAuto.Checked;
   RestackGroups(Self);
 end;
 
@@ -762,7 +885,8 @@ procedure TMod4Frame.InputChanged(Sender: TObject);
 begin
   if FUpdating then Exit;
   if (Sender = cbSM) or (Sender = cbSF) or (Sender = cbXS) or (Sender = chkETvs) or
-     (Sender = cbELevel) or (Sender = cbEMode) then
+     (Sender = cbELevel) or (Sender = cbEMode) or (Sender = cbNWave) or (Sender = cbNFilt) or
+     (Sender = chkNLAuto) or (Sender = chkNDamp) or (Sender = chkNDampAuto) then
     UpdateVisibility;
   FTimer.Enabled := False;
   FTimer.Enabled := True;
@@ -790,6 +914,7 @@ begin
   CalcBead;
   CalcChoke;
   CalcESD;
+  CalcCEMI;
 end;
 
 procedure TMod4Frame.CalcKnee;
@@ -1059,6 +1184,144 @@ begin
   SetSeriesData(sBILB, R.F, R.ILBias);
 end;
 
+procedure TMod4Frame.CalcCEMI;
+var
+  I: TEMIInput;
+  R: TEMIResult;
+  WV: TWCVarArray;
+  WM, WS: TWCResult;
+  QPm: Double;
+begin
+  GridClear(gridN);
+  sNUnf.Clear; sNFilt.Clear; sNQP.Clear; sNAV.Clear; sNZo.Clear; sNZin.Clear;
+  I := DefaultEMI;
+  I.Wave := TEMIWave(Max(0, cbNWave.ItemIndex));
+  I.Fsw := edNFsw.Value;
+  I.D := edND.Value;
+  I.D2 := edND2.Value;
+  I.IValley := edNIv.Value;
+  I.IPeak := edNIp.Value;
+  I.TRise := edNTr.Value;
+  I.Cin := edNCin.Value;
+  I.CinESR := edNCinESR.Value;
+  I.CinESL := edNCinESL.Value;
+  I.Filter := TEMIFilter(Max(0, cbNFilt.ItemIndex));
+  I.LAuto := chkNLAuto.Checked;
+  I.Lf := edNLf.Value;
+  I.LfDCR := edNLfDCR.Value;
+  I.Cf := edNCf.Value;
+  I.CfESR := edNCfESR.Value;
+  I.CfESL := edNCfESL.Value;
+  I.DampOn := chkNDamp.Checked;
+  I.DampAuto := chkNDampAuto.Checked;
+  I.DampN := edNDampN.Value;
+  I.Rd := edNRd.Value;
+  I.Cd := edNCd.Value;
+  I.EMIClass := TCEClass(Max(0, cbNCls.ItemIndex));
+  I.MarginDB := edNMar.Value;
+  I.VinMin := edNVin.Value;
+  I.POut := edNPout.Value;
+  I.Eff := edNEff.Value / 100;
+  I.StabMarginDB := edNStab.Value;
+  FNIn := I;
+  R := AnalyzeEMI(I);
+  FN := R;
+  if not R.OK then
+  begin
+    GridRow(gridN, ['Fejl', R.Msg]);
+    Exit;
+  end;
+  if R.Msg <> '' then GridRow(gridN, ['Bemærk', R.Msg]);
+  GridRow(gridN, ['Harmoniske i 150 kHz … 30 MHz', IntToStr(R.NHarm) + '  (' +
+    Eng(R.HFreq[0], 'Hz') + ' … ' + Eng(R.HFreq[R.NHarm - 1], 'Hz') + ')']);
+  GridRow(gridN, ['Indgangsstrøm middel / RMS', Eng(R.IinAvg, 'A') + ' / ' + Eng(R.IinRms, 'A')]);
+  GridRow(gridN, ['Grundtone (RMS) / C_in-rippelstrøm', Eng(R.I1Rms, 'A') + ' / ' +
+    Eng(R.ICinRms, 'A')]);
+  QPm := R.HLimQP[R.UnfWorstIdx] - R.HUnf[R.UnfWorstIdx];
+  GridRow(gridN, ['Kun C_in: værste margin AV / QP', DB(R.UnfWorstMargin) + ' / ' + DB(QPm) +
+    ' ved ' + Eng(R.HFreq[R.UnfWorstIdx], 'Hz') + '  ' + OkStr(R.UnfWorstMargin >= 0, 'OK', 'dumper')]);
+  GridRow(gridN, ['Nødvendig dæmpning (inkl. margin)', DB(R.ReqAttDB)]);
+  if I.Filter <> efNone then
+  begin
+    GridRow(gridN, ['L_f' + OkStr(I.LAuto, ' (automatisk)', ''), Eng(R.LfUsed, 'H') +
+      OkStr(R.LAutoFailed, '  – kravet kan ikke nås', '')]);
+    GridRow(gridN, ['Resonans L_f-C_in / R0 = √(L_f/C_in)', Eng(R.F0, 'Hz') + ' / ' +
+      Eng(R.R0, 'Ω')]);
+    if I.DampOn then
+      GridRow(gridN, ['Dæmpning R_d / C_d', Eng(R.RdUsed, 'Ω') + ' / ' + Eng(R.CdUsed, 'F') +
+        OkStr(I.DampAuto, '  (n = ' + Num(I.DampN, 3) + ')', '')]);
+  end;
+  QPm := R.HLimQP[R.WorstIdx] - R.HFilt[R.WorstIdx];
+  GridRow(gridN, [OkStr(I.Filter = efNone, 'Resultat', 'Med filter') + ': værste margin AV / QP', DB(R.WorstMargin) + ' / ' + DB(QPm) +
+    ' ved ' + Eng(R.HFreq[R.WorstIdx], 'Hz') + '  ' + OkStr(R.Pass, 'OK', 'DUMPER')]);
+  GridRow(gridN, ['|Z_in| konverter = V_in²·η/P', Eng(R.ZinMag, 'Ω')]);
+  if not IsNan(R.StabMargin) then
+  begin
+    GridRow(gridN, ['|Z_o|max filter', Eng(R.ZoMax, 'Ω') + ' ved ' + Eng(R.FZoMax, 'Hz') +
+      OkStr(not IsNan(R.ZoMaxErickson), '  (formel ' + Eng(R.ZoMaxErickson, 'Ω') + ')', '')]);
+    GridRow(gridN, ['Middlebrook-margin', DB(R.StabMargin) + '  ' + OkStr(R.StabOK, 'OK',
+      '- for lille: øg dæmpningen eller C_in')]);
+  end
+  else
+    GridRow(gridN, ['Middlebrook', 'intet L_f – ingen filterresonans']);
+  { fælles worst-case: L_f, C_in, C_f, C_d og R_d }
+  EMIWorstCase(I, R, FGlobalWC, WV, WM, WS);
+  if WM.OK then
+    GridRow(gridN, ['Worst-case margin til AV', DB(WM.Min) + ' … ' + DB(WM.Max) + '  (mest ' +
+      WCDominantText(WV, WM) + ')  ' + OkStr(WM.Min >= 0, 'OK', 'dumper i værste hjørne')]);
+  if WS.OK then
+    GridRow(gridN, ['Worst-case Middlebrook-margin', DB(WS.Min) + ' … ' + DB(WS.Max) +
+      '  (mest ' + WCDominantText(WV, WS) + ')  ' + OkStr(WS.Min >= I.StabMarginDB, 'OK',
+      '- under kravet i værste hjørne')]);
+  SetSeriesData(sNQP, R.LimF, R.LimQP);
+  SetSeriesData(sNAV, R.LimF, R.LimAV);
+  SetSeriesData(sNUnf, R.HFreq, R.HUnf);
+  SetSeriesData(sNFilt, R.HFreq, R.HFilt);
+  { få harmoniske: kun punkter; mange: forbundet kurve }
+  sNUnf.ShowPoints := R.NHarm <= 120;
+  sNFilt.ShowPoints := R.NHarm <= 120;
+  if R.NHarm <= 120 then
+  begin
+    sNUnf.LineType := ltNone;
+    sNFilt.LineType := ltNone;
+  end
+  else
+  begin
+    sNUnf.LineType := ltFromPrevious;
+    sNFilt.LineType := ltFromPrevious;
+  end;
+  if not IsNan(R.StabMargin) then
+  begin
+    SetSeriesData(sNZo, R.ZFreq, R.ZoDB);
+    SetSeriesData(sNZin, R.ZFreq, R.ZinDB);
+  end;
+end;
+
+function TMod4Frame.ReceiveData(Data: TJSONObject): Boolean;
+begin
+  Result := False;
+  if (Data = nil) or (JSONGetStr(Data, 'kind', '') <> 'cond_emi') then Exit;
+  FUpdating := True;
+  try
+    cbNWave.ItemIndex := EnsureRange(JSONGetInt(Data, 'wave', 0), 0, Ord(High(TEMIWave)));
+    edNFsw.SetValue(JSONGetFloat(Data, 'fsw', edNFsw.Value));
+    edND.SetValue(JSONGetFloat(Data, 'd', edND.Value));
+    edND2.SetValue(JSONGetFloat(Data, 'd2', 0));
+    edNIv.SetValue(JSONGetFloat(Data, 'ivalley', edNIv.Value));
+    edNIp.SetValue(JSONGetFloat(Data, 'ipeak', edNIp.Value));
+    edNTr.SetValue(JSONGetFloat(Data, 'tr', edNTr.Value));
+    edNVin.SetValue(JSONGetFloat(Data, 'vinmin', edNVin.Value));
+    edNPout.SetValue(JSONGetFloat(Data, 'pout', edNPout.Value));
+    edNEff.SetValue(JSONGetFloat(Data, 'eff', edNEff.Value / 100) * 100);
+  finally
+    FUpdating := False;
+  end;
+  FPages.ActivePageIndex := 7;
+  UpdateVisibility;
+  Recalculate;
+  Result := True;
+end;
+
 procedure TMod4Frame.CalcChoke;
 var
   I: TChokeInput;
@@ -1251,7 +1514,9 @@ var
   C: TChokeInput;
   E: TESDInput;
   G: TSparkInput;
+  NI: TEMIInput;
 begin
+  NI := DefaultEMI;
   K := DefaultKnee;
   R := DefaultRad;
   X := DefaultXtalk;
@@ -1292,6 +1557,17 @@ begin
     edEVic.SetValue(E.VIc); edERic.SetValue(E.RIc); edEVmax.SetValue(E.VAbsMax);
     edGGap.SetValue(G.Gap * 1e3); edGAlt.SetValue(G.AltitudeM); edGEta.SetValue(G.Eta);
     edGVw.SetValue(G.VWork); edGMar.SetValue(G.Margin); edGVt.SetValue(G.VTarget);
+    cbNWave.ItemIndex := Ord(NI.Wave); edNFsw.SetValue(NI.Fsw); edND.SetValue(NI.D);
+    edND2.SetValue(NI.D2); edNIv.SetValue(NI.IValley); edNIp.SetValue(NI.IPeak);
+    edNTr.SetValue(NI.TRise); edNCin.SetValue(NI.Cin); edNCinESR.SetValue(NI.CinESR);
+    edNCinESL.SetValue(NI.CinESL); cbNFilt.ItemIndex := Ord(NI.Filter);
+    chkNLAuto.Checked := NI.LAuto; edNLf.SetValue(NI.Lf); edNLfDCR.SetValue(NI.LfDCR);
+    edNCf.SetValue(NI.Cf); edNCfESR.SetValue(NI.CfESR); edNCfESL.SetValue(NI.CfESL);
+    chkNDamp.Checked := NI.DampOn; chkNDampAuto.Checked := NI.DampAuto;
+    edNDampN.SetValue(NI.DampN); edNRd.SetValue(NI.Rd); edNCd.SetValue(NI.Cd);
+    cbNCls.ItemIndex := Ord(NI.EMIClass); edNMar.SetValue(NI.MarginDB);
+    edNVin.SetValue(NI.VinMin); edNPout.SetValue(NI.POut); edNEff.SetValue(NI.Eff * 100);
+    edNStab.SetValue(NI.StabMarginDB);
   finally
     FUpdating := False;
   end;
@@ -1378,7 +1654,43 @@ begin
     N.Resistor('RLB', 'bl', '0', FBIn.RL, 'last');
     N.ACAnalysis(50, FBIn.FMin, FBIn.FMax);
   end;
-  N.AnalysisLine('* tran: v(a), v(p), i(LTVS);  ac: vdb(bl)');
+  N.Blank;
+  if FN.OK then
+  begin
+    N.Comment('Del 3: DM-indgangsfilter med LISN (2 x 50 Ohm || (5 Ohm + 50 uH)). Strømkilde 1 A');
+    N.Comment('ved konverterens indgang; V(rx)/1 A er overføringsimpedansen til måleren.');
+    N.Line('INOISE 0 na DC 0 AC 1');
+    N.Capacitor('CIN', 'na', 'cin1', FNIn.Cin);
+    N.Resistor('RCIN', 'cin1', 'cin2', Max(FNIn.CinESR, 1e-6), 'ESR');
+    N.Inductor('LCIN', 'cin2', '0', Max(FNIn.CinESL, 1e-15), 'ESL');
+    if FNIn.DampOn and (FNIn.Filter <> efNone) and (FN.CdUsed > 0) then
+    begin
+      N.Resistor('RD', 'na', 'nd', Max(FN.RdUsed, 1e-6), 'dæmpning');
+      N.Capacitor('CD', 'nd', '0', FN.CdUsed);
+    end;
+    if FNIn.Filter = efNone then
+      N.Resistor('RLINK', 'na', 'nb', 1e-6)
+    else
+    begin
+      N.Inductor('LF', 'na', 'lf1', Max(FN.LfUsed, 1e-15), 'DM-filter');
+      N.Resistor('RLF', 'lf1', 'nb', Max(FNIn.LfDCR, 1e-6), 'DCR');
+    end;
+    if FNIn.Filter = efPi then
+    begin
+      N.Capacitor('CF', 'nb', 'cf1', FNIn.Cf);
+      N.Resistor('RCF', 'cf1', 'cf2', Max(FNIn.CfESR, 1e-6), 'ESR');
+      N.Inductor('LCF', 'cf2', '0', Max(FNIn.CfESL, 1e-15), 'ESL');
+    end;
+    N.Comment('LISN, plus-linje (rx = målerens 50 Ohm) og minus-linje i serie');
+    N.Resistor('RRX', 'nb', 'mid', LISNR, 'måler (plus)');
+    N.Resistor('RLS1', 'nb', 'ls1', LISNRs);
+    N.Inductor('LLS1', 'ls1', 'mid', LISNL);
+    N.Resistor('RRX2', 'mid', '0', LISNR, 'måler (minus)');
+    N.Resistor('RLS2', 'mid', 'ls2', LISNRs);
+    N.Inductor('LLS2', 'ls2', '0', LISNL);
+    N.ACAnalysis(50, 1e4, EMIFMax);
+  end;
+  N.AnalysisLine('* tran: v(a), v(p), i(LTVS);  ac: vdb(bl);  EMI: vm(nb,mid) = V(måler)/1 A');
 end;
 
 procedure TMod4Frame.BuildBOM(var L: TBOMList);
@@ -1386,6 +1698,26 @@ const
   Grp = 'Modul 4';
   BiStr: array[Boolean] of string = ('unidirektionel', 'bidirektionel');
 begin
+  if FN.OK and (FNIn.Filter <> efNone) and (FN.LfUsed > 0) then
+  begin
+    BOMAdd(L, 'L410', 'Spole', FormatEng(FN.LfUsed, 'H', 3), FN.LfUsed, '', '',
+      Format('DM-indgangsfilter, I_DC %s, I_RMS %s, DCR <= %s', [FormatEng(FN.IinAvg, 'A', 3),
+      FormatEng(FN.IinRms, 'A', 3), FormatEng(FNIn.LfDCR, 'Ω', 3)]), Grp);
+    if FNIn.Filter = efPi then
+      BOMAdd(L, 'C411', 'Kondensator', FormatEng(FNIn.Cf, 'F', 3), FNIn.Cf, '', '',
+        'DM-filter, linjeside (pi)', Grp);
+    if FNIn.DampOn and (FN.CdUsed > 0) then
+    begin
+      BOMAdd(L, 'C412', 'Kondensator', FormatEng(FN.CdUsed, 'F', 3), FN.CdUsed, '', '',
+        'Dæmpnings-C over C_in (fx elektrolyt)', Grp);
+      if FN.RdUsed > 0 then
+        BOMAdd(L, 'R410', 'Modstand', FormatEng(FN.RdUsed, 'Ω', 3), FN.RdUsed, '', '',
+          'Dæmpnings-R i serie med C_d (eller C_d''s ESR)', Grp);
+    end;
+  end;
+  if FN.OK then
+    BOMAdd(L, 'C410', 'Kondensator', FormatEng(FNIn.Cin, 'F', 3), FNIn.Cin, '', '',
+      Format('C_in ved konverteren, rippelstrøm %s RMS', [FormatEng(FN.ICinRms, 'A', 3)]), Grp);
   if FB.OK then
   begin
     BOMAdd(L, 'FB401', 'Ferritperle', FormatEng(FBIn.Z100, 'Ω', 3) + ' @ 100 MHz', FBIn.Z100,
@@ -1427,6 +1759,15 @@ begin
   end;
   if FS.OK then
     H.DefineFloat('EE_SHIELD_SE_DB', FS.TotAtFMax, 'samlet SE ved f_max');
+  if FN.OK then
+  begin
+    H.DefineFloat('EE_EMI_FSW_HZ', FNIn.Fsw);
+    H.DefineFloat('EE_EMI_MARGIN_AV_DB', FN.WorstMargin, 'mindste margin til AV-grænsen med filter');
+    if FNIn.Filter <> efNone then
+      H.DefineFloat('EE_EMI_LF_H', FN.LfUsed, 'DM-filterspole');
+    if not IsNan(FN.StabMargin) then
+      H.DefineFloat('EE_EMI_MIDDLEBROOK_DB', FN.StabMargin);
+  end;
   if FE.OK then
   begin
     H.DefineFloat('EE_ESD_TEST_V', FEIn.Volt);

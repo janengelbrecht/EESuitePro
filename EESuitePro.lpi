@@ -134,6 +134,10 @@
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
+        <Filename Value="uEngine_Mod4_CondEMI.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
         <Filename Value="uEngine_Mod5_HV.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
