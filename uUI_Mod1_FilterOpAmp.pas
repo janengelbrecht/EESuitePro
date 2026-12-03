@@ -34,9 +34,21 @@ type
     { --- filter input --- }
     FScroll: TScrollBox;
     FCol: TPanel;
-    cbResponse, cbApprox, cbRipple, cbTopology, cbNotch, cbLock, cbCSeries: TComboBox;
+    cbResponse, cbApprox, cbTopology, cbNotch, cbLock, cbCSeries: TComboBox;
     seOrder, seMCIter: TSpinEdit;
-    edFc, edF0, edBW, edStop, edGain, edC, edR, edGBW, edAol, edSR, edVpk: TEngEdit;
+    edFc, edF0, edBW, edRipple, edStop, edGain, edC, edR, edGBW, edAol, edSR, edVpk: TEngEdit;
+    { --- krav / ordensberegning --- }
+    edAp, edAs, edKFp, edKFs, edKFp1, edKFp2, edKFs1, edKFs2: TEngEdit;
+    cbMargin: TComboBox;
+    gridOrder: TStringGrid;
+    lblOrder: TLabel;
+    chkMask: TCheckBox;
+    FGrpSpec, FGrpKrav: TGroupBox;
+    FLastRsp: TFilterResponse;
+    sMaskP1, sMaskP2, sMaskS1, sMaskS2: TLineSeries;
+    FOrderReq: TOrderReq;
+    FOrderRes: TOrderResultArray;
+    FOrderValid: Boolean;
     edRTol, edCTol, edFStart, edFStop, edFs: TEngEdit;
     chkQSort, chkUseGBW, chkGauss, chkAutoRange, chkShowMC: TCheckBox;
     lblRSeries: TLabel;
@@ -67,6 +79,13 @@ type
     procedure BuildOpAmpTab(Tab: TTabSheet);
     function ReadSpec(out S: TFilterSpec; out Msg: string): Boolean;
     procedure WriteSpec(const S: TFilterSpec);
+    function ReadOrderReq(out R: TOrderReq; out Msg: string): Boolean;
+    procedure WriteOrderReq(const R: TOrderReq);
+    procedure UpdateOrderTable;
+    procedure UpdateOrderLabel;
+    procedure OrderGridClick(Sender: TObject);
+    procedure OrderTransferClick(Sender: TObject);
+    procedure UpdateMask(const GMax, YBot: Double);
     procedure UpdateVisibility;
     procedure InputChanged(Sender: TObject);
     procedure TimerFired(Sender: TObject);
@@ -98,10 +117,15 @@ type
     procedure BuildBOM(var L: TBOMList); override;
     procedure BuildCHeader(H: TCHeaderWriter); override;
     procedure SetGlobalESeries(S: TESeries); override;
+    function ReceiveData(Data: TJSONObject): Boolean; override;
     property Design: TFilterDesign read FDesign;
   end;
 
 implementation
+
+const
+  clMaskPass = TColor($00008000);   { mørkegrøn: pasbåndskrav }
+  clMaskStop = TColor($00800080);   { lilla: stopbåndskrav }
 
 { ---------------------------------------------------------------- hjælp -- }
 
@@ -231,7 +255,6 @@ var
   G: TGroupBox;
   Spl: TSplitter;
   Items: array of string;
-  i: Integer;
   A: TFilterApprox;
   T: TFilterTopology;
   Rsp: TFilterResponse;
@@ -240,12 +263,15 @@ var
   Spl2: TSplitter;
   BtnPanel: TPanel;
   D: TFilterSpec;
+  K: TOrderReq;
+  M: TOrderMargin;
 begin
   D := DefaultFilterSpec;
   { ---------------- venstre: input ---------------- }
   FCol := MakeScrollColumn(Self, Tab, Px(360), FScroll);
 
   G := MakeGroup(FCol, 'Filterspecifikation');
+  FGrpSpec := G;
   Items := nil;
   SetLength(Items, Ord(High(TFilterResponse)) + 1);
   for Rsp := Low(TFilterResponse) to High(TFilterResponse) do Items[Ord(Rsp)] := ResponseNames[Rsp];
@@ -257,13 +283,56 @@ begin
   edFc := MakeEngEdit(G, 'Knækfrekvens f_c', 'Hz', D.Fc, @InputChanged);
   edF0 := MakeEngEdit(G, 'Centerfrekvens f_0', 'Hz', D.F0, @InputChanged);
   edBW := MakeEngEdit(G, 'Båndbredde BW', 'Hz', D.BW, @InputChanged);
-  SetLength(Items, Length(RippleChoices));
-  for i := 0 to High(RippleChoices) do Items[i] := FloatToStrDot(RippleChoices[i], 2) + ' dB';
-  cbRipple := MakeCombo(G, 'Pasbånd-ripple', Items, 2, @InputChanged);
+  edRipple := MakeEngEdit(G, 'Pasbånd-ripple', 'dB', D.RippleDB, @InputChanged);
   edStop := MakeEngEdit(G, 'Stopbånd-dæmpning', 'dB', D.StopAttenDB, @InputChanged);
   edGain := MakeEngEdit(G, 'Pasbånd-gain', 'dB', D.GainDB, @InputChanged);
   MakeInfoLabel(G, 'f_c = -3 dB for Butterworth/Bessel/Inv. Chebyshev; ripple-kant for ' +
     'Chebyshev/Elliptic. Lige ordens Chebyshev/Elliptic har DC = gain, ripple-toppe over.');
+
+  G := MakeGroup(FCol, 'Krav (tolerance-skema) → nødvendig orden');
+  FGrpKrav := G;
+  K := DefaultOrderReq;
+  MakeInfoLabel(G, 'Angiv kravene til filteret. Programmet finder den mindste orden ' +
+    'for hver approksimation og den f_c / f_0 / BW, der opfylder kravene. Filtertypen ' +
+    'tages fra feltet ovenfor. Båndpas: f_s1 < f_p1 < f_p2 < f_s2. ' +
+    'Båndstop: f_p1 < f_s1 < f_s2 < f_p2.');
+  edAp := MakeEngEdit(G, 'A_p (pasbånd, maks.)', 'dB', K.ApDB, @InputChanged);
+  edAs := MakeEngEdit(G, 'A_s (stopbånd, min.)', 'dB', K.AsDB, @InputChanged);
+  edKFp := MakeEngEdit(G, 'Pasbåndskant f_p', 'Hz', K.Fp, @InputChanged);
+  edKFs := MakeEngEdit(G, 'Stopbåndskant f_s', 'Hz', K.Fs, @InputChanged);
+  edKFp1 := MakeEngEdit(G, 'Pasbåndskant f_p1', 'Hz', K.Fp1, @InputChanged);
+  edKFp2 := MakeEngEdit(G, 'Pasbåndskant f_p2', 'Hz', K.Fp2, @InputChanged);
+  edKFs1 := MakeEngEdit(G, 'Stopbåndskant f_s1', 'Hz', K.Fs1, @InputChanged);
+  edKFs2 := MakeEngEdit(G, 'Stopbåndskant f_s2', 'Hz', K.Fs2, @InputChanged);
+  SetLength(Items, Ord(High(TOrderMargin)) + 1);
+  for M := Low(TOrderMargin) to High(TOrderMargin) do Items[Ord(M)] := OrderMarginNames[M];
+  cbMargin := MakeCombo(G, 'Overskydende margin', Items, Ord(K.Margin), @InputChanged);
+  gridOrder := TStringGrid.Create(Self);
+  gridOrder.FixedCols := 0;
+  gridOrder.FixedRows := 1;
+  gridOrder.RowCount := Ord(High(TFilterApprox)) + 2;
+  gridOrder.ColCount := 4;
+  gridOrder.DefaultRowHeight := Px(22);
+  gridOrder.Options := gridOrder.Options + [goRowSelect] - [goRangeSelect];
+  gridOrder.ScrollBars := ssNone;
+  gridOrder.Cells[0, 0] := 'Approksimation';
+  gridOrder.Cells[1, 0] := 'Orden';
+  gridOrder.Cells[2, 0] := 'f_c / f_0';
+  gridOrder.Cells[3, 0] := 'A(f_s)';
+  gridOrder.ColWidths[0] := Px(126);
+  gridOrder.ColWidths[1] := Px(44);
+  gridOrder.ColWidths[2] := Px(80);
+  gridOrder.ColWidths[3] := Px(68);
+  for A := Low(TFilterApprox) to High(TFilterApprox) do
+    gridOrder.Cells[0, Ord(A) + 1] := ApproxNames[A];
+  gridOrder.OnClick := @OrderGridClick;
+  gridOrder.OnDblClick := @OrderTransferClick;
+  StackTop(gridOrder, G, Px(22) * (Ord(High(TFilterApprox)) + 2) + Px(6));
+  gridOrder.BorderSpacing.Left := Px(4);
+  gridOrder.BorderSpacing.Right := Px(4);
+  lblOrder := MakeInfoLabel(G, '');
+  MakeButton(G, 'Overfør valgt approksimation til design', @OrderTransferClick);
+  chkMask := MakeCheck(G, 'Vis tolerance-skema i Bode-plot', True, @InputChanged);
 
   G := MakeGroup(FCol, 'Realisering');
   SetLength(Items, Ord(High(TFilterTopology)) + 1);
@@ -344,6 +413,14 @@ begin
   sEnvMax.ZPosition := 5;
   sIdealMag.ZPosition := 10;
   sRealMag.ZPosition := 11;
+  sMaskP1 := AddLine(chMag, 'Krav: pasbånd', clMaskPass, 2, psSolid);
+  sMaskP2 := AddLine(chMag, 'Krav: pasbånd', clMaskPass, 2, psSolid, False);
+  sMaskS1 := AddLine(chMag, 'Krav: stopbånd', clMaskStop, 2, psSolid);
+  sMaskS2 := AddLine(chMag, 'Krav: stopbånd', clMaskStop, 2, psSolid, False);
+  sMaskP1.ZPosition := 3;
+  sMaskP2.ZPosition := 3;
+  sMaskS1.ZPosition := 3;
+  sMaskS2.ZPosition := 3;
   sIdealPh := AddLine(chPhase, 'Ideel', clIdeal, 2);
   sRealPh := AddLine(chPhase, 'E-serie realiseret', clReal, 2, psDash);
 
@@ -469,7 +546,7 @@ var
 begin
   Result := False;
   Msg := '';
-  Eds := [edFc, edF0, edBW, edStop, edGain, edC, edR, edGBW, edAol, edSR, edVpk,
+  Eds := [edFc, edF0, edBW, edRipple, edStop, edGain, edC, edR, edGBW, edAol, edSR, edVpk,
     edRTol, edCTol, edFStart, edFStop, edFs];
   for i := 0 to High(Eds) do
     if not Eds[i].Valid then
@@ -484,7 +561,7 @@ begin
   S.Fc := edFc.Value;
   S.F0 := edF0.Value;
   S.BW := edBW.Value;
-  S.RippleDB := RippleChoices[Max(0, cbRipple.ItemIndex)];
+  S.RippleDB := edRipple.Value;
   S.StopAttenDB := edStop.Value;
   S.GainDB := edGain.Value;
   S.Topology := TFilterTopology(Max(0, cbTopology.ItemIndex));
@@ -521,8 +598,6 @@ begin
 end;
 
 procedure TMod1Frame.WriteSpec(const S: TFilterSpec);
-var
-  i, Best: Integer;
 begin
   FUpdating := True;
   try
@@ -532,10 +607,7 @@ begin
     edFc.SetValue(S.Fc);
     edF0.SetValue(S.F0);
     edBW.SetValue(S.BW);
-    Best := 0;
-    for i := 0 to High(RippleChoices) do
-      if Abs(RippleChoices[i] - S.RippleDB) < Abs(RippleChoices[Best] - S.RippleDB) then Best := i;
-    cbRipple.ItemIndex := Best;
+    edRipple.SetValue(S.RippleDB);
     edStop.SetValue(S.StopAttenDB);
     edGain.SetValue(S.GainDB);
     cbTopology.ItemIndex := Ord(S.Topology);
@@ -557,10 +629,281 @@ begin
     edFStart.SetValue(S.FStart);
     edFStop.SetValue(S.FStop);
     edFs.SetValue(S.SampleRate);
+    FLastRsp := S.Response;
   finally
     FUpdating := False;
   end;
   UpdateVisibility;
+end;
+
+{ ------------------------------------------------- krav / ordensberegning -- }
+
+function TMod1Frame.ReadOrderReq(out R: TOrderReq; out Msg: string): Boolean;
+var
+  Eds: array of TEngEdit;
+  i: Integer;
+begin
+  Result := False;
+  Msg := '';
+  R := DefaultOrderReq;
+  Eds := [edAp, edAs, edKFp, edKFs, edKFp1, edKFp2, edKFs1, edKFs2];
+  for i := 0 to High(Eds) do
+    if Eds[i].Parent.Visible and not Eds[i].Valid then
+    begin
+      Msg := 'Ugyldig indtastning: ' + Eds[i].Text;
+      Exit;
+    end;
+  R.Response := TFilterResponse(Max(0, cbResponse.ItemIndex));
+  R.ApDB := edAp.Value;
+  R.AsDB := edAs.Value;
+  R.Fp := edKFp.Value;
+  R.Fs := edKFs.Value;
+  R.Fp1 := edKFp1.Value;
+  R.Fp2 := edKFp2.Value;
+  R.Fs1 := edKFs1.Value;
+  R.Fs2 := edKFs2.Value;
+  R.Margin := TOrderMargin(Max(0, cbMargin.ItemIndex));
+  Result := ValidateOrderReq(R, Msg);
+end;
+
+procedure TMod1Frame.WriteOrderReq(const R: TOrderReq);
+begin
+  FUpdating := True;
+  try
+    edAp.SetValue(R.ApDB);
+    edAs.SetValue(R.AsDB);
+    edKFp.SetValue(R.Fp);
+    edKFs.SetValue(R.Fs);
+    edKFp1.SetValue(R.Fp1);
+    edKFp2.SetValue(R.Fp2);
+    edKFs1.SetValue(R.Fs1);
+    edKFs2.SetValue(R.Fs2);
+    cbMargin.ItemIndex := Ord(R.Margin);
+  finally
+    FUpdating := False;
+  end;
+end;
+
+procedure TMod1Frame.UpdateOrderTable;
+var
+  Msg: string;
+  A: TFilterApprox;
+  Res: TOrderResult;
+  r: Integer;
+begin
+  FOrderValid := ReadOrderReq(FOrderReq, Msg);
+  for A := Low(TFilterApprox) to High(TFilterApprox) do
+  begin
+    r := Ord(A) + 1;
+    gridOrder.Cells[1, r] := '';
+    gridOrder.Cells[2, r] := '';
+    gridOrder.Cells[3, r] := '';
+  end;
+  if not FOrderValid then
+  begin
+    lblOrder.Caption := 'Krav: ' + Msg;
+    lblOrder.Font.Color := clRed;
+    Exit;
+  end;
+  FOrderRes := EstimateAllOrders(FOrderReq);
+  for A := Low(TFilterApprox) to High(TFilterApprox) do
+  begin
+    Res := FOrderRes[A];
+    r := Ord(A) + 1;
+    if not Res.Feasible then
+    begin
+      gridOrder.Cells[1, r] := '> 10';
+      gridOrder.Cells[2, r] := '—';
+      gridOrder.Cells[3, r] := '—';
+      Continue;
+    end;
+    gridOrder.Cells[1, r] := IntToStr(Res.Order);
+    if FOrderReq.Response in [frLowPass, frHighPass] then
+      gridOrder.Cells[2, r] := FormatEng(Res.Fc, 'Hz')
+    else
+      gridOrder.Cells[2, r] := FormatEng(Res.F0, 'Hz');
+    gridOrder.Cells[3, r] := FloatToFixDot(Res.AttFs, 1) + ' dB';
+  end;
+  { markér den approksimation, der er valgt i designet }
+  gridOrder.Row := Max(0, cbApprox.ItemIndex) + 1;
+  UpdateOrderLabel;
+end;
+
+procedure TMod1Frame.UpdateOrderLabel;
+var
+  A: TFilterApprox;
+  Res: TOrderResult;
+  T: string;
+begin
+  lblOrder.Font.Color := clDefault;
+  if not FOrderValid then Exit;
+  A := TFilterApprox(EnsureRange(gridOrder.Row - 1, 0, Ord(High(TFilterApprox))));
+  Res := FOrderRes[A];
+  if not Res.Feasible then
+  begin
+    lblOrder.Caption := ApproxNames[A] + ': ' + Res.Msg + '.';
+    lblOrder.Font.Color := clRed;
+    Exit;
+  end;
+  if IsNan(Res.NExact) then
+    T := Format('%s: orden %d (fundet numerisk).', [ApproxNames[A], Res.Order])
+  else if FOrderReq.Response in [frBandPass, frBandStop] then
+    T := Format('%s: orden %d (teoretisk %s = 2 x %s).',
+      [ApproxNames[A], Res.Order, FloatToStrDot(2 * Res.NExact, 3), FloatToStrDot(Res.NExact, 3)])
+  else
+    T := Format('%s: orden %d (teoretisk N = %s).',
+      [ApproxNames[A], Res.Order, FloatToStrDot(Res.NExact, 3)]);
+  if FOrderReq.Response in [frLowPass, frHighPass] then
+    T := T + ' f_c = ' + FormatEng(Res.Fc, 'Hz') + '.'
+  else
+    T := T + ' f_0 = ' + FormatEng(Res.F0, 'Hz') + ', BW = ' + FormatEng(Res.BW, 'Hz') + '.';
+  T := T + Format(' Opnået: %s dB ved pasbåndskanten, %s dB ved stopbåndskanten.',
+    [FloatToFixDot(Res.AttFp, 2), FloatToFixDot(Res.AttFs, 1)]);
+  if A = faBessel then
+    T := T + ' Bessel giver lineær fase, men kræver høj orden.';
+  T := T + ' Dobbeltklik eller tryk på knappen for at overføre.';
+  lblOrder.Caption := T;
+end;
+
+procedure TMod1Frame.OrderGridClick(Sender: TObject);
+begin
+  UpdateOrderLabel;
+end;
+
+procedure TMod1Frame.OrderTransferClick(Sender: TObject);
+var
+  A: TFilterApprox;
+  Res: TOrderResult;
+begin
+  { valgt række læses før tabellen genberegnes (den markerer designets approksimation) }
+  A := TFilterApprox(EnsureRange(gridOrder.Row - 1, 0, Ord(High(TFilterApprox))));
+  UpdateOrderTable;
+  if not FOrderValid then
+  begin
+    Status('Modul 1: kravene er ugyldige – intet overført');
+    Exit;
+  end;
+  Res := FOrderRes[A];
+  if not Res.Feasible then
+  begin
+    Status('Modul 1: ' + ApproxNames[A] + ' kan ikke opfylde kravene med orden ≤ 10');
+    Exit;
+  end;
+  FUpdating := True;
+  try
+    cbApprox.ItemIndex := Ord(A);
+    seOrder.Value := Res.Order;
+    if FOrderReq.Response in [frLowPass, frHighPass] then
+      edFc.SetValue(Res.Fc)
+    else
+    begin
+      edF0.SetValue(Res.F0);
+      edBW.SetValue(Res.BW);
+    end;
+    edRipple.SetValue(FOrderReq.ApDB);
+    edStop.SetValue(FOrderReq.AsDB);
+  finally
+    FUpdating := False;
+  end;
+  UpdateVisibility;
+  Recalculate(False);
+  gridOrder.Row := Ord(A) + 1;
+  UpdateOrderLabel;
+  Status(Format('Modul 1: overført %s orden %d fra kravene', [ApproxNames[A], Res.Order]));
+end;
+
+{ Krav fra et andet modul (Modul 7: anti-aliasing). Data:
+    kind = 'orderreq', req = tolerance-skema (OrderReqToJSON),
+    approx = valgt approksimation, transfer = overfør straks til designet }
+function TMod1Frame.ReceiveData(Data: TJSONObject): Boolean;
+var
+  R: TOrderReq;
+  Obj: TJSONObject;
+  A: Integer;
+begin
+  Result := False;
+  if (Data = nil) or (JSONGetStr(Data, 'kind', '') <> 'orderreq') then Exit;
+  Obj := JSONGetObject(Data, 'req');
+  if Obj = nil then Exit;
+  R := OrderReqFromJSON(Obj);
+  A := EnsureRange(JSONGetInt(Data, 'approx', Ord(faButterworth)), 0, Ord(High(TFilterApprox)));
+  FUpdating := True;
+  try
+    cbResponse.ItemIndex := Ord(R.Response);
+    FLastRsp := R.Response;
+  finally
+    FUpdating := False;
+  end;
+  WriteOrderReq(R);
+  FPages.ActivePageIndex := 0;
+  UpdateVisibility;
+  UpdateOrderTable;
+  gridOrder.Row := A + 1;
+  if JSONGetBool(Data, 'transfer', False) then
+    OrderTransferClick(nil)
+  else
+  begin
+    Recalculate(False);
+    gridOrder.Row := A + 1;
+    UpdateOrderLabel;
+  end;
+  Result := True;
+end;
+
+procedure TMod1Frame.UpdateMask(const GMax, YBot: Double);
+var
+  F1, F2, YB, YT, LP, LS: Double;
+  R: TOrderReq;
+
+  procedure Pt(S: TLineSeries; const F, Y: Double);
+  begin
+    S.AddXY(EnsureRange(F, F1, F2), Y);
+  end;
+
+begin
+  sMaskP1.Clear;
+  sMaskP2.Clear;
+  sMaskS1.Clear;
+  sMaskS2.Clear;
+  sMaskP1.Active := chkMask.Checked and FOrderValid;
+  sMaskS1.Active := sMaskP1.Active;
+  sMaskP2.Active := sMaskP1.Active;
+  sMaskS2.Active := sMaskP1.Active;
+  if not sMaskP1.Active then Exit;
+  R := FOrderReq;
+  if (R.Response <> FDesign.Spec.Response) or (Length(FDesign.Freq) = 0) then Exit;
+  F1 := FDesign.Freq[0];
+  F2 := FDesign.Freq[High(FDesign.Freq)];
+  LP := GMax - R.ApDB;
+  LS := GMax - R.AsDB;
+  YB := Max(YBot, LS - 30);
+  YT := GMax + 5;
+  case R.Response of
+    frLowPass:
+      begin
+        Pt(sMaskP1, F1, LP); Pt(sMaskP1, R.Fp, LP); Pt(sMaskP1, R.Fp, YB);
+        Pt(sMaskS1, R.Fs, YT); Pt(sMaskS1, R.Fs, LS); Pt(sMaskS1, F2, LS);
+      end;
+    frHighPass:
+      begin
+        Pt(sMaskP1, R.Fp, YB); Pt(sMaskP1, R.Fp, LP); Pt(sMaskP1, F2, LP);
+        Pt(sMaskS1, F1, LS); Pt(sMaskS1, R.Fs, LS); Pt(sMaskS1, R.Fs, YT);
+      end;
+    frBandPass:
+      begin
+        Pt(sMaskP1, R.Fp1, YB); Pt(sMaskP1, R.Fp1, LP);
+        Pt(sMaskP1, R.Fp2, LP); Pt(sMaskP1, R.Fp2, YB);
+        Pt(sMaskS1, F1, LS); Pt(sMaskS1, R.Fs1, LS); Pt(sMaskS1, R.Fs1, YT);
+        Pt(sMaskS2, R.Fs2, YT); Pt(sMaskS2, R.Fs2, LS); Pt(sMaskS2, F2, LS);
+      end;
+    frBandStop:
+      begin
+        Pt(sMaskP1, F1, LP); Pt(sMaskP1, R.Fp1, LP); Pt(sMaskP1, R.Fp1, YB);
+        Pt(sMaskP2, R.Fp2, YB); Pt(sMaskP2, R.Fp2, LP); Pt(sMaskP2, F2, LP);
+        Pt(sMaskS1, R.Fs1, YT); Pt(sMaskS1, R.Fs1, LS);
+        Pt(sMaskS1, R.Fs2, LS); Pt(sMaskS1, R.Fs2, YT);
+      end;
+  end;
 end;
 
 procedure TMod1Frame.UpdateVisibility;
@@ -573,7 +916,13 @@ begin
   edFc.Parent.Visible := Rsp in [frLowPass, frHighPass];
   edF0.Parent.Visible := Rsp in [frBandPass, frBandStop];
   edBW.Parent.Visible := Rsp in [frBandPass, frBandStop];
-  cbRipple.Parent.Visible := Apx in [faChebyshev, faElliptic];
+  edRipple.Parent.Visible := Apx in [faChebyshev, faElliptic];
+  edKFp.Parent.Visible := Rsp in [frLowPass, frHighPass];
+  edKFs.Parent.Visible := Rsp in [frLowPass, frHighPass];
+  edKFp1.Parent.Visible := Rsp in [frBandPass, frBandStop];
+  edKFp2.Parent.Visible := Rsp in [frBandPass, frBandStop];
+  edKFs1.Parent.Visible := Rsp in [frBandPass, frBandStop];
+  edKFs2.Parent.Visible := Rsp in [frBandPass, frBandStop];
   edStop.Parent.Visible := Apx in [faInvChebyshev, faElliptic];
   cbNotch.Parent.Visible := Rsp = frBandStop;
   edFStart.Enabled := not chkAutoRange.Checked;
@@ -587,13 +936,38 @@ begin
     seOrder.Increment := 1;
   lblRSeries.Caption := 'Modstande afrundes til global E-serie fra værktøjslinjen: ' +
     ESeriesNames[FGlobalSeries] + '.';
+  RestackGroups(FGrpSpec);
+  RestackGroups(FGrpKrav);
 end;
 
 { ----------------------------------------------------------- beregning -- }
 
 procedure TMod1Frame.InputChanged(Sender: TObject);
+var
+  NewRsp: TFilterResponse;
+  V1, V2: Double;
 begin
   if FUpdating then Exit;
+  if Sender = cbResponse then
+  begin
+    { BP <-> BS: kanterne bytter rolle (BP: f_s1 < f_p1 < f_p2 < f_s2,
+      BS: f_p1 < f_s1 < f_s2 < f_p2), så pas- og stopkanter ombyttes }
+    NewRsp := TFilterResponse(Max(0, cbResponse.ItemIndex));
+    if (FLastRsp in [frBandPass, frBandStop]) and (NewRsp in [frBandPass, frBandStop]) and
+      (NewRsp <> FLastRsp) and edKFp1.TryValue(V1) and edKFs1.TryValue(V2) then
+    begin
+      FUpdating := True;
+      edKFp1.SetValue(V2);
+      edKFs1.SetValue(V1);
+      if edKFp2.TryValue(V1) and edKFs2.TryValue(V2) then
+      begin
+        edKFp2.SetValue(V2);
+        edKFs2.SetValue(V1);
+      end;
+      FUpdating := False;
+    end;
+    FLastRsp := NewRsp;
+  end;
   UpdateVisibility;
   FTimer.Enabled := False;
   FTimer.Enabled := True;
@@ -627,6 +1001,10 @@ begin
   for A := Low(TOAApp) to High(TOAApp) do
     FOAParams[A] := OAAppDefaultParams(A);
   WriteSpec(DefaultFilterSpec);
+  WriteOrderReq(DefaultOrderReq);
+  FUpdating := True;
+  chkMask.Checked := True;
+  FUpdating := False;
   chkAutoRange.Checked := True;
   cbApp.ItemIndex := 0;
   LoadParamGrid;
@@ -640,6 +1018,7 @@ var
   Msg: string;
   OldCursor: TCursor;
 begin
+  UpdateOrderTable;
   if not ReadSpec(S, Msg) then
   begin
     Status('Modul 1: ' + Msg);
@@ -672,7 +1051,11 @@ begin
     end;
     UpdatePlots;
     UpdateGrids;
-    memoReport.Text := FilterSummaryText(FDesign);
+    if FOrderValid then
+      memoReport.Text := FilterSummaryText(FDesign) + LineEnding +
+        OrderReportText(FOrderReq, FOrderRes)
+    else
+      memoReport.Text := FilterSummaryText(FDesign);
     if WithMC then
       Status(Format('Modul 1: Monte Carlo færdig – gain σ = %s dB, f σ = %s %%',
         [FloatToStrDot(FDesign.MCStats.RefGainStd, 3),
@@ -735,6 +1118,7 @@ begin
   M := Copy(FDesign.RealResp.MagDB);
   for i := 0 to High(M) do M[i] := Max(M[i], YMin);
   SetSeriesData(sRealMag, FDesign.Freq, M);
+  UpdateMask(MaxV, YMin);
   SetSeriesData(sIdealPh, FDesign.Freq, FDesign.IdealResp.PhaseDeg);
   SetSeriesData(sRealPh, FDesign.Freq, FDesign.RealResp.PhaseDeg);
   UpdateMCPlot;
@@ -1002,9 +1386,10 @@ procedure TMod1Frame.SaveState(Obj: TJSONObject);
 var
   S: TFilterSpec;
   Msg: string;
-  F, OA, AppObj: TJSONObject;
+  F, OA, AppObj, KObj: TJSONObject;
   A: TOAApp;
   i: Integer;
+  K: TOrderReq;
 begin
   inherited SaveState(Obj);
   if not ReadSpec(S, Msg) then
@@ -1014,6 +1399,11 @@ begin
   F.Add('autoRange', chkAutoRange.Checked);
   F.Add('showMC', chkShowMC.Checked);
   Obj.Add('filter', F);
+  if not ReadOrderReq(K, Msg) then K := FOrderReq;
+  KObj := TJSONObject.Create;
+  OrderReqToJSON(K, KObj);
+  KObj.Add('showMask', chkMask.Checked);
+  Obj.Add('krav', KObj);
   OA := TJSONObject.Create;
   OA.Add('selected', cbApp.ItemIndex);
   for A := Low(TOAApp) to High(TOAApp) do
@@ -1028,10 +1418,18 @@ end;
 
 procedure TMod1Frame.LoadState(Obj: TJSONObject);
 var
-  F, OA, AppObj: TJSONObject;
+  F, OA, AppObj, KObj: TJSONObject;
   A: TOAApp;
   i: Integer;
 begin
+  KObj := JSONGetObject(Obj, 'krav');
+  if KObj <> nil then
+  begin
+    WriteOrderReq(OrderReqFromJSON(KObj));
+    FUpdating := True;
+    chkMask.Checked := JSONGetBool(KObj, 'showMask', True);
+    FUpdating := False;
+  end;
   F := JSONGetObject(Obj, 'filter');
   if F <> nil then
   begin

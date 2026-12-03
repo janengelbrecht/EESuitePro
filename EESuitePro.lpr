@@ -18,7 +18,13 @@ uses
   uEngine_Mod3_PDN, uEngine_Mod3_SMPS, uEngine_Mod3_Power,
   uEngine_Mod4_EMC, uEngine_Mod4_ESD, uEngine_Mod5_HV,
   uEngine_Mod6_Match, uEngine_Mod6_Link,
-  uUI_ModuleBase, uUI_Mod1_FilterOpAmp, uUI_Mod2_PCBSI, uUI_Mod3_PDNSMPS, uUI_Mod4_EMC, uUI_Mod5_HV, uUI_Mod6_RF, uUI_Tools,
+  uEngine_Mod7_MixedSignal, uEngine_Mod8_Sensors, uEngine_Mod9_Discrete,
+  uEngine_Mod10_DigitalIO, uEngine_Mod11_Battery,
+  uEngine_Mod12_ControlPLL, uEngine_Tools,
+  uUI_ModuleBase, uUI_Mod1_FilterOpAmp, uUI_Mod2_PCBSI, uUI_Mod3_PDNSMPS, uUI_Mod4_EMC, uUI_Mod5_HV, uUI_Mod6_RF,
+  uUI_Mod7_MixedSignal, uUI_Mod8_Sensors, uUI_Mod9_Discrete,
+  uUI_Mod10_DigitalIO, uUI_Mod11_Battery,
+  uUI_Mod12_ControlPLL, uUI_Tools, uUI_Help,
   uMainForm;
 
 {$R *.res}

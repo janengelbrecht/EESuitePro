@@ -5,12 +5,14 @@
   * Hovedmenu: Fil (projekt + eksport), Værktøjer, Hjælp
   * Global værktøjslinje: Nyt / Åbn / Gem, E-serie vælger (modstande),
     SPICE / BOM CSV / BOM Markdown / C-header eksport
-  * Faneblade for alle 6 moduler + værktøjsfane
+  * Faneblade for alle 12 moduler + værktøjsfane
   * Statuslinje med beskeder fra modulerne
 
-  Alle seks moduler er TEEModuleFrame-efterkommere, som oprettes i
-  CreateModules. JSON, eksport og global E-serie håndteres generisk via
-  FModules, så et nyt modul kun skal oprettes og registreres med AddModule.
+  Alle moduler er TEEModuleFrame-efterkommere, som oprettes i BuildPages.
+  JSON, eksport og global E-serie håndteres generisk via FModules, så et
+  nyt modul (9-12) kun skal oprettes og registreres med AddModule – det
+  får automatisk sin egen JSON-sektion (ModuleID), BOM- og header-bidrag.
+  Ældre projektfiler uden en modulsektion indlæses med standardværdier.
   ============================================================================ }
 unit uMainForm;
 
@@ -23,7 +25,9 @@ uses
   Dialogs, Graphics, LCLType, fpjson,
   uCore_UnitParser, uCore_ESeries, uCore_Export,
   uUI_ModuleBase, uUI_Mod1_FilterOpAmp, uUI_Mod2_PCBSI, uUI_Mod3_PDNSMPS, uUI_Mod4_EMC,
-  uUI_Mod5_HV, uUI_Mod6_RF, uUI_Tools;
+  uUI_Mod5_HV, uUI_Mod6_RF, uUI_Mod7_MixedSignal, uUI_Mod8_Sensors, uUI_Mod9_Discrete,
+  uUI_Mod10_DigitalIO, uUI_Mod11_Battery,
+  uUI_Mod12_ControlPLL, uUI_Tools, uUI_Help;
 
 type
   TMainForm = class(TForm)
@@ -39,6 +43,12 @@ type
     FMod4: TMod4Frame;
     FMod5: TMod5Frame;
     FMod6: TMod6Frame;
+    FMod7: TMod7Frame;
+    FMod8: TMod8Frame;
+    FMod9: TMod9Frame;
+    FMod10: TMod10Frame;
+    FMod11: TMod11Frame;
+    FMod12: TMod12Frame;
     FTools: TToolsFrame;
     cbSeries: TComboBox;
     FProjectFile: string;
@@ -49,6 +59,7 @@ type
     procedure AddModule(M: TEEModuleFrame; const TabCaption: string);
     function ActiveModule: TEEModuleFrame;
     procedure SetStatus(const Msg: string);
+    function ModuleSend(const TargetID: string; Data: TJSONObject): Boolean;
     procedure UpdateCaption;
     function AskSaveFile(const Title, Filter, DefExt, DefName: string; out FileName: string): Boolean;
     { handlers }
@@ -63,6 +74,8 @@ type
     procedure ExitClick(Sender: TObject);
     procedure ToolsClick(Sender: TObject);
     procedure AboutClick(Sender: TObject);
+    procedure HelpClick(Sender: TObject);
+    procedure HelpTOCClick(Sender: TObject);
     procedure SeriesChanged(Sender: TObject);
     procedure SaveProject(const FileName: string);
     procedure LoadProject(const FileName: string);
@@ -130,11 +143,14 @@ begin
   MTools := TMenuItem.Create(FMenu);
   MTools.Caption := '&Værktøjer';
   FMenu.Items.Add(MTools);
-  Add(MTools, 'Enheder && E-serie syntese', @ToolsClick, ShortCut(VK_F2, []));
+  Add(MTools, 'Hurtigberegnere (enheder, dB, delere, filtre ...)', @ToolsClick, ShortCut(VK_F2, []));
   MHelp := TMenuItem.Create(FMenu);
   MHelp.Caption := '&Hjælp';
   FMenu.Items.Add(MHelp);
-  Add(MHelp, '&Om ' + EESuiteAppName, @AboutClick, ShortCut(VK_F1, []));
+  Add(MHelp, '&Brugermanual', @HelpClick, ShortCut(VK_F1, []));
+  Add(MHelp, '&Indholdsfortegnelse', @HelpTOCClick);
+  Add(MHelp, '-', nil);
+  Add(MHelp, '&Om ' + EESuiteAppName, @AboutClick);
 end;
 
 procedure TMainForm.BuildToolbar;
@@ -220,6 +236,8 @@ begin
   Btn('BOM CSV', 'Eksportér samlet stykliste som CSV', @ExportBOMCSVClick);
   Btn('BOM MD', 'Eksportér samlet stykliste som Markdown', @ExportBOMMDClick);
   Btn('C-header', 'Eksportér C99 header med konstanter og koefficienter (Ctrl+H)', @ExportHeaderClick);
+  Sep;
+  Btn('Hjælp', 'Brugermanual for den aktive fane (F1)', @HelpClick);
 end;
 
 procedure TMainForm.AddModule(M: TEEModuleFrame; const TabCaption: string);
@@ -231,6 +249,7 @@ begin
   M.Parent := T;
   M.Align := alClient;
   M.OnStatus := @SetStatus;
+  M.OnSend := @ModuleSend;
   M.SetGlobalESeries(TESeries(cbSeries.ItemIndex));
   SetLength(FModules, Length(FModules) + 1);
   FModules[High(FModules)] := M;
@@ -260,6 +279,25 @@ begin
   FMod6 := TMod6Frame.Create(Self);
   AddModule(FMod6, '6  RF && Link');
 
+  FMod7 := TMod7Frame.Create(Self);
+  AddModule(FMod7, '7  Mixed-signal');
+
+  FMod8 := TMod8Frame.Create(Self);
+  AddModule(FMod8, '8  Sensorer');
+
+  FMod9 := TMod9Frame.Create(Self);
+  AddModule(FMod9, '9  Diskret');
+
+  FMod10 := TMod10Frame.Create(Self);
+  AddModule(FMod10, '10  Digital I/O');
+
+  FMod11 := TMod11Frame.Create(Self);
+  AddModule(FMod11, '11  Batteri');
+
+  FMod12 := TMod12Frame.Create(Self);
+  AddModule(FMod12, '12  PID && PLL');
+
+
   FTools := TToolsFrame.Create(Self);
   AddModule(FTools, 'Værktøjer');
   FPages.ActivePageIndex := 0;
@@ -279,6 +317,20 @@ procedure TMainForm.SetStatus(const Msg: string);
 begin
   if FStatus <> nil then
     FStatus.SimpleText := Msg;
+end;
+
+function TMainForm.ModuleSend(const TargetID: string; Data: TJSONObject): Boolean;
+var
+  i: Integer;
+begin
+  Result := False;
+  for i := 0 to High(FModules) do
+    if FModules[i].ModuleID = TargetID then
+    begin
+      FPages.ActivePage := TTabSheet(FModules[i].Parent);
+      Result := FModules[i].ReceiveData(Data);
+      Exit;
+    end;
 end;
 
 procedure TMainForm.UpdateCaption;
@@ -364,8 +416,14 @@ begin
       SeriesChanged(nil);
     end;
     Mods := JSONGetObject(Root, 'modules');
+    { Bagudkompatibilitet: hvert modul nulstilles først, så nøgler (eller
+      hele modulsektioner, f.eks. Modul 7-8 i en Etape 5-fil), der mangler i
+      filen, får standardværdier i stedet for at beholde de aktuelle. }
     for i := 0 to High(FModules) do
+    begin
+      FModules[i].ResetToDefaults;
       FModules[i].LoadState(JSONGetObject(Mods, FModules[i].ModuleID));
+    end;
     if Settings <> nil then
       FPages.ActivePageIndex := EnsureRange(JSONGetInt(Settings, 'activeTab', 0), 0, FPages.PageCount - 1);
   finally
@@ -536,7 +594,7 @@ end;
 procedure TMainForm.AboutClick(Sender: TObject);
 begin
   MessageDlg('Om ' + EESuiteAppName,
-    EESuiteAppName + ' ' + EESuiteVersion + LineEnding +
+    EESuiteAppName + ' ' + EESuiteVersion + ' (Etape 12 – feedback-deler, anti-aliasing og anti-windup)' + LineEnding +
     'Hardware, Analog, RF & PCB Engineering Suite' + LineEnding + LineEnding +
     'Free Pascal / Lazarus (LCL, FCL, TAChart) – ingen tredjepartspakker.' + LineEnding +
     'Moduler:' + LineEnding +
@@ -545,9 +603,29 @@ begin
     '  3  PDN & switch-mode-strømforsyninger' + LineEnding +
     '  4  EMC, EMI & ESD' + LineEnding +
     '  5  Højspænding & isolation' + LineEnding +
-    '  6  RF, impedanstilpasning & link budget' + LineEnding + LineEnding +
-    'Indtastning: ingeniørnotation 4k7, 2u2, 100n, 10M, 50m, 15p.',
+    '  6  RF, impedanstilpasning & link budget' + LineEnding +
+    '  7  Mixed-signal / ADC-frontend' + LineEnding +
+    '  8  Sensorer & signalkonditionering' + LineEnding +
+    '  9  Diskrete halvledere, magnetik & tidskredsløb' + LineEnding +
+    ' 10  Digitale interfaces, timing & logikniveauer' + LineEnding +
+    ' 11  Batteri, energy harvesting & lavenergi-budget' + LineEnding +
+    ' 12  Kontrolteori, PID & PLL' + LineEnding +
+    'Værktøjer: 11 hurtigberegnere (enheder/AWG/dBm, dB, Y-Δ og dæmpningsled, spændings-' + LineEnding +
+    '  og strømdeler, RC-attenuator, køling, batteri, RC/NE555, kabelfald, passive filtre)' + LineEnding + LineEnding +
+    'Indtastning: ingeniørnotation 4k7, 2u2, 100n, 10M, 50m, 15p.' + LineEnding +
+    'Brugermanual: Hjælp → Brugermanual eller F1.',
     mtInformation, [mbOK], 0);
+end;
+
+{ Brugermanualen åbnes ved kapitlet for den aktive fane (F1) }
+procedure TMainForm.HelpClick(Sender: TObject);
+begin
+  ShowHelpManual(HelpSectionForPage(FPages.ActivePageIndex));
+end;
+
+procedure TMainForm.HelpTOCClick(Sender: TObject);
+begin
+  ShowHelpManual('toc');
 end;
 
 procedure TMainForm.SeriesChanged(Sender: TObject);

@@ -1,14 +1,14 @@
-# EE-Suite Pro – Etape 10
+# EE-Suite Pro – Etape 12
 
 **Hardware, Analog, RF & PCB Engineering Suite i Free Pascal / Lazarus**
 Komplet bruger-, kompilerings- og verifikationsmanual
 
-> **STATUS:** Etape 10 er færdig. Programmet har tolv fagmoduler, Værktøjer-fanen med elleve hurtigberegnere og en indbygget, interaktiv brugermanual (`uUI_Help`). Projektet bygges med `lazbuild -B` uden fejl og uden compiler-advarsler. Det er bygget og testet på Linux (FPC 3.2.2, Lazarus 3.0, GTK2). Udvikleren har ikke selv bygget det på Windows eller macOS.
+> **STATUS:** Etape 12 er færdig. Etape 12 (pakke A fra gennemgangen af praktisk relevans) tilføjer en feedback-deler med worst-case til regulatorer i Værktøjer ([6.12](#s6-12)), et anti-aliasing-krav i Modul 7, der sendes til ordensberegningen i Modul 1 ([7.7.2](#s7-7)), aktuatorbegrænsning med anti-windup og en færdig `ee_ctrl_step()` i C-headeren for Modul 12 ([7.12.1](#s7-12)) og en udvidet R_par-linearisering i Modul 8 ([7.8.2](#s7-8)). Etape 11 tilføjede ordensberegning ud fra et tolerance-skema i Modul 1. Programmet har tolv fagmoduler, Værktøjer-fanen med tolv hurtigberegnere og en indbygget, interaktiv brugermanual (`uUI_Help`). Projektet bygges med `lazbuild -B` uden fejl og uden compiler-advarsler. Det er bygget og testet på Linux (FPC 3.2.2, Lazarus 3.0, GTK2). Udvikleren har ikke selv bygget det på Windows eller macOS.
 
 | Felt | Værdi |
 |---|---|
 | Produkt | EE-Suite Pro – Hardware, Analog, RF & PCB Engineering Suite |
-| Version | 1.0.0, Etape 10 (Modul 1–12, Værktøjer og interaktiv brugermanual) |
+| Version | 1.0.0, Etape 12 (Modul 1–12, Værktøjer, interaktiv brugermanual, ordensberegning i Modul 1 og pakke A: feedback-deler, anti-aliasing-krav, anti-windup og R_par) |
 | Projektfil | `EESuitePro.lpi` (Lazarus-projekt), `EESuitePro.lpr` (programfil) |
 | Arkitektur | Tre lag: brugerflade `uUI_*`, GUI-uafhængige motorer `uEngine_*` og kernebibliotek `uCore_*`. 100 % kodebaseret GUI uden `.lfm`-filer |
 | Sprog og dialekt | Free Pascal, `{$mode objfpc}{$H+}` |
@@ -45,7 +45,7 @@ Komplet bruger-, kompilerings- og verifikationsmanual
   - [5.1 Hovedvindue, værktøjslinje og tastaturgenveje](#s5-1)
   - [5.2 Indtastningsregler og ingeniørnotation](#s5-2)
   - [5.3 Grafer, redigerbare tabeller og kredsløbsdiagrammer](#s5-3)
-- [6. Betjeningsmanual: Værktøjer-fanen (11 hurtigberegnere)](#kap6)
+- [6. Betjeningsmanual: Værktøjer-fanen (12 hurtigberegnere)](#kap6)
   - [6.1 Enheder & E-serie](#s6-1)
   - [6.2 dB](#s6-2)
   - [6.3 Y-Δ & dæmpningsled](#s6-3)
@@ -57,6 +57,7 @@ Komplet bruger-, kompilerings- og verifikationsmanual
   - [6.9 RC-tid & NE555](#s6-9)
   - [6.10 Kabelfald](#s6-10)
   - [6.11 Passive filtre](#s6-11)
+  - [6.12 Feedback-deler](#s6-12)
 - [7. Betjeningsmanual: Modul 1 til Modul 12](#kap7)
   - [7.1 Modul 1: Op-amp & aktive filtre](#s7-1)
   - [7.2 Modul 2: High-Speed PCB & SI](#s7-2)
@@ -180,9 +181,9 @@ EE-Suite Pro indeholder ingen netværkskode. Kildekoden bruger ingen HTTP-klient
 | 10 Digital I/O | Modul 10 | I²C pull-up; RS-485 / CAN; Logikniveauer; Reset & debounce | [7.10](#s7-10) |
 | 11 Batteri | Modul 11 | Strømprofil & levetid; Pulslast & peak-shaving; Ladning, NTC & UVLO | [7.11](#s7-11) |
 | 12 PID & PLL | Modul 12 | PID-regulator; PLL loop-filter | [7.12](#s7-12) |
-| Værktøjer | Hurtigberegnere | 11 under-faner (se nedenfor) | [6](#kap6) |
+| Værktøjer | Hurtigberegnere | 12 under-faner (se nedenfor) | [6](#kap6) |
 
-De elleve hurtigberegnere i Værktøjer-fanen:
+De tolv hurtigberegnere i Værktøjer-fanen:
 
 | Nr. | Under-fane | Indhold |
 |---:|---|---|
@@ -197,8 +198,9 @@ De elleve hurtigberegnere i Værktøjer-fanen:
 | 9 | RC-tid & NE555 | Opladning/afladning til tærskel, Schmitt-oscillator, NE555 astabil og monostabil med $V_C(t)$-plot |
 | 10 | Kabelfald | Cu/Al temperaturkorrigeret, DC/1-faset/3-faset, syntese af mindste mm² efter IEC 60228 og AWG |
 | 11 | Passive filtre | RC, RL og LC lavpas/højpas med E-serie og Bode-plot |
+| 12 | Feedback-deler | R1/R2 til regulator i E-serie med worst-case (V_ref-tolerance, R-tolerance + TK·ΔT, I_FB) og RSS, krav til V_out og største tilladte R-tolerance (Etape 12) |
 
-Dertil kommer den indbyggede brugermanual med 15 kapitler og 56 sektioner, som åbnes med `F1` (se [kapitel 8](#kap8)).
+Dertil kommer den indbyggede brugermanual med 15 kapitler og 58 sektioner, som åbnes med `F1` (se [kapitel 8](#kap8)).
 
 ---
 
@@ -300,7 +302,7 @@ Windows er den primære målplatform for brugerne. Udvikleren har bygget og test
 
 **Trin 5 – Kør.** Tryk `F9`. Lazarus laver `EESuitePro.exe` i projektmappen.
 
-**Trin 6 – Kontrollér versionen.** Vælg **Hjælp → Om EE-Suite Pro**. Første linje skal være `EE-Suite Pro 1.0.0 (Etape 10 – med brugermanual)`.
+**Trin 6 – Kontrollér versionen.** Vælg **Hjælp → Om EE-Suite Pro**. Første linje skal være `EE-Suite Pro 1.0.0 (Etape 12 – feedback-deler, anti-aliasing og anti-windup)`.
 
 Bygning fra kommandolinjen:
 
@@ -398,16 +400,16 @@ Forventede forskelle på macOS: menuen ligger i skærmens menulinje, `Ctrl`-genv
 <a id="s3-5"></a>
 ### 3.5 Kontrol af, at du kører den rigtige version
 
-| Kontrol | Forventet i Etape 10 |
+| Kontrol | Forventet i Etape 12 |
 |---|---|
-| **Hjælp → Om EE-Suite Pro**, første linje | `EE-Suite Pro 1.0.0 (Etape 10 – med brugermanual)` |
+| **Hjælp → Om EE-Suite Pro**, første linje | `EE-Suite Pro 1.0.0 (Etape 12 – feedback-deler, anti-aliasing og anti-windup)` |
 | **Hjælp → Om**, sidste linje | `Brugermanual: Hjælp → Brugermanual eller F1.` |
 | Menuen **Hjælp** | Brugermanual (F1), Indholdsfortegnelse, Om EE-Suite Pro |
 | Værktøjslinjen | Knappen **Hjælp** yderst til højre |
 | Fanerne | 12 moduler plus Værktøjer |
 | `F1` | Åbner manualvinduet *EE-Suite Pro – Brugermanual* |
 
-> **TIP:** Viser Om-dialogen ikke "Etape 10", kører du en ældre eksekverbar fil. Se [12.2](#s12-2).
+> **TIP:** Viser Om-dialogen ikke "Etape 12", kører du en ældre eksekverbar fil. Se [12.2](#s12-2).
 
 ---
 
@@ -425,7 +427,7 @@ Forventede forskelle på macOS: menuen ligger i skærmens menulinje, `Ctrl`-genv
 │   uMainForm ── menu, værktøjslinje, faner, statuslinje, projekt- og eksport- │
 │   │            kommandoer, F1                                                │
 │   ├─ uUI_Help ─────── interaktiv brugermanual (15 kapitler, HTML-eksport)    │
-│   ├─ uUI_Tools ────── Værktøjer-fanen (11 hurtigberegnere)                   │
+│   ├─ uUI_Tools ────── Værktøjer-fanen (12 hurtigberegnere)                   │
 │   └─ uUI_Mod1 … uUI_Mod12  ── arver alle fra TEEModuleFrame (uUI_ModuleBase) │
 ├──────────────────────────────────────────────────────────────────────────────┤
 │  MOTORLAG  (GUI-uafhængigt, kun RTL/FCL)                                     │
@@ -504,8 +506,8 @@ Lagdelingen har tre fordele:
 | `uUI_Mod11_Battery.pas` | Modul 11 GUI: tre faner (strømprofil, pulslast, ladning/NTC/UVLO) |
 | `uEngine_Mod12_ControlPLL.pas` | Modul 12: P/PI/PID (parallel- eller standardform, derivatfilter), analog op-amp-realisering i E-serie, Tustin/Backward Euler, lukket sløjfe mod 1./2. ordens proces med dødtid (RK4), Bode og marginer, SIMC-tuning; PLL-loopfilter 2. og 3. orden (Banerjee), spurs og låsetid |
 | `uUI_Mod12_ControlPLL.pas` | Modul 12 GUI: to faner (PID, PLL) |
-| `uEngine_Tools.pas` | Værktøjsmotor (uden LCL): AWG-tabel, effekt- og niveauomregning, dB-typer, Y↔Δ (kompleks), Pi/T/Bridged-T/L-dæmpningsled med nodeløser, n-modstands spændingsdeler (Thomas-algoritmen) og 2-R-optimering, strømdeler, RC-attenuator, effekttab/køleplade, batteri-hurtigestimat, RC-tid/Schmitt, NE555, kabelfald, passive RC/RL/LC-filtre |
-| `uUI_Tools.pas` | Værktøjer-fanen: 11 hurtigberegnere i under-faner (enheder & E-serie, dB, Y-Δ & dæmpningsled, spændingsdeler, strømdeler, RC-attenuator, effekttab & køling, batterilevetid, RC-tid & NE555, kabelfald, passive filtre) |
+| `uEngine_Tools.pas` | Værktøjsmotor (uden LCL): AWG-tabel, effekt- og niveauomregning, dB-typer, Y↔Δ (kompleks), Pi/T/Bridged-T/L-dæmpningsled med nodeløser, n-modstands spændingsdeler (Thomas-algoritmen) og 2-R-optimering, strømdeler, RC-attenuator, effekttab/køleplade, batteri-hurtigestimat, RC-tid/Schmitt, NE555, kabelfald, passive RC/RL/LC-filtre, feedback-deler med worst-case (`AnalyzeFB`) |
+| `uUI_Tools.pas` | Værktøjer-fanen: 12 hurtigberegnere i under-faner (enheder & E-serie, dB, Y-Δ & dæmpningsled, spændingsdeler, strømdeler, RC-attenuator, effekttab & køling, batterilevetid, RC-tid & NE555, kabelfald, passive filtre, feedback-deler) |
 
 **Dokumentation**
 
@@ -529,6 +531,7 @@ Hvert modul er en efterkommer af `TEEModuleFrame` i `uUI_ModuleBase.pas`. Basisk
 | `SupportsCHeader`, `BuildCHeader(H)` | Bidrag til den samlede C-header |
 | `SetGlobalESeries(S)` | Modtag den globale E-serie fra værktøjslinjen |
 | `Status(Msg)` | Skriv i hovedvinduets statuslinje |
+| `SendToModule(ID, Data)`, `ReceiveData(Data)` | Send JSON-data til et andet modul, som hovedvinduet finder ud fra `ModuleID` og viser (Etape 12; bruges af Modul 7 → Modul 1 med `kind = 'orderreq'`) |
 
 Hjælpefunktionerne i samme unit bygger ensartede kontroller: `MakeScrollColumn` (venstre kolonne med fast bredde i en scrollboks), `MakeGroup`, `MakeEngEdit` (talfelt med ingeniørnotation og validering), `MakeCombo`, `MakeSpin`, `MakeCheck`, `MakeChart`, `MakeLogY` og `SetLogXLabels` (logaritmiske akser).
 
@@ -657,11 +660,11 @@ Alle talfelter i programmet bruger enhedsparseren i `uCore_UnitParser.pas`. Pars
 ---
 
 <a id="kap6"></a>
-## 6. Betjeningsmanual: Værktøjer-fanen (11 hurtigberegnere)
+## 6. Betjeningsmanual: Værktøjer-fanen (12 hurtigberegnere)
 
-Fanen **Værktøjer** (genvej `F2`) samler de små beregninger, man laver mange gange om dagen. Den har elleve under-faner. Alle felter forstår ingeniørnotation (`4k7`, `100n`, `2u2`, `1Meg`).
+Fanen **Værktøjer** (genvej `F2`) samler de små beregninger, man laver mange gange om dagen. Den har tolv under-faner. Alle felter forstår ingeniørnotation (`4k7`, `100n`, `2u2`, `1Meg`).
 
-- Den globale E-serie i værktøjslinjen styrer modstandsserien i spændingsdeleren, dæmpningsleddene, NE555 og de passive filtre. Kondensator- og spoleserier vælges i hver under-fane.
+- Den globale E-serie i værktøjslinjen styrer modstandsserien i spændingsdeleren, dæmpningsleddene, NE555, de passive filtre og feedback-deleren. Kondensator- og spoleserier vælges i hver under-fane.
 - Alle indstillinger gemmes i projektfilen under nøglen `tools_eseries`. De gamle nøgler (`value`, `kind`, `series`, `mode`, `locked`) er bevaret, så projektfiler fra Etape 5–8 kan indlæses; nye felter starter med standardværdier.
 - Fanen har ingen SPICE-, BOM- eller header-eksport. Brug de store moduler til det; trykker du `Ctrl+E` på Værktøjer-fanen, eksporteres Modul 1 i stedet, og statuslinjen siger det.
 - Manualens kapitel 2 dækker de samme beregninger (`F1` på Værktøjer-fanen).
@@ -972,6 +975,34 @@ Med $Q$ = 0,7071 (Butterworth) ligger −3 dB-frekvensen præcis ved $f_0$.
 
 > **BEMÆRK:** Filtrene regnes med ideel kilde og ubelastet udgang. Til aktive filtre af højere orden bruges Modul 1 ([7.1](#s7-1)).
 
+<a id="s6-12"></a>
+### 6.12 Feedback-deler
+
+**Formål.** Vælge R1 og R2 til en justerbar regulator (LDO, buck, boost) i E-serie og vise, hvor meget V_out kan afvige i værste fald, når V_ref-tolerancen, modstandstolerancen, temperaturkoefficienten og bias-strømmen i FB-benet regnes med. R1 sidder mellem V_out og FB, R2 mellem FB og GND.
+
+| Gruppe | Felter |
+|---|---|
+| Regulator (datablad) | Ønsket V_out, V_ref (V_FB) typisk, V_ref-tolerance ± (over temperatur), I_FB maks. (bias) |
+| Modstande | Valg af R2 (ud fra deler-strøm eller låst R2), Deler-strøm, Låst R2, E-serie (følger værktøjslinjen), R-tolerance ±, Temperaturkoeff. ± (ppm/K), ΔT fra 25 °C |
+| Krav og kontrol | Krav til V_out ± (0 = intet krav), Eget R1 og Eget R2 (0 = intet) |
+
+**Trin 1.** Skriv V_out, V_ref og V_ref-tolerancen fra databladets min./maks.-kolonne samt den største I_FB.
+**Trin 2.** Vælg, om R2 skal følge af deler-strømmen ($R_2 = V_{ref}/I_{deler}$) eller låses til databladets anbefaling, og angiv E-serie, tolerance, TK og den største temperaturafvigelse.
+**Trin 3.** Skriv kravet til V_out. Tabellen viser de bedste E-serie-par sorteret efter worst-case afvigelse med nominel V_out, E-seriefejl, V_min…V_max, worst case og RSS i procent, strømmen i deleren og om kravet holder. Nøgletallene øverst viser forstærkning, følsomhed, effekt i R1/R2, I_FB-bidraget og den største R-tolerance, der kan klare kravet.
+**Trin 4.** Skriv eventuelt et eget par i **Eget R1/R2** for at kontrollere en eksisterende deler; det vises nederst som "eget". Grafen viser worst-case-båndet for hver kandidat og kravgrænserne.
+
+$$V_{out} = V_{ref}\left(1 + \frac{R_1}{R_2}\right) + I_{FB}R_1 \qquad e_R = tol_R + |TK|\,\Delta T \qquad k = \frac{R_1}{R_1 + R_2} = 1 - \frac{V_{ref}}{V_{out}}$$
+$$\sigma_{RSS} = \sqrt{t_{ref}^2 + 2(k\,e_R)^2 + \left(\frac{I_{FB}R_1}{V_{out}}\right)^2} \qquad tol_{R,max} \approx \frac{krav - |E_{fejl}| - t_{ref} - I_{FB}\text{-bidrag}}{2k} - |TK|\,\Delta T$$
+
+Worst case regnes eksakt i alle 16 hjørner af V_ref (±), R1 (±), R2 (±) og I_FB (±); R1 og R2 afviger hver sin vej.
+
+| Eksempel | Forventet | Programmet |
+|---|---|---|
+| 3,3 V, V_ref 0,8 V ±1 %, I_FB 50 nA, 50 µA, E96 1 %, 100 ppm/K, ΔT 60 K | R1/R2 = 3,125 | 35,7 kΩ / 11,5 kΩ: 3,2835 V (−0,50 %), 3,1714–3,3997 V, worst case ±3,90 %, RSS ±1,98 %, krav ±5 % OK |
+| Samme med krav ±2 % | Umuligt | "umuligt": V_ref-tolerance, E-fejl og TK·ΔT bruger hele budgettet |
+
+> **TIP:** Følsomheden $k$ er tæt på 1, når $V_{out} \gg V_{ref}$, så deleren arver næsten hele modstandstolerancen. Brug 0,1 % og 25 ppm/K, hvis kravet er stramt. Deler-strømmen bør være mindst ca. 100 gange I_FB.
+
 ---
 
 <a id="kap7"></a>
@@ -988,7 +1019,8 @@ Alle moduler er bygget ens: indtastning i venstre kolonne (grupperet i rammer), 
 
 #### 7.1.1 Funktioner
 
-- Filtre: lavpas, højpas, båndpas og båndstop. Typer: Butterworth, Chebyshev I, Bessel, Invers Chebyshev og Elliptisk. Ordenen kan sættes manuelt eller beregnes ud fra specifikationen.
+- Filtre: lavpas, højpas, båndpas og båndstop. Typer: Butterworth, Chebyshev I, Bessel, Invers Chebyshev og Elliptisk.
+- Ordensberegning (Etape 11): skriv kravene A_p, A_s og pasbånds-/stopbåndskanter, og programmet viser den mindste orden og f_c (eller f_0 og BW) for alle fem approksimationer. Ét klik overfører resultatet til designet, og kravene kan tegnes som tolerance-skema i Bode-plottet. Ordenen kan stadig sættes manuelt. Fra Etape 12 kan Modul 7 sende et anti-aliasing-krav direkte hertil ([7.7.2](#s7-7)).
 - Topologier: Sallen-Key, MFB, inverterende 1. orden, KHN state-variable, Tow-Thomas og Twin-T notch (med bootstrap-Q).
 - Komponentværdier: lås C eller lås R, og afrund til den valgte E-serie. Q-sortering og fordeling af gain over trinene.
 - Analyse: komponentværdierne simuleres i en MNA-løser, med ideel op-amp eller GBW-model. Der vises Bode-plot, group delay, step-respons og pol/nul-diagram.
@@ -1000,7 +1032,8 @@ Alle moduler er bygget ens: indtastning i venstre kolonne (grupperet i rammer), 
 
 | Gruppe | Felter |
 |---|---|
-| Filterspecifikation | Filtertype, Approksimation, Knækfrekvens f_c, Centerfrekvens f_0, Båndbredde BW, Pasbånd-ripple, Stopbånd-dæmpning, Pasbånd-gain, orden |
+| Filterspecifikation | Filtertype, Approksimation, Knækfrekvens f_c, Centerfrekvens f_0, Båndbredde BW, Pasbånd-ripple (frit tal i dB), Stopbånd-dæmpning, Pasbånd-gain, orden |
+| Krav (tolerance-skema) → nødvendig orden | A_p (pasbånd, maks.), A_s (stopbånd, min.), Pasbåndskant f_p og Stopbåndskant f_s (LP/HP) eller f_p1, f_p2, f_s1, f_s2 (BP/BS), Overskydende margin, resultattabel, knappen **Overfør valgt approksimation til design**, Vis tolerance-skema i Bode-plot |
 | Realisering | Topologi, Notch-realisering, Lås komponent, C-basisværdi, R-basis / gain-R, E-serie for C, Automatisk Q-sortering (lav Q først) |
 | Op-amp | GBW, A_OL (DC), Slew rate, Signalamplitude, Medtag GBW/A_OL i realiseret kurve |
 | Monte Carlo toleranceanalyse | R-tolerance, C-tolerance, Gauss-fordeling (3σ = tolerance), Vis MC-kurver i Bode-plot, antal iterationer, knappen **Kør Monte Carlo** |
@@ -1024,7 +1057,27 @@ $$\text{Butterworth: } |H(j\omega)|^2 = \frac{1}{1 + (\omega/\omega_c)^{2n}} \qq
 
 Filtret designes som en normaliseret lavpas-prototype (1 rad/s) og transformeres til den ønskede type og frekvens. Bessel og invers Chebyshev normaliseres, så −3 dB-punktet ligger ved den angivne knækfrekvens. Det elliptiske filter beregnes med Landen-transformationen og Jacobis elliptiske funktioner (Orfanidis' metode).
 
-**Trin 2 – Frekvenser og orden.** Skriv $f_c$ (eller $f_0$ og BW for båndpas/båndstop). Sæt ordenen manuelt, eller lad programmet beregne den ud fra ripple, stopbåndsfrekvens og krævet stopbåndsdæmpning. For båndpas og båndstop gælder ordenen prototypen, så kredsløbet får dobbelt så mange poler.
+**Trin 2 – Frekvenser og orden.** Den praktiske vej er at starte med kravene. Udfyld gruppen **Krav (tolerance-skema) → nødvendig orden**:
+
+| Felt | Betydning |
+|---|---|
+| A_p (pasbånd, maks.) | Største tilladte dæmpning i pasbåndet. For Chebyshev I og elliptisk er det ripplen |
+| A_s (stopbånd, min.) | Mindste krævede dæmpning i stopbåndet |
+| f_p, f_s | Lavpas: f_p < f_s. Højpas: f_s < f_p |
+| f_p1, f_p2, f_s1, f_s2 | Båndpas: f_s1 < f_p1 < f_p2 < f_s2. Båndstop: f_p1 < f_s1 < f_s2 < f_p2 (byttes automatisk ved skift BP ↔ BS) |
+| Overskydende margin | Hvor overskuddet fra oprunding af N lægges: *Pasbånd præcist* (standard), *Stopbånd præcist* eller *Midt imellem* |
+
+Tabellen viser for hver approksimation den mindste orden, $f_c$ (eller $f_0$) og den opnåede dæmpning ved stopbåndskanten. Teksten under tabellen viser den teoretiske orden og BW. Dobbeltklik på rækken, eller tryk **Overfør valgt approksimation til design**: approksimation, orden, $f_c$ (eller $f_0$ og BW), ripple og stopbåndsdæmpning sættes i designfelterne. Med **Vis tolerance-skema i Bode-plot** tegnes kravene som grønne (pasbånd) og lilla (stopbånd) linjer, regnet fra pasbåndets maksimum.
+
+$$D = \frac{10^{A_s/10}-1}{10^{A_p/10}-1}\qquad N_{\text{Butterworth}} \ge \frac{\log_{10} D}{2\log_{10}\Omega_s}\qquad N_{\text{Cheb I/II}} \ge \frac{\operatorname{arcosh}\sqrt{D}}{\operatorname{arcosh}\Omega_s}\qquad N_{\text{elliptisk}} \ge \frac{K(k)\,K'(k_1)}{K'(k)\,K(k_1)},\ k = 1/\Omega_s,\ k_1 = 1/\sqrt{D}$$
+
+$\Omega_s$ er selektiviteten for den tilsvarende lavpas-prototype. For båndpas og båndstop vælges den centerfrekvens, der giver størst $\Omega_s$. Bessel findes numerisk. Hver orden kontrolleres også numerisk på programmets egne prototyper.
+
+Eksempel: lavpas, A_p = 1 dB, A_s = 40 dB, f_p = 1 kHz, f_s = 3 kHz giver Butterworth 5 (f_c = 1,145 kHz), Chebyshev I 4, invers Chebyshev 4, elliptisk 3 og Bessel over 10.
+
+> **TIP:** E-serie-afrunding og tolerancer flytter kanterne. Læg 2–3 dB ekstra i A_s eller vælg *Midt imellem*, og kontrollér med Monte Carlo.
+
+Du kan stadig skrive $f_c$ (eller $f_0$ og BW) og ordenen direkte. For båndpas og båndstop er ordensfeltet den samlede orden (lige tal); lavpas-prototypen har den halve orden.
 
 **Trin 3 – Topologi.** Polerne deles i 1. og 2. ordens sektioner, og hver sektion realiseres i den valgte topologi:
 
@@ -1593,6 +1646,26 @@ $$t_{settle} = \tau\ln\left(2^{N+1}\right)\ (\approx 11{,}8\tau\ \text{for 16 bi
 
 > **TIP:** Tommelfingerreglen er $C_{701} \ge 20\,C_{SH}$, så dykket er lille, og R701 så lille, at $R_{701}C_{701}$ falder til ro i tide. R701 og C701 danner samtidig et anti-aliasing-filter.
 
+**Anti-aliasing-krav → filterorden (Etape 12).** Gruppen nederst i fanen regner det tolerance-skema, et anti-aliasing-filter skal opfylde, og den nødvendige orden for alle fem approksimationer. Et signal ved $f_s - f_{max}$ foldes ned på $f_{max}$, så stopbåndet starter ved $f_{stop} = f_s - f_{max}$.
+
+| Felt | Betydning |
+|---|---|
+| f_max (højeste signal) | Pasbåndskant |
+| f_s (samplerate) | ADC'ens samplefrekvens |
+| Kriterium | ½ LSB: $6{,}02(N+1)$ dB, støjgulv: $6{,}02N + 1{,}76$ dB eller egen værdi (N er opløsningen øverst i fanen) |
+| Egen dæmpning | Bruges med kriteriet "Egen værdi" |
+| Forstyrrerniveau | Den kraftigste komponent over $f_s - f_{max}$ i dBFS (0 dBFS er det sikre valg) |
+| A_p ved f_max | Tilladt dæmpning i pasbåndet |
+
+$$f_{stop} = f_s - f_{max} \qquad A_s = A_{kriterium} + L_{forstyrrer}\ [\text{dBFS}]$$
+
+Tabellen viser orden, $f_c$ og dæmpningen ved $f_{stop}$; teksten under den viser også, hvad RC-filteret R701/C701 bidrager med ved $f_{stop}$. **Send valgt approksimation til Modul 1** (eller dobbeltklik) skifter til Modul 1, sætter filtertypen til lavpas, fylder tolerance-skemaet ($f_p = f_{max}$, $f_s = f_{stop}$, A_p, A_s) og overfører approksimation, orden og $f_c$ til designet.
+
+| Eksempel | Programmet |
+|---|---|
+| 12 bit, f_s = 100 kHz, f_max = 20 kHz, ½ LSB, −20 dBFS | f_stop = 80 kHz, A_s = 58,3 dB; Butterworth 6, Chebyshev I 4, invers Chebyshev 4, elliptisk 4, Bessel > 10 |
+| 16 bit (fanens standard), samme frekvenser | A_s = 82,4 dB; Butterworth 8, Chebyshev I 6, elliptisk 5 |
+
 #### 7.7.3 Referencedrift
 
 Initial tolerance, temperaturdrift, langtidsdrift, line/load-regulering og støj, både værste tilfælde og RSS, i ppm og LSB.
@@ -1666,9 +1739,18 @@ $$R_p = R_0\frac{R_0 - \Delta R}{\Delta R} \qquad R_{cal} = \frac{R_0}{GF\,\vare
 $$R(T) = R_0\exp\left(\beta\left(\frac1T - \frac1{T_0}\right)\right) \qquad \frac1T = A + B\ln R + C(\ln R)^3$$
 
 **Trin 2.** Skriv området $T_{min}$–$T_{max}$ og evalueringspunkterne (**Evaluer ved T** eller **Evaluer ved R**).
-**Trin 3.** Skriv $V_{ref}$, og lad **R807 (0 = auto)** stå på 0 for at få den E96-værdi, der giver den mest lineære udgang. Slå **Lineariser med R_par (R808) parallelt** til for yderligere linearisering.
+**Trin 3.** Skriv $V_{ref}$, og lad **R807 (0 = auto)** stå på 0 for at få den E96-værdi, der giver den mest lineære udgang.
 
-$$R_{par} = R_{T0}\frac{\beta - 2T_0}{\beta + 2T_0}\quad (T_0 = \text{midten af området i kelvin}) \qquad \Delta T = \frac{P_{NTC}}{\delta}$$
+**Trin 3a – R_par (udvidet i Etape 12).** Gruppen **Linearisering med R_par (R808)** har afkrydsningen **Brug R_par parallelt med NTC i deleren** og vælger **R_par-værdi**: *Formel, midt i området*, *Formel ved valgt T0* (feltet **Vendepunkt T0**) eller *Egen værdi* (feltet **Egen R_par**). Tabellen viser formlens værdi og nærmeste E96, R-linearitetsfejlen for NTC'en alene og for NTC ∥ R_par (relevant ved strømexcitation) og den R_par, der faktisk sidder i deleren. Projektfiler fra før Etape 12 indlæses med *Formel, midt i området* som før.
+
+$$R_{par} = R(T_0)\frac{\beta - 2T_0}{\beta + 2T_0}\quad (T_0\ \text{i kelvin; }\beta_{eff}\text{ ved Steinhart-Hart}) \qquad \Delta T = \frac{P_{NTC}}{\delta}$$
+
+| Eksempel | Programmet |
+|---|---|
+| 10 kΩ, β = 3435 K, −20…80 °C, midt i området | T0 = 303,15 K, R_par = 5,788 kΩ → E96 5,76 kΩ; R-linearitet 47,94 °C alene, −6,35 °C med R_par |
+| Samme med T0 = 40 °C | R_par = 3,983 kΩ → E96 4,02 kΩ; −10,31 °C med R_par |
+
+> **BEMÆRK:** I en spændingsdeler lineariserer R_serie allerede kurven. R_par hjælper mest ved strømexcitation eller i en bro; sammenlign linearitetsfejlen med og uden.
 
 **Trin 4.** Skriv dissipationskonstanten $\delta$ og læs selvopvarmningen, ADC-opløsningen i °C og LUT'en, som også skrives i C-headeren.
 
@@ -1954,7 +2036,7 @@ P, PI eller PID fra K_p/K_i/K_d eller K_p/T_i/T_d, med derivatfilter T_f = T_d/N
 |---|---|
 | Regulator | Type (P/PI/PID), Parametrisering (parallel/standard), K_p, K_i, K_d, T_i, T_d, Derivatfilter N, knappen **SIMC-tuning fra procesmodellen** |
 | Procesmodel | Model (1./2. orden), Forstærkning K, Tidskonstant τ, Egenfrekvens f_n, Dæmpning ζ, Dødtid θ |
-| Digital regulator | Samplingfrekvens f_s, Diskretisering (Tustin/Backward Euler) |
+| Digital regulator | Samplingfrekvens f_s, Diskretisering (Tustin/Backward Euler), **Aktuatorbegrænsning med anti-windup**, U_min, U_max (Etape 12) |
 | Analog op-amp-realisering | R1201 (indgang), E-serie R, E-serie C |
 | Simulering | Simuleringstid (0 = auto) |
 
@@ -1969,29 +2051,43 @@ $$u[k] = B_0e[k] + B_1e[k-1] + B_2e[k-2] - A_1u[k-1] - A_2u[k-2]$$
 
 Den digitale sløjfe medregner ZOH-forsinkelsen $(1 - e^{-j\omega T})/(j\omega T)$.
 
-**Anti-windup i firmwaren.** Programmets model er lineær, og headeren indeholder ingen mætningsgrænser. Den enkleste løsning med koefficienterne fra headeren er at begrænse udgangen og gemme den begrænsede værdi i historikken (betinget integration i hastighedsform):
+**Aktuatorbegrænsning og anti-windup (Etape 12).** Slå **Aktuatorbegrænsning med anti-windup** til, og skriv aktuatorens grænser U_min og U_max (fx 0 og 1 for en PWM-duty, eller 0 og 1,5 som standard). Den digitale simulering klipper så $u$, og step-plottet viser både forløbet med anti-windup og det samme forløb uden (**Digital uden anti-windup**). Tabellen viser grænserne, om udgangen rammer dem, oversving og indsvingningstid uden anti-windup, og en advarsel, hvis slutværdien kræver et $u$ uden for grænserne.
+
+Regulatoren køres på struktureret form med separate tilstande for I- og D-delen, og anti-windup er betinget integration: når $u$ ligger uden for grænserne, og integraltrinnet ville skubbe den længere ud, beholdes det gamle integral. Til sidst klippes $u$.
+
+$$i[k] = i[k-1] + c_0e[k] + c_1e[k-1] \qquad d[k] = d_Ad[k-1] + d_B(e[k] - e[k-1]) \qquad u = K_pe[k] + i[k] + d[k]$$
+$$\text{Tustin: } c_0 = c_1 = \frac{K_iT}{2},\ d_A = \frac{2T_f - T}{2T_f + T},\ d_B = \frac{2K_d}{2T_f + T} \qquad \text{Backward Euler: } c_0 = K_iT,\ c_1 = 0,\ d_A = \frac{T_f}{T_f + T},\ d_B = \frac{K_d}{T_f + T}$$
+
+Uden mætning giver formen præcis samme $u$ som differensligningen med B og A (kontrolleret til $10^{-12}$ for PI og PID med begge diskretiseringer). C-headeren indeholder nu grænserne, koefficienterne og en færdig funktion:
 
 ```c
 #include "eesuite_config.h"
 
-#define U_MIN (0.0f)     /* aktuatorens grænser: defineres i firmwaren */
-#define U_MAX (1.0f)
+/* fra headeren: EE_CTRL_U_MIN, EE_CTRL_U_MAX, EE_CTRL_KP,
+   EE_CTRL_I_C0, EE_CTRL_I_C1, EE_CTRL_D_A, EE_CTRL_D_B */
+typedef struct { float i, d, e1; } ee_ctrl_state_t;   /* (står i headeren) */
 
-static float e1, e2, u1, u2;
+static ee_ctrl_state_t pid = {0};
 
-float pid_step(float e)
+void control_isr(void)              /* kaldes med f_s */
 {
-    float u = EE_CTRL_B0 * e + EE_CTRL_B1 * e1 + EE_CTRL_B2 * e2
-            - EE_CTRL_A1 * u1 - EE_CTRL_A2 * u2;
-    if (u > U_MAX) u = U_MAX; else if (u < U_MIN) u = U_MIN;
-    e2 = e1; e1 = e; u2 = u1; u1 = u;   /* den begrænsede u gemmes */
-    return u;
+    float e = setpoint - read_sensor();
+    float u = ee_ctrl_step(&pid, e); /* klippet til [U_MIN, U_MAX] */
+    set_actuator(u);
 }
 ```
 
-Alternativet er back-calculation, hvor integralet trækkes tilbage med $(u_{begrænset} - u)/T_t$; det kræver, at P-, I- og D-delene beregnes hver for sig ud fra `EE_CTRL_KP`, `EE_CTRL_KI`, `EE_CTRL_KD` og `EE_CTRL_TF_S`.
+Er begrænsningen ikke slået til, skrives `EE_CTRL_U_MIN`/`EE_CTRL_U_MAX` som ±1e30 med en kommentar om, at de skal erstattes af aktuatorens område. Differensligningens `EE_CTRL_B0`…`EE_CTRL_A2` er bevaret til brug uden begrænsning.
 
-> **ADVARSEL:** Test altid den digitale regulator med aktuatorens rigtige grænser, før den bruges på et anlæg. Et stort setpunktspring kan give et langt større oversving end step-responsen i programmet viser.
+| Eksempel (standardværdier, 0 ≤ u ≤ 1,5) | Oversving | Indsvingning (2 %) |
+|---|---|---|
+| Digital uden anti-windup | 3,83 % | 1,68 s |
+| Digital med anti-windup (`ee_ctrl_step`) | 0,21 % | 1,08 s |
+| C-test af `ee_ctrl_step()` mod eksakt diskretiseret proces (gcc -std=c99 -Wall -Wextra -pedantic) | 0,21 % / 3,83 % | 1,08 s / 1,68 s |
+
+> **BEMÆRK:** Den tidligere anbefaling (Etape 10–11) om at klippe $u$ og gemme den klippede værdi i differensligningens historik virker for PI, men for PID med derivatfilter forvrænger den D-delens tilstand og giver et langsomt forløb. Brug `ee_ctrl_step()`.
+
+> **ADVARSEL:** Test altid den digitale regulator med aktuatorens rigtige grænser, før den bruges på et anlæg. Grænserne gælder kun den digitale simulering; den analoge op-amp-regulator mættes ved forsyningen og har brug for sin egen anti-windup (fx en zenerdiode over C1202).
 
 #### 7.12.2 PLL loop-filter
 
@@ -2013,7 +2109,7 @@ $$\text{spur} = 20\log_{10}\frac{K_{VCO}I_{læk}|Z(j\omega_{PFD})|}{f_{PFD}}\ \t
 
 #### 7.12.3 Eksport
 
-SPICE af den analoge PID i lukket sløjfe (.tran) og regulatoren alene (.ac), og af PLL-loopfilteret (.ac for Z(jω)) og hele sløjfen som lineær fasemodel (.tran). BOM med R12xx/C12xx/U1201 og C-header med `EE_CTRL_*` og `EE_PLL_*`.
+SPICE af den analoge PID i lukket sløjfe (.tran) og regulatoren alene (.ac), og af PLL-loopfilteret (.ac for Z(jω)) og hele sløjfen som lineær fasemodel (.tran). BOM med R12xx/C12xx/U1201 og C-header med `EE_CTRL_*` (inkl. `EE_CTRL_U_MIN`/`EE_CTRL_U_MAX` og `ee_ctrl_step()`) og `EE_PLL_*`.
 
 > **BEMÆRK:** ngspice i batch-tilstand (`ngspice -b`) udfører kun `.meas` for én analysetype pr. kørsel. Derfor er `.ac`-linjerne i Modul 12-netlisterne kommenteret ud; fjern `*` foran dem og sæt `*` foran `.tran`-linjerne for at køre AC-analysen. I LTspice er det også kun én analyse ad gangen.
 
@@ -2418,7 +2514,7 @@ Dette kapitel samler alle målte verifikationsværdier. Ingen tal er afrundet el
 
 **Byggestatus**
 
-- Etape 10 er bygget med `lazbuild -B` uden fejl og uden compiler-advarsler (kun hints/notes).
+- Etape 10, 11 og 12 er bygget med `lazbuild -B` uden fejl og uden compiler-advarsler (kun hints/notes).
 - Bygget uden fejl og uden compiler-advarsler med `lazbuild` (FPC 3.2.2, Lazarus 3.0, GTK2) på Linux. Ikke bygget på Windows.
 - En ren udpakning af `EESuitePro_Etape10.zip` bygger uden fejl og advarsler.
 
@@ -2447,6 +2543,9 @@ Dette kapitel samler alle målte verifikationsværdier. Ingen tal er afrundet el
 
 - 3600 kombinationer af type, orden, respons og topologi er testet. Den største afvigelse mellem det syntetiserede kredsløb og målet var 0,00055 dB.
 - De eksporterede SPICE-netlister er kørt i ngspice. Resultaterne stemmer med motoren inden for 0,005 dB for alle topologier.
+- Ordensberegningen (Etape 11) er sammenholdt med `scipy.signal` 1.18 (`buttord`, `cheb1ord`, `cheb2ord`, `ellipord`, analog) i 254 LP/HP/BP/BS-krav (4 lærebogseksempler og 250 tilfældige, A_p 0,1–3 dB, A_s 20–80 dB): 0 afvigelser. Bessel er kontrolleret mod brute-force-søgning med `scipy.signal.bessel`. 80 asymmetriske BP/BS-krav gav aldrig højere orden end scipy.
+- Etape 12 rettede en præcisionsfejl i den elliptiske prototype: ved stopbåndsdæmpning over ca. 100 dB mistede Landen-transformationen cifre (komplementet $\sqrt{1-k^2}$ med $k$ meget tæt på 1), så stopbåndsdalene lå op til 0,13 dB under A_s, og ordensberegningen kunne vælge en for høj orden (fx 9 i stedet for 5 ved 120 dB). Komplementet føres nu eksakt gennem sekvensen. Kontrol: 120 ekstra lavpas-krav med A_s 90–160 dB mod `scipy.signal` (480 sammenligninger inkl. fuldt design mod tolerance-skemaet): 0 afvigelser; de 254 oprindelige krav giver stadig 0 afvigelser. Anti-aliasing-kravet fra Modul 7 er kontrolleret mod scipy i 60 tilfældige tilfælde (8–24 bit, 240 sammenligninger): 0 afvigelser.
+- For hvert af de 334 tilfælde er den overførte orden og f_c/f_0/BW kørt gennem hele designet (`DesignFilter`), og den ideelle kurve opfylder A_p og A_s inden for 0,001 dB.
 
 #### Modul 2: High-Speed PCB & SI
 
@@ -2531,6 +2630,9 @@ Feltløseren selv konvergerer inden for ca. 0,3 %.
 | Termoelement type K (NIST-tabel) | 100 °C: 4,096 mV, 500 °C: 20,644 mV, 1000 °C: 41,276 mV. J, T, E og N tjekket mod NIST-tabellen på samme måde |
 | Pt100 ved 100 °C | 138,5055 Ω (IEC 60751) |
 | Fuzz-test af alle 10 analyser med tilfældige og ugyldige værdier | 0 fejl og ingen FPU-undtagelser |
+| Anti-aliasing-krav (Etape 12): kriterium og orden mod `scipy.signal` (60 tilfælde, 240 sammenligninger) | 0 afvigelser |
+| Anti-aliasing → Modul 1 i GUI'en (16 bit, 100 kHz/20 kHz, elliptisk) | Modul 1 får lavpas, A_p 1 dB, A_s 82,35 dB, f_p 20 kHz, f_s 80 kHz, orden 5; Bode-plottet holder skemaet |
+| R_par (Etape 12): 10 kΩ, β 3435, −20…80 °C | 5,788 kΩ (håndregning med formlen: 5,7882 kΩ) |
 
 <a id="s10-4"></a>
 ### 10.4 Modul 9–10
@@ -2565,6 +2667,8 @@ Alle værdier er programmets standardindstillinger.
 | PLL: sløjfeforstærkning ved 100 kHz ud fra ngspice' \|Z\| = 1001,7 Ω | f_c = 99,7 kHz | \|L\| = 0,997 ved 100 kHz |
 | PLL: 10 MHz-spring, oversving / slutværdi | 2,864 MHz / 10 MHz | 2,864 MHz / 10,000 MHz |
 | Fuzz-test af alle fem analyser, 4 × 20 000 runder med tilfældige og ugyldige værdier | 0 fejl og ingen FPU-undtagelser | |
+| Anti-windup (Etape 12): struktureret form uden mætning mod differensligningen B/A, PI og PID, Tustin og Backward Euler | Største forskel < 10⁻¹² | |
+| Anti-windup, standardværdier, 0 ≤ u ≤ 1,5: oversving / t_s med og uden anti-windup | 0,21 % / 1,08 s og 3,83 % / 1,68 s | C-test af `ee_ctrl_step()` fra den eksporterede header (gcc -std=c99 -Wall -Wextra -pedantic, ingen advarsler): samme tal |
 
 <a id="s10-6"></a>
 ### 10.6 Værktøjer
@@ -2586,9 +2690,11 @@ Alle værdier er programmets standardindstillinger.
 | Kabelfald | Cu 20 °C, 10 m, 5 A, 1,5 mm², 24 V, maks. 3 % | ΔV 1,149 V; A_min 2,395 mm² | 1,1494 V; 2,3946 mm² → 2,5 mm² / AWG 13 |
 | RC-filter | 1 kHz, C = 10 nF | R = 15,915 kΩ | 15,915 kΩ → 15,8 kΩ (E96), f_c 1,0073 kHz, −45,00° |
 | LC-filter | 1 kHz, Q = 0,7071, C = 10 nF | L = 2,533 H, R = 22,51 kΩ, f_−3dB = f0 | 2,533 H, 22,508 kΩ, 999,99 Hz |
+| Feedback-deler (Etape 12) | 3,3 V, V_ref 0,8 V ±1 %, 50 nA, 50 µA, E96 1 %, 100 ppm/K, 60 K | Bedste E96-forhold (brute force): 35,7 k/11,5 k, −0,5007 % | 35,7 kΩ / 11,5 kΩ, −0,501 %, 3,1714–3,3997 V |
+| Feedback-deler, worst case | 300 tilfældige regulatorer (1800 par) mod uafhængig 16-hjørners beregning i Python | Samme V_min/V_max | 0 afvigelser (< 10⁻¹⁰ relativt); sorteringen efter worst case er korrekt i alle tilfælde |
 | Fuzz-test | 4 × 20 000 runder med tilfældige og ugyldige værdier i alle værktøjer | Ingen undtagelser | 0 fejl |
 
-GUI'en er kørt med FPU-undtagelser slået til gennem alle 11 under-faner uden undtagelser. Projektfil-rundturen er testet: en Etape 8-fil indlæses uændret for Modul 1–12, og ændrede værktøjsværdier (inkl. tabellerne for spændingsdeler, strømdeler og RC-attenuator) gemmes og indlæses identisk.
+GUI'en er kørt med FPU-undtagelser slået til gennem alle 11 under-faner uden undtagelser (Etape 10); feedback-deleren er testet i GUI'en i Etape 12. Projektfil-rundturen er testet: en Etape 8-fil indlæses uændret for Modul 1–12, og ændrede værktøjsværdier (inkl. tabellerne for spændingsdeler, strømdeler og RC-attenuator) gemmes og indlæses identisk.
 
 <a id="s10-7"></a>
 ### 10.7 Samlet nøjagtighedsoversigt for Modul 7–12 og Værktøjer
@@ -2614,7 +2720,7 @@ GUI'en er kørt med FPU-undtagelser slået til gennem alle 11 under-faner uden u
 <a id="s10-8"></a>
 ### 10.8 Brugermanualen (Etape 10)
 
-- Alle 72 sider (forside, 15 kapitler, 56 sektioner) er vist én for én uden undtagelser.
+- Alle 72 sider (forside, 15 kapitler, 56 sektioner) er vist én for én uden undtagelser. Etape 11 tilføjer afsnit 3.6 *Ordensberegning ud fra tolerance-skema*, og Etape 12 tilføjer afsnit 2.10 *Feedback-deler* og udvider 3.6, 9.2, 10.2, 14.1, 15.2 og 15.3 (nu 58 sektioner).
 - HTML-eksporten har 285 interne links og 0 brudte ankre.
 - Søgetest: "i2c" og "I²C" finder 12.1, "anti-windup" finder 14.1.
 - F1 er testet fra Modul 1 og fra PID-fanen.
@@ -2633,8 +2739,8 @@ GUI'en er kørt med FPU-undtagelser slået til gennem alle 11 under-faner uden u
 | Fliege-notch (Modul 1) | **Ikke implementeret** | Den præcise kobling kunne ikke verificeres ud fra kilderne, og en topologi, der måske er forkert, leveres ikke | Notch-filtre laves i stedet med Twin-T (bootstrap-Q) eller med KHN/Tow-Thomas-biquad. Begge dele er verificeret i ngspice |
 | Peak current mode (Modul 3) | Ikke modelleret | Kompensationen gælder spændingsstyret PWM (voltage mode) | Brug Type II-kompensationen som udgangspunkt og controllerens applikationsnote til slope compensation |
 | Touchstone-import (Modul 6) | Ikke muligt | Kilde og last regnes som R i serie med en fast L eller C uden for f0. En målt S-parameterfil (Touchstone) kan ikke indlæses | Aflæs Z_S og Z_L ved f0 fra målingen; kontrollér båndbredden på netværksanalysator |
-| Anti-windup-grænser i C-headeren (Modul 12) | Ikke tilføjet | PID-modellen er lineær uden aktuatormætning | Betinget integration med `U_MIN`/`U_MAX` i firmwaren (kodeeksempel i [7.12](#s7-12) og manualens afsnit 14.1) |
-| Eksplicit R_par-formel (Modul 8) | Ikke tilføjet som separat beregner | NTC-fanen har afkrydsningen "Lineariser med R_par (R808) parallelt" | Brug $R_{par} = R_{T0}(\beta - 2T_0)/(\beta + 2T_0)$ (se [7.8](#s7-8)) som startværdi |
+| Anti-windup-grænser i C-headeren (Modul 12) | **Tilføjet i Etape 12** | — | `EE_CTRL_U_MIN`/`EE_CTRL_U_MAX` og `ee_ctrl_step()` med betinget integration (se [7.12](#s7-12)) |
+| Eksplicit R_par-formel (Modul 8) | **Tilføjet i Etape 12** | — | R_par ved midttemperatur, valgt T0 eller egen værdi med R-linearitetsfejl (se [7.8](#s7-8)) |
 
 <a id="s11-2"></a>
 ### 11.2 Modelantagelser og kompromisser pr. modul
@@ -2673,7 +2779,7 @@ GUI'en er kørt med FPU-undtagelser slået til gennem alle 11 under-faner uden u
 
 **Modul 8 – Sensor-interfacing**
 - NTC-selvopvarmningen regnes stationært ud fra dissipationskonstanten. Termisk tidskonstant er ikke modelleret.
-- R_par-linearisering findes som afkrydsning, men ikke som separat formelberegner (se [11.1](#s11-1)).
+- R_par bruger β (eller β_eff ved Steinhart-Hart) i formlen; R-linearitetsfejlen regnes mod en ret linje gennem endepunkterne.
 
 **Modul 9 – Diskrete halvledere, magnetik og tidskredsløb**
 - MOSFET-netlisten bruger konstante kapaciteter. Plateau og koblingstider passer, men den fulde 0–100 %-kurve afviger i triode-halen.
@@ -2687,9 +2793,9 @@ GUI'en er kørt med FPU-undtagelser slået til gennem alle 11 under-faner uden u
 - Kemitabellen bruger typiske værdier for temperaturfaktor og selvafladning. Kapacitetens afhængighed af afladestrømmen (Peukert) og ældning ud over reserveprocenten er ikke modelleret. R_int er konstant.
 
 **Modul 12 – Kontrolteori, PID og PLL**
-- PID-modellen er lineær. Aktuatormætning og integrator-windup er ikke med, og analogkredsløbet regnes med ideel op-amp i motoren (SPICE-netlisten har 10 MHz GBW).
+- Aktuatormætning og anti-windup simuleres kun for den digitale regulator (Etape 12). Den analoge regulator er lineær og regnes med ideel op-amp i motoren (SPICE-netlisten har 10 MHz GBW).
 - PLL-låsetiden kommer fra den lineære model. Ved store frekvensspring kan en rigtig PLL lave cycle slips og være længere om at låse. Spur-estimatet tæller kun charge-pump-læk, ikke mismatch.
-- Ikke tilføjet i Etape 9 eller 10: anti-windup-grænser i den eksporterede C-header for Modul 12 og en eksplicit R_par-formel i Modul 8.
+- Anti-windup forudsætter, at processens forstærkning er positiv (som i resten af modulet).
 
 **Værktøjer**
 - L-pad er kun tilpasset på indgangssiden (udgangens return loss vises). Bridged-T kræver ens Z_in og Z_out.
@@ -2713,7 +2819,7 @@ GUI'en er kørt med FPU-undtagelser slået til gennem alle 11 under-faner uden u
 3. **Kalibrér mod feltløseren.** Kør den 2D-feltløser i Modul 2 for usædvanlige geometrier, og bestil en impedanskontrolleret stackup hos fabrikanten.
 4. **Pre-compliance-måling.** Brug Modul 4 til at prioritere, og mål tidligt med nærfeltsprober og en LISN.
 5. **Standardkontrol.** Lad testhuset kontrollere isolationsafstande mod den købte standard (Modul 5).
-6. **Firmwaretest.** Test PID-regulatoren med aktuatorens rigtige grænser og anti-windup (Modul 12).
+6. **Firmwaretest.** Test PID-regulatoren med aktuatorens rigtige grænser; brug `ee_ctrl_step()` fra C-headeren og sæt U_min/U_max i Modul 12 til aktuatorens område.
 7. **Datablad først.** Brug altid databladets værste-tilfælde-værdier (fx $\beta_{min}$, $V_{GS(th),max}$, $R_{DS(on)}$ ved høj temperatur).
 
 ---
@@ -2740,7 +2846,7 @@ GUI'en er kørt med FPU-undtagelser slået til gennem alle 11 under-faner uden u
 
 | Symptom | Årsag | Løsning |
 |---|---|---|
-| F1 eller **Hjælp** viser kun "Om EE-Suite Pro" uden manual | Du kører en eksekverbar fil fra en ældre etape | Kontrollér **Hjælp → Om**: der skal stå "Etape 10 – med brugermanual". Pak Etape 10 ud i en ny mappe, åbn netop den `.lpi`, byg med **Byg igen** og start den nye `.exe` (se [3.2](#s3-2) og [3.5](#s3-5)) |
+| F1 eller **Hjælp** viser kun "Om EE-Suite Pro" uden manual | Du kører en eksekverbar fil fra en ældre etape | Kontrollér **Hjælp → Om**: der skal stå "Etape 12 – feedback-deler, anti-aliasing og anti-windup". Pak Etape 12 ud i en ny mappe, åbn netop den `.lpi`, byg med **Byg igen** og start den nye `.exe` (se [3.2](#s3-2) og [3.5](#s3-5)) |
 | Et felt er rødt | Værdien kan ikke fortolkes eller er uden for området | Hold musen over feltet for at se fejlen. Husk `m` = milli og `M`/`Meg` = mega |
 | Resultattabellen viser `—` eller `∞` | Kombinationen giver ingen fysisk løsning (fx division med nul) | Ret indtastningen; FPU-undtagelser er maskeret, så programmet går ikke ned |
 | "Termisk løbskhed" | Tabet stiger hurtigere med temperaturen, end kølingen kan fjerne det | Større køleplade, lavere $R_{DS(on)}$ eller lavere strøm |
@@ -2839,4 +2945,4 @@ Gem begge som `.eeproj.json` og brug `git diff` eller et andet tekstsammenlignin
 
 ---
 
-*EE-Suite Pro 1.0.0 – Etape 10. Bygget og testet på Linux (FPC 3.2.2, Lazarus 3.0, GTK2). Programmet er et beregningsværktøj og erstatter ikke datablade, målinger eller godkendelse efter en standard.*
+*EE-Suite Pro 1.0.0 – Etape 12. Bygget og testet på Linux (FPC 3.2.2, Lazarus 3.0, GTK2). Programmet er et beregningsværktøj og erstatter ikke datablade, målinger eller godkendelse efter en standard.*

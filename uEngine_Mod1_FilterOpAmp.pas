@@ -195,6 +195,58 @@ function FilterSummaryText(const D: TFilterDesign): string;
 procedure SpecToJSON(const S: TFilterSpec; Obj: TJSONObject);
 function SpecFromJSON(Obj: TJSONObject): TFilterSpec;
 
+{ ======================== ORDENSBEREGNING (tolerance-skema) ============== }
+type
+  { Hvor den overskydende margin lægges, når N er rundet op til et heltal }
+  TOrderMargin = (omPassExact, omStopExact, omMiddle);
+
+  TOrderReq = record
+    Response: TFilterResponse;
+    ApDB: Double;            { maks. dæmpning i pasbåndet (ripple) [dB] }
+    AsDB: Double;            { min. dæmpning i stopbåndet [dB] }
+    Fp, Fs: Double;          { LP/HP: pasbånds- og stopbåndskant [Hz] }
+    Fp1, Fp2: Double;        { BP/BS: pasbåndskanter [Hz] (BS: ydre) }
+    Fs1, Fs2: Double;        { BP/BS: stopbåndskanter [Hz] (BS: indre) }
+    Margin: TOrderMargin;
+  end;
+
+  TOrderResult = record
+    Approx: TFilterApprox;
+    Feasible: Boolean;       { kan opfyldes med orden <= 10 }
+    NExact: Double;          { analytisk (ikke-afrundet) prototypeorden; NaN for Bessel }
+    NProto: Integer;         { prototype-orden (LP-ækvivalent) }
+    Order: Integer;          { orden i designfeltet (BP/BS: 2*NProto) }
+    Selectivity: Double;     { Omega_s = normaliseret stopbånd/pasbånd-forhold }
+    Fc, F0, BW: Double;      { værdier i programmets egen konvention }
+    AttFp, AttFs: Double;    { opnået dæmpning ved værste pas-/stopkant [dB] }
+    Msg: string;
+  end;
+  TOrderResultArray = array[TFilterApprox] of TOrderResult;
+
+const
+  OrderMarginNames: array[TOrderMargin] of string =
+    ('Pasbånd præcist', 'Stopbånd præcist', 'Midt imellem');
+  OrderMaxLP = 10;   { LP/HP: maks. orden }
+  OrderMaxProtoBPBS = 5; { BP/BS: maks. prototype-orden (samlet 10) }
+
+function DefaultOrderReq: TOrderReq;
+function ValidateOrderReq(const R: TOrderReq; out Msg: string): Boolean;
+{ Normaliseret selektivitet Omega_s (>1). For BP/BS findes også den
+  centerfrekvens F0, der giver størst Omega_s (geometrisk optimum). }
+function OrderSelectivity(const R: TOrderReq; out F0: Double): Double;
+{ Lærebogsformlerne (reel N før oprunding). Bessel: NaN (ingen lukket form). }
+function OrderAnalytic(Approx: TFilterApprox; ApDB, AsDB, OmegaS: Double): Double;
+{ Mindste orden for én approksimation, verificeret numerisk på programmets
+  egne prototyper, inkl. fc/f0/BW der skal stå i designfelterne. }
+function EstimateOrder(const R: TOrderReq; Approx: TFilterApprox): TOrderResult;
+function EstimateAllOrders(const R: TOrderReq): TOrderResultArray;
+{ Dæmpning [dB] af en LP-prototype ved normaliseret frekvens w, relativt
+  til maksimum i pasbåndet. }
+function ProtoAttenDB(Approx: TFilterApprox; N: Integer; ApDB, AsDB, W: Double): Double;
+function OrderReportText(const R: TOrderReq; const Res: TOrderResultArray): string;
+procedure OrderReqToJSON(const R: TOrderReq; Obj: TJSONObject);
+function OrderReqFromJSON(Obj: TJSONObject): TOrderReq;
+
 { ============================ OP-AMP BIBLIOTEK ============================ }
 type
   TOAApp = (oaInverting, oaNonInverting, oaSumming, oaDifference, oaInAmp,
@@ -269,16 +321,22 @@ begin
   Result := cinit(Result.im, -Result.re);
 end;
 
-function LandenSeq(K: Double): TDoubleDynArray;
-{ Faldende Landen-sekvens: v(n) = ( k(n-1) / (1 + k_komplement(n-1)) )^2 }
+function LandenSeq(K: Double; KC: Double = -1): TDoubleDynArray;
+{ Faldende Landen-sekvens: v(n) = ( k(n-1) / (1 + k_komplement(n-1)) )^2.
+  Komplementet føres med eksakt: k(n) = (1 - k'(n-1))/(1 + k'(n-1)) og
+  k'(n) = 2·sqrt(k'(n-1))/(1 + k'(n-1)). KC >= 0 giver k' direkte; det er
+  nødvendigt, når k ligger meget tæt på 1 (k' < 1e-6, fx elliptiske filtre
+  med over ca. 100 dB stopbåndsdæmpning), hvor sqrt(1 - k²) mister cifre. }
 var
   N: Integer;
 begin
   Result := nil;
   N := 0;
+  if KC < 0 then KC := Sqrt((1.0 - K) * (1.0 + K));
   while (K > 1e-16) and (N < 20) do
   begin
-    K := Sqr(K / (1.0 + Sqrt(1.0 - K * K)));
+    K := (1.0 - KC) / (1.0 + KC);
+    KC := 2.0 * Sqrt(KC) / (1.0 + KC);
     SetLength(Result, N + 1);
     Result[N] := K;
     Inc(N);
@@ -297,13 +355,13 @@ begin
     Result := (1.0 + V[N]) * Result / (1.0 + V[N] * Result * Result);
 end;
 
-{ sn(u*K(k), k) }
-function SNE(const U: Complex; K: Double): Complex;
+{ sn(u*K(k), k); KC = k' hvis kendt præcist (ellers -1) }
+function SNE(const U: Complex; K: Double; KC: Double = -1): Complex;
 var
   V: TDoubleDynArray;
   N: Integer;
 begin
-  V := LandenSeq(K);
+  V := LandenSeq(K, KC);
   Result := csin(U * (Pi / 2));
   for N := High(V) downto 0 do
     Result := (1.0 + V[N]) * Result / (1.0 + V[N] * Result * Result);
@@ -339,7 +397,7 @@ begin
   for i := 1 to L do
   begin
     Ui := (2.0 * i - 1.0) / N;
-    Prod := Prod * SNE(cinit(Ui, 0), K1p).re;
+    Prod := Prod * SNE(cinit(Ui, 0), K1p, K1).re;
   end;
   Kp := IntPower(K1p, N) * IntPower(Prod, 4);
   Result := Sqrt(1.0 - Kp * Kp);
@@ -2416,6 +2474,505 @@ begin
   finally
     SL.Free;
   end;
+end;
+
+{ ======================================================================== }
+{                 ORDENSBEREGNING UD FRA TOLERANCE-SKEMA                    }
+{ ======================================================================== }
+{ Klassiske formler (fx Williams & Taylor, "Electronic Filter Design
+  Handbook", kap. 2; Antoniou, "Digital Signal Processing", kap. 10):
+    D = (10^(As/10) - 1) / (10^(Ap/10) - 1)
+    Butterworth:        N >= log10(D) / (2 log10 Ws)
+    Chebyshev I og II:  N >= acosh(sqrt D) / acosh(Ws)
+    Elliptic:           N >= K(k) K'(k1) / (K'(k) K(k1)),  k = 1/Ws, k1 = 1/sqrt(D)
+  Ws er den normaliserede selektivitet (stopkant/pasbåndskant efter
+  LP-transformation). Bessel har ingen lukket form og findes numerisk.
+  Hver orden kontrolleres desuden numerisk på programmets egne prototyper,
+  så den overførte orden og fc/f0/BW garanteret opfylder skemaet. }
+
+const
+  OrdTolDB = 2e-4;   { numerisk tolerance (elliptiske ripple-toppe) }
+
+function DefaultOrderReq: TOrderReq;
+begin
+  Result := Default(TOrderReq);
+  Result.Response := frLowPass;
+  Result.ApDB := 1.0;
+  Result.AsDB := 40.0;
+  Result.Fp := 1000;
+  Result.Fs := 3000;
+  Result.Fp1 := 900;
+  Result.Fp2 := 1100;
+  Result.Fs1 := 600;
+  Result.Fs2 := 1600;
+  Result.Margin := omPassExact;
+end;
+
+function ValidateOrderReq(const R: TOrderReq; out Msg: string): Boolean;
+begin
+  Result := False;
+  Msg := '';
+  if IsNan(R.ApDB) or IsNan(R.AsDB) or (R.ApDB <= 0) or (R.ApDB > 10) then
+  begin
+    Msg := 'A_p (pasbånd) skal ligge i ]0; 10] dB';
+    Exit;
+  end;
+  if R.AsDB <= R.ApDB + 1 then
+  begin
+    Msg := 'A_s (stopbånd) skal være mindst 1 dB større end A_p';
+    Exit;
+  end;
+  if R.AsDB > 200 then
+  begin
+    Msg := 'A_s over 200 dB er ikke meningsfuldt';
+    Exit;
+  end;
+  case R.Response of
+    frLowPass:
+      if not ((R.Fp > 0) and (R.Fs > R.Fp)) then
+      begin
+        Msg := 'Lavpas kræver 0 < f_p < f_s';
+        Exit;
+      end;
+    frHighPass:
+      if not ((R.Fs > 0) and (R.Fp > R.Fs)) then
+      begin
+        Msg := 'Højpas kræver 0 < f_s < f_p';
+        Exit;
+      end;
+    frBandPass:
+      if not ((R.Fs1 > 0) and (R.Fs1 < R.Fp1) and (R.Fp1 < R.Fp2) and (R.Fp2 < R.Fs2)) then
+      begin
+        Msg := 'Båndpas kræver 0 < f_s1 < f_p1 < f_p2 < f_s2';
+        Exit;
+      end;
+    frBandStop:
+      if not ((R.Fp1 > 0) and (R.Fp1 < R.Fs1) and (R.Fs1 < R.Fs2) and (R.Fs2 < R.Fp2)) then
+      begin
+        Msg := 'Båndstop kræver 0 < f_p1 < f_s1 < f_s2 < f_p2';
+        Exit;
+      end;
+  end;
+  Result := True;
+end;
+
+{ |f^2 - F0^2| / f  (afstand i BP/BS-transformationen) }
+function BPDist(const F, F0: Double): Double;
+begin
+  Result := Abs(F * F - F0 * F0) / F;
+end;
+
+function BandRatio(const R: TOrderReq; const F0: Double): Double;
+begin
+  if R.Response = frBandPass then
+    Result := Min(BPDist(R.Fs1, F0), BPDist(R.Fs2, F0)) /
+      Max(Max(BPDist(R.Fp1, F0), BPDist(R.Fp2, F0)), 1e-300)
+  else
+    Result := Min(BPDist(R.Fp1, F0), BPDist(R.Fp2, F0)) /
+      Max(Max(BPDist(R.Fs1, F0), BPDist(R.Fs2, F0)), 1e-300);
+end;
+
+function OrderSelectivity(const R: TOrderReq; out F0: Double): Double;
+const
+  NScan = 2000;
+var
+  Lo, Hi, F, Best, BestF, A, B, C1, C2, R1, R2: Double;
+  i, It: Integer;
+begin
+  F0 := 0;
+  case R.Response of
+    frLowPass:  Result := R.Fs / R.Fp;
+    frHighPass: Result := R.Fp / R.Fs;
+  else
+    begin
+      if R.Response = frBandPass then
+      begin
+        Lo := R.Fp1; Hi := R.Fp2;
+      end
+      else
+      begin
+        Lo := R.Fs1; Hi := R.Fs2;
+      end;
+      Best := -1;
+      BestF := Sqrt(Lo * Hi);
+      for i := 0 to NScan do
+      begin
+        F := Lo * Power(Hi / Lo, i / NScan);
+        A := BandRatio(R, F);
+        if A > Best then
+        begin
+          Best := A;
+          BestF := F;
+        end;
+      end;
+      { gylden-snit forfining i nabointervallet }
+      A := Max(Lo, BestF * Power(Hi / Lo, -1 / NScan));
+      B := Min(Hi, BestF * Power(Hi / Lo, 1 / NScan));
+      for It := 1 to 80 do
+      begin
+        C1 := B - (B - A) * 0.6180339887498949;
+        C2 := A + (B - A) * 0.6180339887498949;
+        R1 := BandRatio(R, C1);
+        R2 := BandRatio(R, C2);
+        if R1 > R2 then B := C2 else A := C1;
+      end;
+      F := 0.5 * (A + B);
+      if BandRatio(R, F) >= Best then BestF := F;
+      F0 := BestF;
+      Result := BandRatio(R, F0);
+    end;
+  end;
+end;
+
+{ Fuldstændigt elliptisk integral af 1. art via AGM }
+function EllipK(const K: Double): Double;
+var
+  A, B, T: Double;
+  i: Integer;
+begin
+  if K >= 1 then Exit(Infinity);
+  A := 1.0;
+  B := Sqrt((1 - K) * (1 + K));
+  for i := 1 to 60 do
+  begin
+    T := 0.5 * (A + B);
+    B := Sqrt(A * B);
+    A := T;
+    if Abs(A - B) <= 1e-16 * A then Break;
+  end;
+  Result := Pi / (2 * A);
+end;
+
+function OrderAnalytic(Approx: TFilterApprox; ApDB, AsDB, OmegaS: Double): Double;
+var
+  D, K, K1: Double;
+begin
+  Result := NaN;
+  if (OmegaS <= 1) or (ApDB <= 0) or (AsDB <= ApDB) then Exit;
+  D := (Power(10, AsDB / 10) - 1) / (Power(10, ApDB / 10) - 1);
+  case Approx of
+    faButterworth:
+      Result := Log10(D) / (2 * Log10(OmegaS));
+    faChebyshev, faInvChebyshev:
+      Result := ArcCosH(Sqrt(D)) / ArcCosH(OmegaS);
+    faElliptic:
+      begin
+        K := 1 / OmegaS;
+        K1 := 1 / Sqrt(D);
+        Result := EllipK(K) * EllipK(Sqrt((1 - K1) * (1 + K1))) /
+          (EllipK(Sqrt((1 - K) * (1 + K))) * EllipK(K1));
+      end;
+    faBessel:
+      Result := NaN;
+  end;
+end;
+
+{ Reference (maks. i pasbåndet) relativt til DC for prototypen: lige ordens
+  Chebyshev I/Elliptic er DC-normaliseret, så ripple-toppene ligger Ap over. }
+function ProtoRefDB(Approx: TFilterApprox; N: Integer; ApDB: Double): Double;
+begin
+  if (Approx in [faChebyshev, faElliptic]) and not Odd(N) then
+    Result := ApDB
+  else
+    Result := 0;
+end;
+
+function AttFromProto(const P: TComplexArray; const Z: TDoubleDynArray;
+  RefDB, W: Double): Double;
+begin
+  Result := RefDB - 10 * Log10(Max(ProtoMag2(P, Z, W), 1e-300));
+end;
+
+function ProtoAttenDB(Approx: TFilterApprox; N: Integer; ApDB, AsDB, W: Double): Double;
+var
+  P: TComplexArray;
+  Z: TDoubleDynArray;
+begin
+  PrototypeLP(Approx, N, ApDB, AsDB, P, Z);
+  Result := AttFromProto(P, Z, ProtoRefDB(Approx, N, ApDB), W);
+end;
+
+{ Højeste w hvor dæmpningen stadig er <= Ap (pasbåndskant). Grovsøgningen
+  tolererer OrdTolDB, så elliptiske ripple-toppe (= Ap +/- afrunding) ikke
+  opfattes som kanten; selve kanten findes med eksakt Ap ved bisektion. }
+function FindWp(const P: TComplexArray; const Z: TDoubleDynArray; RefDB, ApDB: Double): Double;
+var
+  Lo, Hi, Mid: Double;
+  i: Integer;
+begin
+  Lo := 1e-4;
+  if AttFromProto(P, Z, RefDB, Lo) > ApDB + OrdTolDB then Exit(Lo);
+  Hi := Lo;
+  while Hi < 1e7 do
+  begin
+    Hi := Hi * 1.004;
+    if AttFromProto(P, Z, RefDB, Hi) > ApDB + OrdTolDB then Break;
+    Lo := Hi;
+  end;
+  for i := 1 to 80 do
+  begin
+    Mid := Sqrt(Lo * Hi);
+    if AttFromProto(P, Z, RefDB, Mid) > ApDB then Hi := Mid else Lo := Mid;
+  end;
+  Result := Lo;
+end;
+
+{ Laveste w hvorfra dæmpningen altid er >= As (stopbåndskant); Inf hvis aldrig.
+  Tolerancen skaleres svagt med As (1e-5·As) som sikkerhedsmargin for
+  afrunding i meget dybe stopbånd. }
+function FindWs(const P: TComplexArray; const Z: TDoubleDynArray; RefDB, AsDB: Double): Double;
+var
+  Lo, Hi, Mid, Tol: Double;
+  i: Integer;
+begin
+  Tol := Max(OrdTolDB, 1e-5 * AsDB);
+  Hi := 1e7;
+  if AttFromProto(P, Z, RefDB, Hi) < AsDB - Tol then Exit(Infinity);
+  Lo := Hi;
+  while Lo > 1e-4 do
+  begin
+    Lo := Lo / 1.004;
+    if AttFromProto(P, Z, RefDB, Lo) < AsDB - Tol then Break;
+    Hi := Lo;
+  end;
+  for i := 1 to 80 do
+  begin
+    Mid := Sqrt(Lo * Hi);
+    if AttFromProto(P, Z, RefDB, Mid) < AsDB then Lo := Mid else Hi := Mid;
+  end;
+  Result := Hi;
+end;
+
+function EstimateOrder(const R: TOrderReq; Approx: TFilterApprox): TOrderResult;
+var
+  Msg: string;
+  OmS, F0, Wp, Ws, RefDB, VPass, VStop: Double;
+  MFc, MF0, MBW: Double;
+  N, NMax: Integer;
+  P: TComplexArray;
+  Z: TDoubleDynArray;
+  Found: Boolean;
+
+  function MapW(const F: Double): Double;
+  begin
+    case R.Response of
+      frLowPass:  MapW := F / MFc;
+      frHighPass: MapW := MFc / F;
+      frBandPass: MapW := BPDist(F, MF0) / MBW;
+    else
+      MapW := MBW / Max(BPDist(F, MF0), 1e-300);
+    end;
+  end;
+
+  function Att(const F: Double): Double;
+  begin
+    Att := AttFromProto(P, Z, RefDB, MapW(F));
+  end;
+
+begin
+  Result := Default(TOrderResult);
+  Result.Approx := Approx;
+  Result.Feasible := False;
+  Result.NExact := NaN;
+  Result.AttFp := NaN;
+  Result.AttFs := NaN;
+  if not ValidateOrderReq(R, Msg) then
+  begin
+    Result.Msg := Msg;
+    Exit;
+  end;
+  OmS := OrderSelectivity(R, F0);
+  Result.Selectivity := OmS;
+  Result.NExact := OrderAnalytic(Approx, R.ApDB, R.AsDB, OmS);
+  if R.Response in [frLowPass, frHighPass] then NMax := OrderMaxLP else NMax := OrderMaxProtoBPBS;
+
+  Found := False;
+  Wp := 1;
+  Ws := Infinity;
+  RefDB := 0;
+  P := nil;
+  Z := nil;
+  for N := 1 to NMax do
+  begin
+    PrototypeLP(Approx, N, R.ApDB, R.AsDB, P, Z);
+    RefDB := ProtoRefDB(Approx, N, R.ApDB);
+    Wp := FindWp(P, Z, RefDB, R.ApDB);
+    Ws := FindWs(P, Z, RefDB, R.AsDB);
+    if (not IsInfinite(Ws)) and (Ws / Wp <= OmS * (1 + 1e-9)) then
+    begin
+      Found := True;
+      Result.NProto := N;
+      Break;
+    end;
+  end;
+  if not Found then
+  begin
+    if R.Response in [frLowPass, frHighPass] then
+      Result.Msg := Format('Kræver orden > %d – løsn kravene', [OrderMaxLP])
+    else
+      Result.Msg := Format('Kræver orden > %d – løsn kravene', [2 * OrderMaxProtoBPBS]);
+    Exit;
+  end;
+  Result.Feasible := True;
+  if R.Response in [frLowPass, frHighPass] then
+    Result.Order := Result.NProto
+  else
+    Result.Order := 2 * Result.NProto;
+
+  { Skalering: VPass = værdi der rammer pasbåndskanten præcist,
+    VStop = værdi der rammer stopbåndskanten præcist }
+  MF0 := F0;
+  case R.Response of
+    frLowPass:
+      begin
+        VPass := R.Fp / Wp;
+        VStop := R.Fs / Ws;
+      end;
+    frHighPass:
+      begin
+        VPass := R.Fp * Wp;
+        VStop := R.Fs * Ws;
+      end;
+    frBandPass:
+      begin
+        VPass := Max(BPDist(R.Fp1, F0), BPDist(R.Fp2, F0)) / Wp;
+        VStop := Min(BPDist(R.Fs1, F0), BPDist(R.Fs2, F0)) / Ws;
+      end;
+  else
+    begin
+      VPass := Wp * Min(BPDist(R.Fp1, F0), BPDist(R.Fp2, F0));
+      VStop := Ws * Max(BPDist(R.Fs1, F0), BPDist(R.Fs2, F0));
+    end;
+  end;
+  case R.Margin of
+    omPassExact: MFc := VPass;
+    omStopExact: MFc := VStop;
+  else
+    MFc := Sqrt(VPass * VStop);
+  end;
+  MBW := MFc;
+  if R.Response in [frLowPass, frHighPass] then
+  begin
+    Result.Fc := MFc;
+    Result.AttFp := Att(R.Fp);
+    Result.AttFs := Att(R.Fs);
+  end
+  else
+  begin
+    Result.F0 := MF0;
+    Result.BW := MBW;
+    Result.AttFp := Max(Att(R.Fp1), Att(R.Fp2));
+    Result.AttFs := Min(Att(R.Fs1), Att(R.Fs2));
+  end;
+  if Approx = faBessel then
+    Result.Msg := 'Bessel vælges for lineær fase/ingen oversving, ikke for stejlhed'
+  else if (Approx in [faChebyshev, faElliptic]) and (R.ApDB > 3) then
+    Result.Msg := 'Stor ripple – kontrollér at A_p er ment som ripple'
+  else
+    Result.Msg := 'OK';
+end;
+
+function EstimateAllOrders(const R: TOrderReq): TOrderResultArray;
+var
+  A: TFilterApprox;
+begin
+  for A := Low(TFilterApprox) to High(TFilterApprox) do
+    Result[A] := EstimateOrder(R, A);
+end;
+
+function OrderReportText(const R: TOrderReq; const Res: TOrderResultArray): string;
+var
+  SL: TStringList;
+  A: TFilterApprox;
+  Msg, NStr, FStr: string;
+  F0: Double;
+begin
+  SL := TStringList.Create;
+  try
+    SL.Add('ORDENSBEREGNING UD FRA TOLERANCE-SKEMA');
+    SL.Add('======================================');
+    if not ValidateOrderReq(R, Msg) then
+    begin
+      SL.Add('Ugyldige krav: ' + Msg);
+      Result := SL.Text;
+      Exit;
+    end;
+    SL.Add('Filtertype: ' + ResponseNames[R.Response]);
+    SL.Add(Format('A_p = %s dB (maks. dæmpning i pasbåndet), A_s = %s dB (min. i stopbåndet)',
+      [FloatToStrDot(R.ApDB, 3), FloatToStrDot(R.AsDB, 3)]));
+    case R.Response of
+      frLowPass, frHighPass:
+        SL.Add(Format('f_p = %s, f_s = %s', [FormatEng(R.Fp, 'Hz'), FormatEng(R.Fs, 'Hz')]));
+    else
+      SL.Add(Format('f_p1 = %s, f_p2 = %s, f_s1 = %s, f_s2 = %s',
+        [FormatEng(R.Fp1, 'Hz'), FormatEng(R.Fp2, 'Hz'), FormatEng(R.Fs1, 'Hz'), FormatEng(R.Fs2, 'Hz')]));
+    end;
+    SL.Add(Format('Normaliseret selektivitet Omega_s = %s', [FloatToStrDot(OrderSelectivity(R, F0), 5)]));
+    if R.Response in [frBandPass, frBandStop] then
+      SL.Add(Format('Optimal (geometrisk) centerfrekvens f_0 = %s', [FormatEng(F0, 'Hz')]));
+    SL.Add('Margin: ' + OrderMarginNames[R.Margin]);
+    SL.Add('');
+    for A := Low(TFilterApprox) to High(TFilterApprox) do
+    begin
+      if IsNan(Res[A].NExact) then NStr := '—'
+      else if R.Response in [frBandPass, frBandStop] then NStr := FloatToStrDot(2 * Res[A].NExact, 3)
+      else NStr := FloatToStrDot(Res[A].NExact, 3);
+      if not Res[A].Feasible then
+      begin
+        SL.Add(Format('%-18s N_teori = %-7s  %s', [ApproxNames[A], NStr, Res[A].Msg]));
+        Continue;
+      end;
+      if R.Response in [frLowPass, frHighPass] then
+        FStr := 'f_c = ' + FormatEng(Res[A].Fc, 'Hz')
+      else
+        FStr := 'f_0 = ' + FormatEng(Res[A].F0, 'Hz') + ', BW = ' + FormatEng(Res[A].BW, 'Hz');
+      SL.Add(Format('%-18s N_teori = %-7s  orden = %2d   %s', [ApproxNames[A], NStr, Res[A].Order, FStr]));
+      SL.Add(Format('%-18s opnået: %s dB ved pasbåndskant, %s dB ved stopbåndskant',
+        ['', FloatToStrDot(Res[A].AttFp, 3), FloatToStrDot(Res[A].AttFs, 2)]));
+    end;
+    SL.Add('');
+    SL.Add('Dæmpning er regnet relativt til maksimum i pasbåndet. f_c/f_0/BW er i');
+    SL.Add('programmets konvention (-3 dB for Butterworth/Bessel/Inv. Chebyshev,');
+    SL.Add('ripple-kant for Chebyshev I/Elliptic) og kan overføres direkte.');
+    if R.Response in [frBandPass, frBandStop] then
+      SL.Add('BP/BS: orden og N_teori er samlet orden (2 x LP-prototypens orden).');
+    SL.Add('Tip: E-serie-afrunding og tolerancer flytter kanterne. Læg et par dB');
+    SL.Add('ekstra i A_s eller vælg "Midt imellem", og kontrollér med Monte Carlo.');
+    Result := SL.Text;
+  finally
+    SL.Free;
+  end;
+end;
+
+procedure OrderReqToJSON(const R: TOrderReq; Obj: TJSONObject);
+begin
+  Obj.Add('apDB', R.ApDB);
+  Obj.Add('asDB', R.AsDB);
+  Obj.Add('fp', R.Fp);
+  Obj.Add('fs', R.Fs);
+  Obj.Add('fp1', R.Fp1);
+  Obj.Add('fp2', R.Fp2);
+  Obj.Add('fs1', R.Fs1);
+  Obj.Add('fs2', R.Fs2);
+  Obj.Add('margin', Ord(R.Margin));
+end;
+
+function OrderReqFromJSON(Obj: TJSONObject): TOrderReq;
+var
+  D: TOrderReq;
+begin
+  D := DefaultOrderReq;
+  Result := D;
+  if Obj = nil then Exit;
+  Result.ApDB := JSONGetFloat(Obj, 'apDB', D.ApDB);
+  Result.AsDB := JSONGetFloat(Obj, 'asDB', D.AsDB);
+  Result.Fp := JSONGetFloat(Obj, 'fp', D.Fp);
+  Result.Fs := JSONGetFloat(Obj, 'fs', D.Fs);
+  Result.Fp1 := JSONGetFloat(Obj, 'fp1', D.Fp1);
+  Result.Fp2 := JSONGetFloat(Obj, 'fp2', D.Fp2);
+  Result.Fs1 := JSONGetFloat(Obj, 'fs1', D.Fs1);
+  Result.Fs2 := JSONGetFloat(Obj, 'fs2', D.Fs2);
+  Result.Margin := TOrderMargin(EnsureRange(JSONGetInt(Obj, 'margin', Ord(D.Margin)), 0, Ord(High(TOrderMargin))));
 end;
 
 { ======================================================================== }

@@ -25,14 +25,20 @@ uses
 
 type
   TStatusEvent = procedure(const Msg: string) of object;
+  { Overførsel af data fra ét modul til et andet (fx Modul 7 -> Modul 1).
+    Afsenderen ejer Data; modtageren må kun læse den. Returnerer True hvis
+    målmodulet fandtes og tog imod data. }
+  TModuleSendEvent = function(const TargetID: string; Data: TJSONObject): Boolean of object;
 
   { ---------------------------------------------------------------------- }
   TEEModuleFrame = class(TPanel)
   private
     FOnStatus: TStatusEvent;
+    FOnSend: TModuleSendEvent;
   protected
     FGlobalSeries: TESeries;
     procedure Status(const Msg: string);
+    function SendToModule(const TargetID: string; Data: TJSONObject): Boolean;
   public
     constructor Create(AOwner: TComponent); override;
     function ModuleID: string; virtual;
@@ -48,7 +54,10 @@ type
     procedure BuildBOM(var L: TBOMList); virtual;
     procedure BuildCHeader(H: TCHeaderWriter); virtual;
     procedure SetGlobalESeries(S: TESeries); virtual;
+    { data fra et andet modul; standard: ignoreres (False) }
+    function ReceiveData(Data: TJSONObject): Boolean; virtual;
     property OnStatus: TStatusEvent read FOnStatus write FOnStatus;
+    property OnSend: TModuleSendEvent read FOnSend write FOnSend;
   end;
 
   { Indtastningsfelt med ingeniør-notation }
@@ -149,6 +158,16 @@ end;
 procedure TEEModuleFrame.Status(const Msg: string);
 begin
   if Assigned(FOnStatus) then FOnStatus(Msg);
+end;
+
+function TEEModuleFrame.SendToModule(const TargetID: string; Data: TJSONObject): Boolean;
+begin
+  Result := Assigned(FOnSend) and FOnSend(TargetID, Data);
+end;
+
+function TEEModuleFrame.ReceiveData(Data: TJSONObject): Boolean;
+begin
+  Result := False;
 end;
 
 function TEEModuleFrame.ModuleID: string;
