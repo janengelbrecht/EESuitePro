@@ -32,12 +32,13 @@
 unit uEngine_Mod1_FilterOpAmp;
 
 {$mode objfpc}{$H+}
+{$modeswitch nestedprocvars}
 
 interface
 
 uses
   Classes, SysUtils, Math, Types, uComplex, fpjson,
-  uCore_UnitParser, uCore_ESeries, uCore_DSP, uCore_Export;
+  uCore_UnitParser, uCore_ESeries, uCore_DSP, uCore_Export, uCore_WorstCase;
 
 type
   TFilterResponse = (frLowPass, frHighPass, frBandPass, frBandStop);
@@ -254,6 +255,22 @@ function ValidateRobustSpec(const S: TFilterSpec; out Msg: string): Boolean;
 function FilterVRef(const S: TFilterSpec): Double;
 function AnalyzeFilterRobust(const D: TFilterDesign): TFilterRobust;
 function FilterRobustText(const D: TFilterDesign; const R: TFilterRobust): string;
+
+{ ---- Fælles worst-case (Etape 15) ---- }
+type
+  TFilterWC = record
+    OK: Boolean;
+    Msg: string;
+    RefF: Double;
+    Vars: TWCVarArray;            { alle R og C (E-serie-værdier), FilterPartRef-navne }
+    Gain: TWCResult;              { |H| ved referencefrekvensen [dB] }
+    Fc: TWCResult;                { -3 dB-frekvens / centerfrekvens [Hz] }
+  end;
+
+{ worst-case over R- og C-tolerance + TK (T_min..T_max). Gain: alle hjørner op til
+  WCMaxFull dele; f_c: fortegnsmetoden (gitter på ~200 punkter, log-interpoleret). }
+function FilterWorstCase(const D: TFilterDesign; const S: TWCSettings): TFilterWC;
+function FilterWorstCaseText(const D: TFilterDesign; const W: TFilterWC; const S: TWCSettings): string;
 
 { ---- JSON ---- }
 procedure SpecToJSON(const S: TFilterSpec; Obj: TJSONObject);
@@ -4651,6 +4668,159 @@ begin
       SL.Add('');
       for i := 0 to High(R.Warnings) do SL.Add('! ' + R.Warnings[i]);
     end;
+    Result := SL.Text;
+  finally
+    SL.Free;
+  end;
+end;
+
+{ ======================================================================== }
+{                       Fælles worst-case (Etape 15)                        }
+{ ======================================================================== }
+
+function FilterWorstCase(const D: TFilterDesign; const S: TWCSettings): TFilterWC;
+var
+  W: TFilterWC;
+  MapSec, MapPart: array of Integer;
+  Base: array of TDoubleDynArray;
+  FG: TDoubleDynArray;
+  OAGs: TComplexArray;
+  OARef: Complex;
+  NF, Step, k, i, j: Integer;
+
+  procedure Fill(const X: TDoubleDynArray; out V: array of TDoubleDynArray);
+  var
+    q: Integer;
+  begin
+    for q := 0 to High(Base) do V[q] := Copy(Base[q]);
+    for q := 0 to High(X) do V[MapSec[q]][MapPart[q]] := X[q];
+  end;
+
+  function RefGain(const V: array of TDoubleDynArray): Complex;
+  var
+    q: Integer;
+  begin
+    Result := 1.0;
+    for q := 0 to High(D.Sections) do
+      Result := Result * SectionEvalMNA(D.Sections[q], V[q], cinit(0, TwoPi * W.RefF), OARef);
+  end;
+
+  function FGain(const X: TDoubleDynArray; TempC: Double): Double;
+  var
+    V: array of TDoubleDynArray;
+  begin
+    SetLength(V, Length(Base));
+    Fill(X, V);
+    Result := CMagDB(RefGain(V));
+  end;
+
+  function FFc(const X: TDoubleDynArray; TempC: Double): Double;
+  var
+    V: array of TDoubleDynArray;
+    M: TDoubleDynArray;
+    H: Complex;
+    q, p: Integer;
+  begin
+    SetLength(V, Length(Base));
+    Fill(X, V);
+    SetLength(M, NF);
+    for p := 0 to NF - 1 do
+    begin
+      H := 1.0;
+      for q := 0 to High(D.Sections) do
+        H := H * SectionEvalMNA(D.Sections[q], V[q], cinit(0, TwoPi * FG[p]), OAGs[p]);
+      M[p] := CMagDB(H);
+    end;
+    Result := MeasureCutoff(D.Spec, FG, M, CMagDB(RefGain(V)));
+  end;
+
+begin
+  W := Default(TFilterWC);
+  W.Vars := nil;
+  MapSec := nil;
+  MapPart := nil;
+  Result := W;
+  if not D.Valid then
+  begin
+    Result.Msg := 'Intet gyldigt design.';
+    Exit;
+  end;
+  SetLength(Base, Length(D.Sections));
+  for k := 0 to High(D.Sections) do
+  begin
+    Base[k] := SectionPartValues(D.Sections[k], False);
+    for i := 0 to High(D.Sections[k].Parts) do
+      if D.Sections[k].Parts[i].Kind in [pkR, pkC] then
+      begin
+        j := Length(MapSec);
+        SetLength(MapSec, j + 1);
+        SetLength(MapPart, j + 1);
+        MapSec[j] := k;
+        MapPart[j] := i;
+        if D.Sections[k].Parts[i].Kind = pkR then
+          WCAdd(W.Vars, WCRes(FilterPartRef(D, k, i), Base[k][i], S))
+        else
+          WCAdd(W.Vars, WCCap(FilterPartRef(D, k, i), Base[k][i], S));
+      end;
+  end;
+  if Length(W.Vars) = 0 then
+  begin
+    Result.Msg := 'Designet har ingen R eller C.';
+    Exit;
+  end;
+  W.RefF := ReferenceFreq(D.Spec);
+  OARef := OpAmpGainAt(cinit(0, TwoPi * W.RefF), D.Spec.GBW, D.Spec.AolDB, D.Spec.UseGBW);
+  Step := Max(1, Length(D.Freq) div 200);
+  NF := (Length(D.Freq) + Step - 1) div Step;
+  SetLength(FG, NF);
+  SetLength(OAGs, NF);
+  for i := 0 to NF - 1 do
+  begin
+    FG[i] := D.Freq[Min(i * Step, High(D.Freq))];
+    OAGs[i] := OpAmpGainAt(cinit(0, TwoPi * FG[i]), D.Spec.GBW, D.Spec.AolDB, D.Spec.UseGBW);
+  end;
+  W.Gain := WCAnalyze(W.Vars, S, @FGain);
+  if NF >= 2 then W.Fc := WCAnalyzeN(W.Vars, S, @FFc, 0);
+  W.OK := W.Gain.OK;
+  if not W.OK then W.Msg := W.Gain.Msg;
+  Result := W;
+end;
+
+function FilterWorstCaseText(const D: TFilterDesign; const W: TFilterWC; const S: TWCSettings): string;
+var
+  SL: TStringList;
+  FcName, Meth: string;
+begin
+  SL := TStringList.Create;
+  try
+    SL.Add('FÆLLES WORST-CASE');
+    SL.Add('=================');
+    SL.Add(WCSettingsSummary(S));
+    if not W.OK then
+    begin
+      SL.Add('Ingen analyse: ' + W.Msg);
+      Exit(SL.Text);
+    end;
+    if Length(W.Vars) <= WCMaxFull then Meth := 'gain: alle hjørner'
+    else Meth := 'gain: fortegnsmetoden';
+    SL.Add(Format('%d komponenter (%s; frekvens: fortegnsmetoden), op-amp som i designet.',
+      [Length(W.Vars), Meth]));
+    SL.Add(Format('Gain ved %s: nominel %s dB, worst-case %s ... %s dB  (mest %s)',
+      [FormatEng(W.RefF, 'Hz', 4), FloatToFixDot(W.Gain.Nom, 3), FloatToFixDot(W.Gain.Min, 3),
+       FloatToFixDot(W.Gain.Max, 3), WCDominantText(W.Vars, W.Gain)]));
+    if D.Spec.Response in [frLowPass, frHighPass] then FcName := '-3 dB-frekvens'
+    else FcName := 'Centerfrekvens';
+    if W.Fc.OK then
+    begin
+      SL.Add(Format('%s: nominel %s, worst-case %s  (%s)', [FcName, FormatEng(W.Fc.Nom, 'Hz', 5),
+        WCMinMaxText(W.Fc, 'Hz', 5), WCSpreadPct(W.Fc)]));
+      SL.Add('  Største bidrag: ' + WCContribText(W.Vars, W.Fc, 4));
+      if D.Spec.Approx in [faChebyshev, faElliptic] then
+        SL.Add('  Note: med rippel i pasbåndet kan -3 dB-punktet springe (ikke-monotont); ' +
+          'kør Monte Carlo som kontrol.');
+    end
+    else if W.Fc.Msg <> '' then
+      SL.Add(FcName + ': ' + W.Fc.Msg);
     Result := SL.Text;
   finally
     SL.Free;

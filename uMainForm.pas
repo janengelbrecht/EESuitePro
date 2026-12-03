@@ -609,7 +609,7 @@ end;
 procedure TMainForm.AboutClick(Sender: TObject);
 begin
   MessageDlg('Om ' + EESuiteAppName,
-    EESuiteAppName + ' ' + EESuiteVersion + ' (Etape 14 – fælles worst-case: min/typ/max)' + LineEnding +
+    EESuiteAppName + ' ' + EESuiteVersion + ' (Etape 15 – fælles worst-case i alle moduler)' + LineEnding +
     'Hardware, Analog, RF & PCB Engineering Suite' + LineEnding + LineEnding +
     'Free Pascal / Lazarus (LCL, FCL, TAChart) – ingen tredjepartspakker.' + LineEnding +
     'Moduler:' + LineEnding +
@@ -670,7 +670,7 @@ var
   F: TForm;
   Col: TPanel;
   G: TGroupBox;
-  edRT, edRTC, edCT, edCTC, edVT, edRefT, edRefTC, edTMin, edTMax: TEngEdit;
+  edRT, edRTC, edCT, edCTC, edLT, edLTC, edVT, edRefT, edRefTC, edTMin, edTMax: TEngEdit;
   lblErr: TLabel;
   BP: TPanel;
   bOK, bCancel, bDef: TButton;
@@ -682,6 +682,7 @@ var
   begin
     edRT.SetValue(X.RTolPct); edRTC.SetValue(X.RTCppm);
     edCT.SetValue(X.CTolPct); edCTC.SetValue(X.CTCppm);
+    edLT.SetValue(X.LTolPct); edLTC.SetValue(X.LTCppm);
     edVT.SetValue(X.VTolPct);
     edRefT.SetValue(X.RefTolPct); edRefTC.SetValue(X.RefTCppm);
     edTMin.SetValue(X.TMin); edTMax.SetValue(X.TMax);
@@ -706,7 +707,7 @@ begin
     F.BorderStyle := bsDialog;
     F.Position := poMainFormCenter;
     F.Width := Px(520);
-    F.Height := Px(560);
+    F.Height := Px(650);
     BP := TPanel.Create(F);
     BP.Parent := F;
     BP.Align := alBottom;
@@ -743,9 +744,12 @@ begin
     G := MakeGroup(Col, 'Modstande');
     edRT := Edit(G, 'Tolerance ±', '%');
     edRTC := Edit(G, 'TK ±', 'ppm/K');
-    G := MakeGroup(Col, 'Kondensatorer (timing og bus)');
+    G := MakeGroup(Col, 'Kondensatorer');
     edCT := Edit(G, 'Tolerance ±', '%');
     edCTC := Edit(G, 'TK ±', 'ppm/K');
+    G := MakeGroup(Col, 'Spoler');
+    edLT := Edit(G, 'Tolerance ±', '%');
+    edLTC := Edit(G, 'TK ±', 'ppm/K');
     G := MakeGroup(Col, 'Forsyning og referencer');
     edVT := Edit(G, 'Forsyning ±', '%');
     edRefT := Edit(G, 'Reference/tærskel ±', '%');
@@ -754,10 +758,10 @@ begin
     edTMin := Edit(G, 'T_min', '°C');
     edTMax := Edit(G, 'T_max', '°C');
     MakeInfoLabel(Col, 'Afvigelse ved T: d = tol + |TK|·|T - 25 °C|. Alle hjørner af ' +
-      'tolerancerne gennemregnes ved T_min, 25 °C og T_max. Bruges af spændingsdeleren ' +
-      '(Værktøjer), I²C (Modul 10), 555 og zener (Modul 9), NTC (Modul 8) og UVLO ' +
-      '(Modul 11). Felter med egen tolerance i et modul har forrang for tolerancen; ' +
-      'TK og temperatur kommer altid herfra.');
+      'tolerancerne gennemregnes ved T_min, 25 °C og T_max. Bruges af alle moduler og ' +
+      'Værktøjer (se manualens afsnit 1.4). Komponent-specifikke felter (fx zenerens ' +
+      'V_Z-tolerance) har forrang; moduler med egne tolerancefelter har afkrydsningen ' +
+      '"Brug fælles worst-case-indstillinger".');
     lblErr := MakeInfoLabel(Col, '');
     lblErr.Font.Color := clRed;
     Fill(FWC);
@@ -769,10 +773,11 @@ begin
           begin
             S.RTolPct := edRT.Value; S.RTCppm := edRTC.Value;
             S.CTolPct := edCT.Value; S.CTCppm := edCTC.Value;
+            S.LTolPct := edLT.Value; S.LTCppm := edLTC.Value;
             S.VTolPct := edVT.Value;
             S.RefTolPct := edRefT.Value; S.RefTCppm := edRefTC.Value;
             S.TMin := edTMin.Value; S.TMax := edTMax.Value;
-            if not (edRT.Valid and edRTC.Valid and edCT.Valid and edCTC.Valid and edVT.Valid and
+            if not (edRT.Valid and edRTC.Valid and edCT.Valid and edCTC.Valid and edLT.Valid and edLTC.Valid and edVT.Valid and
               edRefT.Valid and edRefTC.Valid and edTMin.Valid and edTMax.Valid) then
               lblErr.Caption := 'Et felt indeholder et ugyldigt tal (markeret med rødt).'
             else if ValidateWCSettings(S, Msg) then

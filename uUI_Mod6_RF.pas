@@ -21,7 +21,7 @@ uses
   Classes, SysUtils, Math, Types, Controls, StdCtrls, ExtCtrls, ComCtrls, Graphics,
   Forms, Grids, Spin, fpjson,
   TAGraph, TASeries, TATypes, TACustomSource, TASources,
-  uCore_UnitParser, uCore_ESeries, uCore_Export, uUI_ModuleBase,
+  uCore_UnitParser, uCore_ESeries, uCore_Export, uCore_WorstCase, uUI_ModuleBase,
   uEngine_Mod6_Match, uEngine_Mod6_Link;
 
 type
@@ -95,6 +95,7 @@ type
     procedure SaveState(Obj: TJSONObject); override;
     procedure LoadState(Obj: TJSONObject); override;
     procedure ResetToDefaults; override;
+    procedure SetGlobalWorstCase(const S: TWCSettings); override;
     procedure BuildSpice(N: TSpiceNetlist); override;
     procedure BuildBOM(var L: TBOMList); override;
     procedure BuildCHeader(H: TCHeaderWriter); override;
@@ -715,6 +716,8 @@ var
   R: TMatchResult;
   k, n: Integer;
   S, Pos: string;
+  WV: TWCVarArray;
+  WG, WR: TWCResult;
   Y: array of Double;
 begin
   GridClear(gridM);
@@ -799,6 +802,14 @@ begin
     DB(-R.GT0E) + '  E-serie']);
   GridRow(gridM, ['Returtab ved f0, E-serie', DB(R.RL0E) + Format('   (VSWR %s)',
     [Num(R.VSWR0E, 4)])]);
+  { fælles worst-case: E-serie-L og -C med L-/C-tolerance + TK }
+  MatchWorstCase(I, R, FGlobalWC, WV, WG, WR);
+  if WG.OK then
+    GridRow(gridM, ['Worst-case indsætningstab ved f0', DB(-WG.Max) + ' … ' + DB(-WG.Min) +
+      '  (mest ' + WCDominantText(WV, WG) + ')']);
+  if WR.OK then
+    GridRow(gridM, ['Worst-case returtab ved f0 (dårligst)', DB(WR.Min) +
+      '  (mest ' + WCDominantText(WV, WR) + ')']);
   if not IsNan(R.FPeakE) then
     GridRow(gridM, ['Bedste tilpasning med E-serie', Format('ved %s (%s %% fra f0)',
       [Eng(R.FPeakE, 'Hz'), FormatFloat('+0.0;-0.0', 100 * (R.FPeakE / I.F0 - 1))])]);
@@ -1418,6 +1429,19 @@ begin
   end;
   UpdateVisibility;
   Recalculate;
+end;
+
+procedure TMod6Frame.SetGlobalWorstCase(const S: TWCSettings);
+var
+  WCChanged: Boolean;
+begin
+  WCChanged := not CompareMem(@S, @FGlobalWC, SizeOf(TWCSettings));
+  inherited SetGlobalWorstCase(S);
+  if WCChanged and (FTimer <> nil) then
+  begin
+    FTimer.Enabled := False;
+    FTimer.Enabled := True;
+  end;
 end;
 
 end.

@@ -59,6 +59,7 @@ type
     cbCChg, cbCMeth, cbCSer: TComboBox;
     edCK, edCI, edCVin, edCVbat, edCRth, edCTa, edCR25, edCBeta, edCVst, edCVsp, edCVref, edCVoh,
       edCIh, edCR1, edCRtol, edCVtol, edCItol: TEngEdit;
+    chkUGlobal, chkCGlobal: TCheckBox;
     edCT, edCKj: array[0..3] of TEngEdit;
     gridC: TStringGrid;
     chC, chCU: TChart;
@@ -557,12 +558,15 @@ begin
   G := MakeGroup(SB, 'Kondensator (C1101)');
   cbUType := MakeCombo(G, 'Type', CapTypeItems, 2, @InputChanged);
   edUEsr := MakeEngEdit(G, 'ESR', 'Ω', D.ESR, @InputChanged);
+  chkUGlobal := MakeCheck(G, 'Brug fælles worst-case-indstillinger', True, @InputChanged);
   edUTol := MakeEngEdit(G, 'Tolerance (minus)', '%', D.TolPct, @InputChanged);
   edUCuser := MakeEngEdit(G, 'Valgt C (0 = anbefalet)', 'F', D.CUser, @InputChanged);
   cbUSer := MakeCombo(G, 'E-serie for C', ESeriesItems(False), Ord(D.Series), @InputChanged);
-  MakeInfoLabel(G, 'Valg af type sætter typisk ESR. Superkondensatorer: brug den ' +
+  MakeInfoLabel(G, 'Fælles indstillinger: minus-tolerance = C-tolerance + |TK|·ΔT_max (Ctrl+W). ' +
+    'Valg af type sætter typisk ESR. Superkondensatorer: brug den ' +
     'ESR, der gælder for pulsens længde (DC-ESR), og husk lækstrømmen i hvilestrømmen.');
   Reg('u_type', cbUType); Reg('u_esr', edUEsr); Reg('u_tol', edUTol); Reg('u_cuser', edUCuser);
+  Reg('u_wcg', chkUGlobal);
   Reg('u_ser', cbUSer);
   MakeButton(SB, 'Nulstil modul', @ResetClick);
 
@@ -634,14 +638,16 @@ begin
   edCVoh := MakeEngEdit(G, 'Komparatorens V_OH', 'V', D.VOH, @InputChanged);
   edCR1 := MakeEngEdit(G, 'R1 (øverste, komparator)', 'Ω', D.R1Target, @InputChanged);
   edCIh := MakeEngEdit(G, 'Hysterese-strøm I_hys', 'A', D.IHyst, @InputChanged);
+  chkCGlobal := MakeCheck(G, 'Brug fælles worst-case-indstillinger', True, @InputChanged);
   edCRtol := MakeEngEdit(G, 'Modstandstolerance', '%', D.RTolPct, @InputChanged);
   edCVtol := MakeEngEdit(G, 'V_ref-tolerance', '%', D.VRefTolPct, @InputChanged);
   edCItol := MakeEngEdit(G, 'I_hys-tolerance', '%', D.IHystTolPct, @InputChanged);
   cbCSer := MakeCombo(G, 'E-serie (alle R)', ESeriesItems(False), Ord(D.RSeries), @InputChanged);
   Reg('c_meth', cbCMeth); Reg('c_vst', edCVst); Reg('c_vsp', edCVsp); Reg('c_vref', edCVref);
   Reg('c_voh', edCVoh); Reg('c_r1', edCR1); Reg('c_ih', edCIh); Reg('c_rtol', edCRtol);
-  Reg('c_vtol', edCVtol); Reg('c_itol', edCItol); Reg('c_ser', cbCSer);
-  MakeInfoLabel(G, 'Worst-case: tolerancerne her + fælles TK for R og V_ref over ' +
+  Reg('c_vtol', edCVtol); Reg('c_itol', edCItol); Reg('c_ser', cbCSer); Reg('c_wcg', chkCGlobal);
+  MakeInfoLabel(G, 'Fælles indstillinger: R- og V_ref-tolerance fra Ctrl+W (I_hys-tolerancen er ' +
+    'altid egen). Worst-case: tolerancerne her + fælles TK for R og V_ref over ' +
     'omgivelsestemperaturen (værktøjslinjen "Worst-case...").');
   MakeButton(SB, 'Nulstil modul', @ResetClick);
 
@@ -685,6 +691,9 @@ begin
   edCR1.Enabled := Comp;
   edCIh.Enabled := not Comp;
   edCItol.Enabled := not Comp;
+  edUTol.Enabled := not chkUGlobal.Checked;
+  edCRtol.Enabled := not chkCGlobal.Checked;
+  edCVtol.Enabled := not chkCGlobal.Checked;
   edCK.Enabled := cbCChg.ItemIndex = Ord(ckCustom);
   Sw := cbPReg.ItemIndex = Ord(rkSwitch);
   edPEff.Enabled := Sw;
@@ -695,7 +704,8 @@ end;
 procedure TMod11Frame.InputChanged(Sender: TObject);
 begin
   if FUpdating then Exit;
-  if (Sender = cbCMeth) or (Sender = cbPReg) or (Sender = cbCChg) then UpdateVisibility;
+  if (Sender = cbCMeth) or (Sender = cbPReg) or (Sender = cbCChg) or (Sender = chkUGlobal) or
+    (Sender = chkCGlobal) then UpdateVisibility;
   if Sender = cbUType then
   begin
     FUpdating := True;
@@ -843,6 +853,16 @@ var
 begin
   GridClear(gridU);
   sUV.Clear; sUVNo.Clear; sUBo.Clear; sUI.Clear; sUINo.Clear;
+  if chkUGlobal.Checked then
+  begin
+    { fælles worst-case: C-tolerance + |TK|·ΔT_max som minus-tolerance }
+    FUpdating := True;
+    try
+      edUTol.SetValue(FGlobalWC.CTolPct + Abs(FGlobalWC.CTCppm) * 1e-4 * WCMaxDT(FGlobalWC));
+    finally
+      FUpdating := False;
+    end;
+  end;
   I := DefaultPulse;
   I.VOC := edUVoc.Value; I.RInt := edURint.Value; I.IBase := edUIbase.Value;
   I.IPeak := edUIpk.Value; I.TPulse := edUTp.Value; I.Period := edUPer.Value;
@@ -894,13 +914,24 @@ end;
 
 procedure TMod11Frame.CalcCharge;
 var
-  I: TChargeInput;
-  R: TChargeResult;
+  I, IW: TChargeInput;
+  R, RW: TChargeResult;
   k: Integer;
-  V0, V1, Vs, Vp: Double;
+  V0, V1, Vs, Vp, Dw: Double;
 begin
   GridClear(gridC);
   sCK.Clear; sCThr.Clear; sCPts.Clear; sCUp.Clear; sCDown.Clear;
+  if chkCGlobal.Checked then
+  begin
+    { fælles worst-case: modstands- og referencetolerance (TK lægges til i motoren) }
+    FUpdating := True;
+    try
+      edCRtol.SetValue(FGlobalWC.RTolPct);
+      edCVtol.SetValue(FGlobalWC.RefTolPct);
+    finally
+      FUpdating := False;
+    end;
+  end;
   I := DefaultCharge;
   I.Charger := TChargerKind(EnsureRange(cbCChg.ItemIndex, 0, Ord(High(TChargerKind))));
   I.K := edCK.Value; I.ICharge := edCI.Value; I.VIn := edCVin.Value; I.VBatLow := edCVbat.Value;
@@ -928,9 +959,21 @@ begin
   GridRow(gridC, ['R1101 = R_prog (beregnet / ' + ESeriesNames[I.RSeries] + ', næste op)',
     Eng(R.RProgIdeal, 'Ω') + ' / ' + Eng(R.RProg, 'Ω')]);
   GridRow(gridC, ['Faktisk ladestrøm', Eng(R.IActual, 'A')]);
+  { fælles worst-case: R_prog med R-tolerance + TK (I = K/R_prog; IC'ens K-tolerance ikke med) }
+  Dw := FGlobalWC.RTolPct / 100 + Abs(FGlobalWC.RTCppm) * 1e-6 * WCMaxDT(FGlobalWC);
+  if (Dw < 1) and (R.IActual > 0) then
+    GridRow(gridC, ['Worst-case ladestrøm (kun R_prog)', Eng(R.IActual / (1 + Dw), 'A') + ' … ' +
+      Eng(R.IActual / (1 - Dw), 'A')]);
   GridRow(gridC, ['LadeIC: effekt / T_J ved CC-start', Eng(R.PCharger, 'W') + ' / ' +
     F2(R.TJCharger, '0.0') + ' °C' + OkTxt(R.TJCharger <= 125, '  OK',
     '  FOR VARM (IC''en regulerer strømmen ned)')]);
+  IW := I;
+  IW.TAmb := FGlobalWC.TMax;
+  RW := AnalyzeCharge(IW);
+  if RW.OK then
+    GridRow(gridC, [Format('Worst-case T_J ved T_A = %s °C', [F2(FGlobalWC.TMax, '0.#')]),
+      F2(RW.TJCharger, '0.0') + ' °C' + OkTxt(RW.TJCharger <= 125, '  OK',
+      '  FOR VARM (IC''en regulerer strømmen ned)')]);
   if R.NTCOK then
   begin
     GridRow(gridC, ['R1102 = R_T1 (V_ref → TS) beregnet / valgt', Eng(R.RT1Ideal, 'Ω') + ' / ' +
@@ -1257,6 +1300,9 @@ begin
       btnPDel.Enabled := gridP.RowCount > 2;
     end;
     FPages.ActivePageIndex := EnsureRange(JSONGetInt(Obj, 'page', 0), 0, FPages.PageCount - 1);
+    { projekter fra før Etape 15 beholder deres egne tolerancer }
+    if (Obj.Find('u_wcg') = nil) and (Obj.Find('u_tol') <> nil) then chkUGlobal.Checked := False;
+    if (Obj.Find('c_wcg') = nil) and (Obj.Find('c_rtol') <> nil) then chkCGlobal.Checked := False;
   finally
     FUpdating := False;
   end;
@@ -1302,6 +1348,8 @@ begin
     edCR1.SetValue(C.R1Target); edCRtol.SetValue(C.RTolPct); edCVtol.SetValue(C.VRefTolPct);
     edCItol.SetValue(C.IHystTolPct);
     cbCSer.ItemIndex := Ser(C.RSeries);
+    chkUGlobal.Checked := True;
+    chkCGlobal.Checked := True;
   finally
     FUpdating := False;
   end;

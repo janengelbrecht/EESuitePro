@@ -22,7 +22,7 @@ uses
   Classes, SysUtils, Math, Types, Controls, StdCtrls, ExtCtrls, ComCtrls, Graphics,
   Forms, Grids, Spin, Dialogs, fpjson, uComplex,
   TAGraph, TASeries, TATypes,
-  uCore_UnitParser, uCore_ESeries, uCore_DSP, uCore_Export,
+  uCore_UnitParser, uCore_ESeries, uCore_DSP, uCore_Export, uCore_WorstCase,
   uEngine_Mod1_FilterOpAmp, uUI_ModuleBase;
 
 type
@@ -68,6 +68,8 @@ type
     chNoise: TChart;
     sNTot, sNR, sNEn, sNIn: TLineSeries;
     FRobust: TFilterRobust;
+    FWC: TFilterWC;
+    chkMCGlobal: TCheckBox;
     gridSections, gridParts: TStringGrid;
     memoReport: TMemo;
     FTimer: TTimer;
@@ -104,6 +106,7 @@ type
     procedure UpdateGrids;
     procedure UpdateRobust;
     procedure RunMCClick(Sender: TObject);
+    procedure SyncMCTol;
     procedure CalcClick(Sender: TObject);
     procedure ResetClick(Sender: TObject);
     { op-amp }
@@ -123,6 +126,7 @@ type
     procedure SaveState(Obj: TJSONObject); override;
     procedure LoadState(Obj: TJSONObject); override;
     procedure ResetToDefaults; override;
+    procedure SetGlobalWorstCase(const S: TWCSettings); override;
     procedure BuildSpice(N: TSpiceNetlist); override;
     procedure BuildBOM(var L: TBOMList); override;
     procedure BuildCHeader(H: TCHeaderWriter); override;
@@ -397,6 +401,9 @@ begin
     'og kilden ved indgangen kortsluttet. Kontrolleret mod ngspice .noise.');
 
   G := MakeGroup(FCol, 'Monte Carlo toleranceanalyse');
+  chkMCGlobal := MakeCheck(G, 'Brug fælles worst-case-indstillinger', True, @InputChanged);
+  MakeInfoLabel(G, 'Afkrydset: tolerancen = fælles tolerance + |TK|·ΔT_max (Ctrl+W). ' +
+    'Den deterministiske worst-case for gain og f_c står altid i rapporten.');
   edRTol := MakeEngEdit(G, 'R-tolerance', '%', D.RTolPct, @InputChanged);
   edCTol := MakeEngEdit(G, 'C-tolerance', '%', D.CTolPct, @InputChanged);
   seMCIter := MakeSpin(G, 'Iterationer', 10, 5000, D.MCIterations, nil);
@@ -615,6 +622,7 @@ var
 begin
   Result := False;
   Msg := '';
+  SyncMCTol;
   Eds := [edFc, edF0, edBW, edRipple, edStop, edGain, edC, edR, edGBW, edAol, edSR, edVpk,
     edRTol, edCTol, edFStart, edFStop, edFs, edVPos, edVNeg, edVRefOwn, edOHLo, edOHHi,
     edCMLo, edCMHi, edEn, edIn, edFcEn, edFcIn, edTemp, edNF1, edNF2, edRBias, edFLow];
@@ -1096,6 +1104,23 @@ begin
   Recalculate(False);
 end;
 
+procedure TMod1Frame.SyncMCTol;
+var
+  Old: Boolean;
+begin
+  edRTol.Enabled := not chkMCGlobal.Checked;
+  edCTol.Enabled := not chkMCGlobal.Checked;
+  if not chkMCGlobal.Checked then Exit;
+  Old := FUpdating;
+  FUpdating := True;
+  try
+    edRTol.SetValue(FGlobalWC.RTolPct + Abs(FGlobalWC.RTCppm) * 1e-4 * WCMaxDT(FGlobalWC));
+    edCTol.SetValue(FGlobalWC.CTolPct + Abs(FGlobalWC.CTCppm) * 1e-4 * WCMaxDT(FGlobalWC));
+  finally
+    FUpdating := Old;
+  end;
+end;
+
 procedure TMod1Frame.CalcClick(Sender: TObject);
 begin
   Recalculate(False);
@@ -1121,6 +1146,7 @@ begin
   WriteOrderReq(DefaultOrderReq);
   FUpdating := True;
   chkMask.Checked := True;
+  chkMCGlobal.Checked := True;
   FUpdating := False;
   chkAutoRange.Checked := True;
   cbApp.ItemIndex := 0;
@@ -1170,12 +1196,15 @@ begin
     UpdateGrids;
     FRobust := AnalyzeFilterRobust(FDesign);
     UpdateRobust;
+    FWC := FilterWorstCase(FDesign, FGlobalWC);
     if FOrderValid then
       memoReport.Text := FilterSummaryText(FDesign) + LineEnding +
+        FilterWorstCaseText(FDesign, FWC, FGlobalWC) + LineEnding +
         FilterRobustText(FDesign, FRobust) + LineEnding +
         OrderReportText(FOrderReq, FOrderRes)
     else
       memoReport.Text := FilterSummaryText(FDesign) + LineEnding +
+        FilterWorstCaseText(FDesign, FWC, FGlobalWC) + LineEnding +
         FilterRobustText(FDesign, FRobust);
     if WithMC then
       Status(Format('Modul 1: Monte Carlo færdig – gain σ = %s dB, f σ = %s %%',
@@ -1601,6 +1630,7 @@ begin
   SpecToJSON(S, F);
   F.Add('autoRange', chkAutoRange.Checked);
   F.Add('showMC', chkShowMC.Checked);
+  F.Add('mcGlobalWC', chkMCGlobal.Checked);
   Obj.Add('filter', F);
   if not ReadOrderReq(K, Msg) then K := FOrderReq;
   KObj := TJSONObject.Create;
@@ -1640,6 +1670,7 @@ begin
     FUpdating := True;
     chkAutoRange.Checked := JSONGetBool(F, 'autoRange', True);
     chkShowMC.Checked := JSONGetBool(F, 'showMC', True);
+    chkMCGlobal.Checked := JSONGetBool(F, 'mcGlobalWC', False);
     FUpdating := False;
   end;
   OA := JSONGetObject(Obj, 'opamp');
@@ -1659,6 +1690,19 @@ begin
   end;
   UpdateVisibility;
   Recalculate(False);
+end;
+
+procedure TMod1Frame.SetGlobalWorstCase(const S: TWCSettings);
+var
+  WCChanged: Boolean;
+begin
+  WCChanged := not CompareMem(@S, @FGlobalWC, SizeOf(TWCSettings));
+  inherited SetGlobalWorstCase(S);
+  if WCChanged and (FTimer <> nil) then
+  begin
+    FTimer.Enabled := False;
+    FTimer.Enabled := True;
+  end;
 end;
 
 end.

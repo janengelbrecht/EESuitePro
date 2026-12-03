@@ -64,11 +64,12 @@
 unit uEngine_Mod4_EMC;
 
 {$mode objfpc}{$H+}
+{$modeswitch nestedprocvars}
 
 interface
 
 uses
-  SysUtils, Math, Types, uComplex, uEngine_Mod2_PCBSI;
+  SysUtils, Math, Types, uComplex, uEngine_Mod2_PCBSI, uCore_WorstCase;
 
 type
   { ---------- knæfrekvens / spektrum ---------- }
@@ -261,6 +262,13 @@ function DefaultBead: TBeadInput;
 function AnalyzeBead(const I: TBeadInput): TBeadResult;
 function DefaultChoke: TChokeInput;
 function AnalyzeChoke(const I: TChokeInput): TChokeResult;
+{ fælles worst-case (Etape 15). Perle: shunt-C (C-tolerance) og perlens impedans (Z_100 og
+  Z_max skaleret med L-tolerancen) -> LC-resonans og største forstærkning.
+  Drossel: A_L (L-tolerance) og C_w (C-tolerance) -> L, SRF og mætningsmargin. }
+procedure BeadWorstCase(const I: TBeadInput; const S: TWCSettings; out Vars: TWCVarArray;
+  out WF, WPk: TWCResult);
+procedure ChokeWorstCase(const I: TChokeInput; const S: TWCSettings; out Vars: TWCVarArray;
+  out WL, WSRF, WMargin: TWCResult);
 
 function LogSpace(A, B: Double; N: Integer): TDoubleDynArray;
 function DBuV(EVperM: Double): Double;
@@ -1038,6 +1046,95 @@ begin
     Result.IL[k] := 20 * Log10(cmod(1 + Z / (I.Zs + I.Zl)));
   end;
   Result.OK := True;
+end;
+
+{ ======================================================================== }
+{                       Fælles worst-case (Etape 15)                        }
+{ ======================================================================== }
+
+procedure BeadWorstCase(const I: TBeadInput; const S: TWCSettings; out Vars: TWCVarArray;
+  out WF, WPk: TWCResult);
+
+  { X = (k_Z, C_shunt) }
+  function Eval(const X: TDoubleDynArray; Which: Integer): Double;
+  var
+    J: TBeadInput;
+    R: TBeadResult;
+  begin
+    J := I;
+    J.Z100 := I.Z100 * X[0];
+    J.ZMax := I.ZMax * X[0];
+    J.CShunt := X[1];
+    R := AnalyzeBead(J);
+    if not R.OK then Exit(NaN);
+    if Which = 0 then Result := R.FRes else Result := R.PeakGainDB;
+  end;
+
+  function FF(const X: TDoubleDynArray; TempC: Double): Double;
+  begin
+    Result := Eval(X, 0);
+  end;
+
+  function FP(const X: TDoubleDynArray; TempC: Double): Double;
+  begin
+    Result := Eval(X, 1);
+  end;
+
+begin
+  Vars := nil;
+  WF := Default(TWCResult);
+  WPk := Default(TWCResult);
+  if IsNan(I.CShunt) or (I.CShunt <= 0) then Exit;
+  WCAdd(Vars, WCInd('Perle (Z)', 1, S));
+  WCAdd(Vars, WCCap('C_shunt', I.CShunt, S));
+  WF := WCAnalyze(Vars, S, @FF);
+  WPk := WCAnalyze(Vars, S, @FP);
+end;
+
+procedure ChokeWorstCase(const I: TChokeInput; const S: TWCSettings; out Vars: TWCVarArray;
+  out WL, WSRF, WMargin: TWCResult);
+
+  { X = (A_L, C_w) }
+  function Eval(const X: TDoubleDynArray; Which: Integer): Double;
+  var
+    J: TChokeInput;
+    R: TChokeResult;
+  begin
+    J := I;
+    J.AL := X[0];
+    J.Cw := X[1];
+    R := AnalyzeChoke(J);
+    if not R.OK then Exit(NaN);
+    case Which of
+      0: Result := R.L;
+      1: Result := R.SRF;
+    else
+      Result := R.Margin;
+    end;
+  end;
+
+  function FL(const X: TDoubleDynArray; TempC: Double): Double;
+  begin
+    Result := Eval(X, 0);
+  end;
+
+  function FS(const X: TDoubleDynArray; TempC: Double): Double;
+  begin
+    Result := Eval(X, 1);
+  end;
+
+  function FM(const X: TDoubleDynArray; TempC: Double): Double;
+  begin
+    Result := Eval(X, 2);
+  end;
+
+begin
+  Vars := nil;
+  WCAdd(Vars, WCInd('A_L', I.AL, S));
+  WCAdd(Vars, WCCap('C_w', I.Cw, S));
+  WL := WCAnalyze(Vars, S, @FL);
+  WSRF := WCAnalyze(Vars, S, @FS);
+  WMargin := WCAnalyze(Vars, S, @FM);
 end;
 
 end.

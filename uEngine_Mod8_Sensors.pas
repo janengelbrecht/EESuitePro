@@ -323,6 +323,12 @@ procedure TCRange(T: TTCType; out Lo, Hi: Double);
 
 function DefaultLoop: TLoopInput;
 function AnalyzeLoop(const I: TLoopInput): TLoopResult;
+{ fælles worst-case (Etape 15). Bro: nul-ubalance [mV/V] ved ε = 0 fra de faste
+  kompletteringsmodstande (R-tolerance + TK). Sløjfe: compliance-margin og ADC-spænding ved
+  I_fejl med shunt (R), V_s,min (forsyningstolerance) og kablets kobber ved T_min..T_max. }
+function BridgeWorstCase(const I: TBridgeInput; const S: TWCSettings; out Vars: TWCVarArray): TWCResult;
+procedure LoopWorstCase(const I: TLoopInput; const R: TLoopResult; const S: TWCSettings;
+  out Vars: TWCVarArray; out WMargin, WVFault: TWCResult);
 
 function DefaultNoise: TNoiseInput;
 function AnalyzeNoise(const I: TNoiseInput): TNoiseResult;
@@ -1624,6 +1630,102 @@ begin
   end;
   W.OK := True;
   Result := W;
+end;
+
+{ ======================================================================== }
+{                       Fælles worst-case (Etape 15)                        }
+{ ======================================================================== }
+
+function BridgeWorstCase(const I: TBridgeInput; const S: TWCSettings; out Vars: TWCVarArray): TWCResult;
+var
+  Arms: array[0..3] of Boolean;   { True = fast kompletteringsmodstand }
+  k: Integer;
+
+  { X = de faste armes modstande (R0 nominelt); resultat: nul-ubalance [mV/V] ved ε = 0 }
+  function F(const X: TDoubleDynArray; TempC: Double): Double;
+  var
+    R: array[0..3] of Double;
+    RS, VB: Double;
+    q, j: Integer;
+  begin
+    BridgeArms(I, 0, True, R[0], R[1], R[2], R[3], RS);
+    j := 0;
+    for q := 0 to 3 do
+      if Arms[q] then
+      begin
+        R[q] := R[q] - I.R0 + X[j];
+        Inc(j);
+      end;
+    Result := 1e3 * BridgeV(1, R[0], R[1], R[2], R[3], RS, VB);
+  end;
+
+begin
+  Vars := nil;
+  Result := Default(TWCResult);
+  for k := 0 to 3 do Arms[k] := False;
+  case I.Config of
+    bcQuarter:
+      begin
+        Arms[0] := True; Arms[2] := True; Arms[3] := True;
+      end;
+    bcHalf:
+      begin
+        Arms[2] := True; Arms[3] := True;
+      end;
+  end;
+  for k := 0 to 3 do
+    if Arms[k] then WCAdd(Vars, WCRes(Format('R%d', [k + 1]), I.R0, S));
+  if Length(Vars) = 0 then
+  begin
+    Result.Msg := 'Fuld bro: ingen faste kompletteringsmodstande.';
+    Exit;
+  end;
+  if not ((I.R0 > 0) and (I.RLead >= 0)) then
+  begin
+    Result.Msg := 'Ugyldige brodata.';
+    Exit;
+  end;
+  Result := WCAnalyze(Vars, S, @F);
+end;
+
+procedure LoopWorstCase(const I: TLoopInput; const R: TLoopResult; const S: TWCSettings;
+  out Vars: TWCVarArray; out WMargin, WVFault: TWCResult);
+
+  { X = (R_shunt, V_s,min); kablets kobber ved T (R/m angivet ved 20 °C) }
+  function Eval(const X: TDoubleDynArray; TempC: Double; Which: Integer): Double;
+  var
+    J: TLoopInput;
+    RR: TLoopResult;
+  begin
+    J := I;
+    J.RShuntUser := X[0];
+    J.VSupMin := X[1];
+    if J.VSupMax < J.VSupMin then J.VSupMax := J.VSupMin;
+    J.ROhmPerM := I.ROhmPerM * (1 + 0.00393 * (TempC - 20));
+    RR := AnalyzeLoop(J);
+    if not (RR.RShunt > 0) then Exit(NaN);
+    if Which = 0 then Result := RR.ComplianceMargin else Result := RR.VFault;
+  end;
+
+  function FM(const X: TDoubleDynArray; TempC: Double): Double;
+  begin
+    Result := Eval(X, TempC, 0);
+  end;
+
+  function FV(const X: TDoubleDynArray; TempC: Double): Double;
+  begin
+    Result := Eval(X, TempC, 1);
+  end;
+
+begin
+  Vars := nil;
+  WMargin := Default(TWCResult);
+  WVFault := Default(TWCResult);
+  if not (R.RShunt > 0) then Exit;
+  WCAdd(Vars, WCRes('R_shunt', R.RShunt, S));
+  WCAdd(Vars, WCSupply('V_s,min', I.VSupMin, S));
+  WMargin := WCAnalyze(Vars, S, @FM);
+  WVFault := WCAnalyze(Vars, S, @FV);
 end;
 
 end.

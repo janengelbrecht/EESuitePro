@@ -20,7 +20,7 @@ uses
   Classes, SysUtils, Math, Types, Controls, StdCtrls, ExtCtrls, ComCtrls, Graphics,
   Forms, Grids, Spin, fpjson,
   TAGraph, TASeries, TATypes,
-  uCore_UnitParser, uCore_ESeries, uCore_Export, uUI_ModuleBase,
+  uCore_UnitParser, uCore_ESeries, uCore_Export, uCore_WorstCase, uUI_ModuleBase,
   uEngine_Mod1_FilterOpAmp, uEngine_Mod7_MixedSignal;
 
 type
@@ -65,6 +65,7 @@ type
     edRV, edRInit, edRTC, edRTMin, edRTMax, edRTCal, edRLT, edRHours, edRHyst, edRPSRR,
       edRDVs: TEngEdit;
     chkRCal: TCheckBox;
+    chkRGlobal: TCheckBox;
     gridR: TStringGrid;
     chR: TChart;
     sRWC, sRRSS, sRWCn, sRRSSn: TLineSeries;
@@ -112,6 +113,7 @@ type
     procedure SaveState(Obj: TJSONObject); override;
     procedure LoadState(Obj: TJSONObject); override;
     procedure ResetToDefaults; override;
+    procedure SetGlobalWorstCase(const S: TWCSettings); override;
     procedure BuildSpice(N: TSpiceNetlist); override;
     procedure BuildBOM(var L: TBOMList); override;
     procedure BuildCHeader(H: TCHeaderWriter); override;
@@ -623,6 +625,7 @@ begin
   spRBits := MakeSpin(G, 'ADC-opløsning N [bit]', 4, 32, D.Bits, @InputChanged);
   Reg('r_v', edRV); Reg('r_bits', spRBits);
   G := MakeGroup(SB, 'Fejlkilder (datablad)');
+  chkRGlobal := MakeCheck(G, 'Brug fælles worst-case-indstillinger', True, @InputChanged);
   edRInit := MakeEngEdit(G, 'Initial tolerance', '%', D.InitialPct, @InputChanged);
   chkRCal := MakeCheck(G, 'Initialfejl kalibreres ud', D.CalInitial, @InputChanged);
   edRTC := MakeEngEdit(G, 'TC [ppm/°C]', '', D.TCppm, @InputChanged);
@@ -634,11 +637,13 @@ begin
   edRHyst := MakeEngEdit(G, 'Termisk hysterese', 'ppm', D.HystPpm, @InputChanged);
   edRPSRR := MakeEngEdit(G, 'PSRR (line regulation)', 'dB', D.PSRRdB, @InputChanged);
   edRDVs := MakeEngEdit(G, 'Forsyningsændring ΔV_s', 'V', D.DeltaVSupply, @InputChanged);
-  MakeInfoLabel(G, 'TC efter box-metoden: fejl = TC·max|T - T_kal|. Langtidsdrift angives ' +
+  MakeInfoLabel(G, 'Fælles indstillinger (Ctrl+W): initial tolerance = ref.-tolerance, TC = ref.-TK, ' +
+    'T_min/T_max = temperaturområdet. Fjern fluebenet for egne datablad-værdier. ' +
+    'TC efter box-metoden: fejl = TC·max|T - T_kal|. Langtidsdrift angives ' +
     'i ppm/√1000 h og skaleres med sqrt(t/1000 h). 8760 h = 1 år.');
   Reg('r_init', edRInit); Reg('r_cal', chkRCal); Reg('r_tc', edRTC); Reg('r_tmin', edRTMin);
   Reg('r_tmax', edRTMax); Reg('r_tcal', edRTCal); Reg('r_lt', edRLT); Reg('r_h', edRHours);
-  Reg('r_hyst', edRHyst); Reg('r_psrr', edRPSRR); Reg('r_dvs', edRDVs);
+  Reg('r_hyst', edRHyst); Reg('r_psrr', edRPSRR); Reg('r_dvs', edRDVs); Reg('r_wcg', chkRGlobal);
   MakeButton(SB, 'Nulstil modul', @ResetClick);
 
   Right := RightPanel(Tab);
@@ -698,7 +703,10 @@ end;
 
 procedure TMod7Frame.UpdateVisibility;
 begin
-  edRInit.Enabled := not chkRCal.Checked;
+  edRInit.Enabled := not (chkRCal.Checked or chkRGlobal.Checked);
+  edRTC.Enabled := not chkRGlobal.Checked;
+  edRTMin.Enabled := not chkRGlobal.Checked;
+  edRTMax.Enabled := not chkRGlobal.Checked;
   edAOwn.Enabled := cbACrit.ItemIndex = Ord(aaOwn);
   RestackGroups(Self);
 end;
@@ -706,7 +714,7 @@ end;
 procedure TMod7Frame.InputChanged(Sender: TObject);
 begin
   if FUpdating then Exit;
-  if (Sender = chkRCal) or (Sender = cbACrit) then UpdateVisibility;
+  if (Sender = chkRCal) or (Sender = cbACrit) or (Sender = chkRGlobal) then UpdateVisibility;
   FTimer.Enabled := False;
   FTimer.Enabled := True;
 end;
@@ -821,6 +829,9 @@ var
   X: TDoubleDynArray;
   k: Integer;
   Tol, RE, CE, TEnd: Double;
+  WV: TWCVarArray;
+  WR: TWCResult;
+  Pf: string;
 begin
   GridClear(gridS);
   sSVA.Clear; sSVB.Clear; sSHi.Clear; sSLo.Clear; sSAcq.Clear; sSErr.Clear; sSTol.Clear;
@@ -868,6 +879,16 @@ begin
   else
     GridRow(gridS, ['Restfejl ved t_acq', F2(R.ErrAtTAcqLSB, '0.000') + ' LSB - FOR LANGSOM']);
   GridRow(gridS, ['Filterets -3 dB-frekvens', Eng(R.FCutoff, 'Hz')]);
+  { fælles worst-case: R_filt og C_filt (tolerance + TK) }
+  WR := SettleWorstCase(I, FGlobalWC, WV);
+  if WR.OK then
+  begin
+    if WR.Max <= I.TargetLSB then Pf := ' - OK' else Pf := ' - FOR LANGSOM i værste hjørne';
+    GridRow(gridS, ['Worst-case restfejl ved t_acq', F2(WR.Min, '0.0000') + ' … ' + F2(WR.Max, '0.0000') +
+      ' LSB' + Pf + '  (mest ' + WCDominantText(WV, WR) + ')']);
+  end
+  else if WR.Msg <> '' then
+    GridRow(gridS, ['Worst-case restfejl ved t_acq', WR.Msg]);
   if R.RFiltMax <= 0 then
     GridRow(gridS, ['Største R_filt der klarer kravet', 'ingen (driver/switch for langsom)'])
   else
@@ -912,6 +933,19 @@ var
 begin
   GridClear(gridR);
   sRWC.Clear; sRRSS.Clear; sRWCn.Clear; sRRSSn.Clear;
+  if chkRGlobal.Checked then
+  begin
+    { fælles worst-case: referencetolerance, -TK og temperaturområde }
+    FUpdating := True;
+    try
+      edRInit.SetValue(FGlobalWC.RefTolPct);
+      edRTC.SetValue(FGlobalWC.RefTCppm);
+      edRTMin.SetValue(FGlobalWC.TMin);
+      edRTMax.SetValue(FGlobalWC.TMax);
+    finally
+      FUpdating := False;
+    end;
+  end;
   I := DefaultRef;
   I.VRef := edRV.Value;
   I.Bits := spRBits.Value;
@@ -1138,6 +1172,8 @@ begin
       else if C is TCheckBox then TCheckBox(C).Checked := JSONGetBool(Obj, K, TCheckBox(C).Checked)
       else if C is TSpinEdit then TSpinEdit(C).Value := JSONGetInt(Obj, K, TSpinEdit(C).Value);
     end;
+    { projekter fra før Etape 15 beholder deres egne referencedata }
+    if (Obj.Find('r_wcg') = nil) and (Obj.Find('r_init') <> nil) then chkRGlobal.Checked := False;
   finally
     FUpdating := False;
   end;
@@ -1180,6 +1216,7 @@ begin
     edRTMax.SetValue(R.TMaxC); edRTCal.SetValue(R.TCalC); edRLT.SetValue(R.LongTermPpm);
     edRHours.SetValue(R.Hours); edRHyst.SetValue(R.HystPpm); edRPSRR.SetValue(R.PSRRdB);
     edRDVs.SetValue(R.DeltaVSupply);
+    chkRGlobal.Checked := True;
     spOBits.Value := O.Bits; edOVfs.SetValue(O.VFSpp); edOFs.SetValue(O.FS);
     spOW.Value := O.ExtraBits; edONoise.SetValue(O.NoiseLSB);
   finally
@@ -1187,6 +1224,19 @@ begin
   end;
   UpdateVisibility;
   Recalculate;
+end;
+
+procedure TMod7Frame.SetGlobalWorstCase(const S: TWCSettings);
+var
+  WCChanged: Boolean;
+begin
+  WCChanged := not CompareMem(@S, @FGlobalWC, SizeOf(TWCSettings));
+  inherited SetGlobalWorstCase(S);
+  if WCChanged and (FTimer <> nil) then
+  begin
+    FTimer.Enabled := False;
+    FTimer.Enabled := True;
+  end;
 end;
 
 end.

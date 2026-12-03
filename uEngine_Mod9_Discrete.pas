@@ -438,6 +438,11 @@ procedure ZenerWorstCase(const I: TZenerInput; const R: TZenerResult; TCmVK: Dou
   const S: TWCSettings; out Vars: TWCVarArray; out WIz, WPz, WVout: TWCResult);
 function DefaultLDO: TLDOInput;
 function AnalyzeLDO(const I: TLDOInput): TLDOResult;
+{ fælles worst-case (Etape 15). Pierce: C1/C2 (C-tolerance + TK) -> trækning [ppm] og
+  |R_neg|/ESR. SOA: T_j,peak med V_in (forsyning), C_last (C) og T_C = T_min..T_max. }
+procedure PierceWorstCase(const I: TPierceInput; const R: TPierceResult; const S: TWCSettings;
+  out Vars: TWCVarArray; out WPull, WMargin: TWCResult);
+function SOAWorstCase(const I: TSOAInput; const S: TWCSettings; out Vars: TWCVarArray): TWCResult;
 
 { Hjælpefunktioner (også brugt af test) }
 function CopperRho(TC: Double): Double;
@@ -2062,6 +2067,103 @@ begin
   WIz := WCAnalyze(Vars, S, @FIz);
   WPz := WCAnalyze(Vars, S, @FPz);
   WVout := WCAnalyze(Vars, S, @FVout);
+end;
+
+{ ======================================================================== }
+{                       Fælles worst-case (Etape 15)                        }
+{ ======================================================================== }
+
+procedure PierceWorstCase(const I: TPierceInput; const R: TPierceResult; const S: TWCSettings;
+  out Vars: TWCVarArray; out WPull, WMargin: TWCResult);
+
+  { X = (C1, C2) }
+  function Eval(const X: TDoubleDynArray; Which: Integer): Double;
+  var
+    CLa, W: Double;
+  begin
+    CLa := X[0] * X[1] / (X[0] + X[1]) + I.CStray;
+    if Which = 0 then
+      Result := I.Cm / 2 * (1 / (I.C0 + CLa) - 1 / (I.C0 + I.CL)) * 1e6
+    else
+    begin
+      W := 2 * Pi * I.F;
+      Result := Abs(PierceRNeg(I.Gm, W, X[0], X[1], I.C0 + I.CStray)) / I.ESR;
+    end;
+  end;
+
+  function FP(const X: TDoubleDynArray; TempC: Double): Double;
+  begin
+    Result := Eval(X, 0);
+  end;
+
+  function FM(const X: TDoubleDynArray; TempC: Double): Double;
+  begin
+    Result := Eval(X, 1);
+  end;
+
+begin
+  Vars := nil;
+  WPull := Default(TWCResult);
+  WMargin := Default(TWCResult);
+  if not R.OK then Exit;
+  WCAdd(Vars, WCCap('C1', R.C1, S));
+  WCAdd(Vars, WCCap('C2', R.C2, S));
+  WPull := WCAnalyze(Vars, S, @FP);
+  WMargin := WCAnalyze(Vars, S, @FM);
+end;
+
+function SOAWorstCase(const I: TSOAInput; const S: TWCSettings; out Vars: TWCVarArray): TWCResult;
+{ T_j,peak = T_C + stigning (superposition er lineær i T_C), så stigningen findes i de fire
+  hjørner af (V_in, C_last) ved den største afvigelse, og T_C lægges til bagefter. Hver
+  simulering er dyr, så der regnes kun disse fire hjørner (stigningen er monoton i V_in og C). }
+var
+  J: TSOAInput;
+  R: TSOAResult;
+  dV, dC, Rise, RLo, RHi: Double;
+  a, b: Integer;
+begin
+  Vars := nil;
+  Result := Default(TWCResult);
+  Result.Dominant := -1;
+  WCAdd(Vars, WCSupply('V_in', I.VIn, S));
+  WCAdd(Vars, WCCap('C_last', I.CLoad, S));
+  dV := S.VTolPct / 100;
+  dC := WCDev(Vars[1], S.TMin);
+  if WCDev(Vars[1], S.TMax) > dC then dC := WCDev(Vars[1], S.TMax);
+  J := I;
+  J.TCase := 0;
+  R := AnalyzeSOA(J);
+  if not R.OK then
+  begin
+    Result.Msg := R.Msg;
+    Exit;
+  end;
+  Result.Nom := I.TCase + R.TjPeak;
+  RLo := R.TjPeak;
+  RHi := R.TjPeak;
+  Result.NEval := 1;
+  for a := -1 to 1 do
+    for b := -1 to 1 do
+      if (a <> 0) and (b <> 0) then
+      begin
+        J.VIn := I.VIn * (1 + a * dV);
+        J.CLoad := I.CLoad * (1 + b * dC);
+        R := AnalyzeSOA(J);
+        Inc(Result.NEval);
+        if not R.OK then
+        begin
+          Result.Msg := 'SOA-simuleringen fejler i et hjørne: ' + R.Msg;
+          Exit;
+        end;
+        Rise := R.TjPeak;
+        if Rise < RLo then RLo := Rise;
+        if Rise > RHi then RHi := Rise;
+      end;
+  Result.Min := S.TMin + RLo;
+  Result.Max := S.TMax + RHi;
+  Result.TAtMin := S.TMin;
+  Result.TAtMax := S.TMax;
+  Result.OK := True;
 end;
 
 end.

@@ -23,7 +23,7 @@ uses
   Classes, SysUtils, Math, Types, Controls, StdCtrls, ExtCtrls, ComCtrls, Graphics,
   Forms, Grids, Spin, fpjson, uComplex,
   TAGraph, TASeries, TATypes,
-  uCore_UnitParser, uCore_ESeries, uCore_Export, uUI_ModuleBase,
+  uCore_UnitParser, uCore_ESeries, uCore_Export, uCore_WorstCase, uUI_ModuleBase,
   uEngine_Mod3_PDN, uEngine_Mod3_SMPS, uEngine_Mod3_Power;
 
 type
@@ -123,6 +123,7 @@ type
     procedure SaveState(Obj: TJSONObject); override;
     procedure LoadState(Obj: TJSONObject); override;
     procedure ResetToDefaults; override;
+    procedure SetGlobalWorstCase(const S: TWCSettings); override;
     procedure BuildSpice(N: TSpiceNetlist); override;
     procedure BuildBOM(var L: TBOMList); override;
     procedure BuildCHeader(H: TCHeaderWriter); override;
@@ -942,6 +943,8 @@ var
   T, IL, ISw, IRect: TDoubleDynArray;
   i: Integer;
   Sec: string;
+  WV: TWCVarArray;
+  WDV, WIPk: TWCResult;
 
   procedure Row3(const Name: string; const V0, V1, V2: string);
   begin
@@ -1032,6 +1035,16 @@ begin
     Row3('ESR-nul', Eng(FESR, 'Hz'), '', '');
     Row3('Højreplan-nul f_RHP (Vin min)', Eng(FRHP, 'Hz'), '', '');
   end;
+  { fælles worst-case: L- og C_out-tolerance + TK, værste V_in i området }
+  SMPSRippleWorstCase(S, R, FGlobalWC, WV, WDV, WIPk);
+  if WDV.OK then
+    Row3('Worst-case ΔV samlet (L, C_out, alle V_in)', WCMinMaxText(WDV, 'V'), WCSpreadPct(WDV),
+      WCDominantText(WV, WDV))
+  else if WDV.Msg <> '' then
+    Row3('Worst-case ΔV samlet', WDV.Msg, '', '');
+  if WIPk.OK then
+    Row3('Worst-case topstrøm I_pk (alle V_in)', WCMinMaxText(WIPk, 'A'), WCSpreadPct(WIPk),
+      WCDominantText(WV, WIPk));
   Waveforms(S, R, R.OP[1], 400, T, IL, ISw, IRect);
   for i := 0 to High(T) do T[i] := T[i] * 1e6;
   SetSeriesData(sIL, T, IL);
@@ -1045,6 +1058,8 @@ procedure TMod3Frame.CalcComp;
 var
   CI: TCompInput;
   C: TCompResult;
+  WV: TWCVarArray;
+  WFc, WPM: TWCResult;
 begin
   GridClear(gridComp);
   sPlantDB.Clear;
@@ -1092,6 +1107,15 @@ begin
     GridRow(gridComp, ['Forstærkningsmargin', 'fasen når ikke -180° under f_sw'])
   else
     GridRow(gridComp, ['Forstærkningsmargin', Num(C.GM, 4) + ' dB ved ' + Eng(C.F180, 'Hz')]);
+  { fælles worst-case: L, C_out og kompensationens R/C (tolerance + TK) ved V_in,nom }
+  CompWorstCase(FSMPSIn, FSMPS, CI, C, FGlobalWC, WV, WFc, WPM);
+  if WFc.OK then
+    GridRow(gridComp, ['Worst-case f_c', WCLineText(WV, WFc, 'Hz')]);
+  if WPM.OK then
+    GridRow(gridComp, ['Worst-case fasemargin', Num(WPM.Min, 4) + '° … ' + Num(WPM.Max, 4) +
+      '°  (mest ' + WCDominantText(WV, WPM) + ')' + IfThenStr(WPM.Min < 30, '  – under 30°!')])
+  else if WFc.OK or (WPM.Msg <> '') then
+    GridRow(gridComp, ['Worst-case fasemargin', 'sløjfen krydser ikke 0 dB i alle hjørner']);
   SetSeriesData(sPlantDB, C.Freq, C.PlantDB);
   SetSeriesData(sCompDB, C.Freq, C.CompDB);
   SetSeriesData(sLoopDB, C.Freq, C.LoopDB);
@@ -1156,6 +1180,8 @@ var
   X, Y, Tm, TJ: TDoubleDynArray;
   JCNet: array of TFosterPair;
   Tp: Double;
+  TiW: TThermalInput;
+  RLo, RHi: TThermalResult;
 begin
   GridClear(gridTh);
   for k := 0 to 6 do sZth[k].Clear;
@@ -1200,6 +1226,20 @@ begin
     Num(R.TJMinPulse, 4) + ' °C' + IfThenStr(R.TJPkPulse > Ti.TJMax, '  – OVER T_J,max!')]);
   GridRow(gridTh, ['Enkeltpuls fra T_A', Num(R.TJSingle, 4) + ' °C']);
   GridRow(gridTh, ['Maks. pulseffekt for T_J,max', Eng(R.PPkMax, 'W')]);
+  { fælles worst-case: T_A gennemløber T_min..T_max }
+  TiW := Ti;
+  TiW.TA := FGlobalWC.TMin;
+  RLo := AnalyzeThermal(TiW);
+  TiW.TA := FGlobalWC.TMax;
+  RHi := AnalyzeThermal(TiW);
+  if RLo.OK and RHi.OK then
+  begin
+    GridRow(gridTh, [Format('Worst-case T_J, T_A = %s … %s °C', [Num(FGlobalWC.TMin, 3),
+      Num(FGlobalWC.TMax, 3)]), Num(RLo.TJ, 4) + ' … ' + Num(RHi.TJ, 4) + ' °C' +
+      IfThenStr(RHi.TJ > Ti.TJMax, '  – OVER T_J,max!')]);
+    GridRow(gridTh, ['Worst-case puls-top T_J', Num(RLo.TJPkPulse, 4) + ' … ' + Num(RHi.TJPkPulse, 4) +
+      ' °C' + IfThenStr(RHi.TJPkPulse > Ti.TJMax, '  – OVER T_J,max!')]);
+  end;
   { Z_th,JC-kurver (som i datablade) }
   SetLength(JCNet, 4);
   for i := 0 to 3 do JCNet[i] := R.Net[i];
@@ -1492,6 +1532,19 @@ begin
   begin
     H.DefineFloat('EE_THERM_TJ_C', FTh.TJ, 'T_J ved kontinuert last');
     H.DefineFloat('EE_THERM_PMAX_W', FTh.PMax);
+  end;
+end;
+
+procedure TMod3Frame.SetGlobalWorstCase(const S: TWCSettings);
+var
+  WCChanged: Boolean;
+begin
+  WCChanged := not CompareMem(@S, @FGlobalWC, SizeOf(TWCSettings));
+  inherited SetGlobalWorstCase(S);
+  if WCChanged and (FTimer <> nil) then
+  begin
+    FTimer.Enabled := False;
+    FTimer.Enabled := True;
   end;
 end;
 

@@ -18,7 +18,7 @@ uses
   Classes, SysUtils, Math, Types, Controls, StdCtrls, ExtCtrls, ComCtrls, Graphics,
   Forms, Grids, Spin, fpjson,
   TAGraph, TASeries, TATypes,
-  uCore_UnitParser, uCore_ESeries, uCore_Export, uUI_ModuleBase,
+  uCore_UnitParser, uCore_ESeries, uCore_Export, uCore_WorstCase, uUI_ModuleBase,
   uEngine_Mod5_HV;
 
 type
@@ -89,6 +89,7 @@ type
     procedure SaveState(Obj: TJSONObject); override;
     procedure LoadState(Obj: TJSONObject); override;
     procedure ResetToDefaults; override;
+    procedure SetGlobalWorstCase(const S: TWCSettings); override;
     procedure BuildCHeader(H: TCHeaderWriter); override;
   end;
 
@@ -590,6 +591,20 @@ begin
   GridRow(gridI, ['Min. krybestrækning (creepage)', MM(R.Creepage)]);
   if R.Warnings <> '' then
     GridRow(gridI, ['Advarsel', StringReplace(R.Warnings, LineEnding, ' | ', [rfReplaceAll])]);
+  { fælles worst-case: arbejdsspændingen ved +V-tolerance (net-spændingens tolerance er
+    allerede indeholdt i standardens tabeller) }
+  if FGlobalWC.VTolPct > 0 then
+  begin
+    J := I;
+    J.VRms := I.VRms * (1 + FGlobalWC.VTolPct / 100);
+    J.VPeak := I.VPeak * (1 + FGlobalWC.VTolPct / 100);
+    RS := AnalyzeIsolation(J);
+    if RS.OK then
+      GridRow(gridI, [Format('Worst-case: arbejdsspænding +%s %%', [Num(FGlobalWC.VTolPct, 3)]),
+        'luft ' + MM(RS.Clearance) + ', kryb ' + MM(RS.Creepage) +
+        OkStr((RS.Clearance > R.Clearance) or (RS.Creepage > R.Creepage),
+          '  – større krav end nominelt!', '  (samme krav)')]);
+  end;
   memI.Lines.Text := R.Basis;
   { sweep over U_rms med fast forhold U_peak/U_rms }
   if I.VRms > 0 then Ratio := I.VPeak / I.VRms else Ratio := Sqrt(2);
@@ -893,6 +908,19 @@ begin
     H.DefineFloat('EE_ISO_SLOT_LEN_MM', FS.SlotLength, 'gennemfræset slids');
   if FP.OK and not IsInfinite(FP.Vb) then
     H.DefineFloat('EE_PASCHEN_VB_V', FP.Vb, 'gennemslagsspænding');
+end;
+
+procedure TMod5Frame.SetGlobalWorstCase(const S: TWCSettings);
+var
+  WCChanged: Boolean;
+begin
+  WCChanged := not CompareMem(@S, @FGlobalWC, SizeOf(TWCSettings));
+  inherited SetGlobalWorstCase(S);
+  if WCChanged and (FTimer <> nil) then
+  begin
+    FTimer.Enabled := False;
+    FTimer.Enabled := True;
+  end;
 end;
 
 end.

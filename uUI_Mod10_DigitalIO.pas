@@ -835,6 +835,8 @@ var
   R: TBusResult;
   Lo, Hi: Double;
   k: Integer;
+  WV: TWCVarArray;
+  WR: TWCResult;
 begin
   GridClear(gridB);
   sBVab.Clear; sBReq.Clear; sBNow.Clear; sBL.Clear; sBLNow.Clear;
@@ -862,6 +864,11 @@ begin
       Format('  (R1013 ∥ 2R_b = %s)', [Eng(R.ZEnd, 'Ω')])]);
     GridRow(gridB, ['Tomgangs-V_AB / krav', Eng(R.VAB, 'V') + ' / ' + Eng(I.VFailSafe, 'V') +
       OkTxt(R.VAB >= I.VFailSafe * 0.999, '  OK', '  FOR LAV')]);
+    { fælles worst-case: V_CC og de fem modstande }
+    WR := BusFailSafeWorstCase(I, R, FGlobalWC, WV);
+    if WR.OK then
+      GridRow(gridB, ['Worst-case tomgangs-V_AB', WCMinMaxText(WR, 'V') + OkTxt(WR.Min >= I.VFailSafe * 0.999,
+        '  OK', '  FOR LAV i værste hjørne') + '  (mest ' + WCDominantText(WV, WR) + ')']);
     GridRow(gridB, ['Bias-strøm / effekt', Eng(R.IBias, 'A') + ' / ' + Eng(R.PBias, 'W')]);
     GridRow(gridB, ['Driverens differentielle last', Eng(R.RLoadDiff, 'Ω') +
       OkTxt(R.DriverLoadOK, '  OK (≥ 54 Ω)', '  UNDER 54 Ω')]);
@@ -961,6 +968,8 @@ var
   Fac: Double;
   U: string;
   TEnd: Double;
+  WV: TWCVarArray;
+  WP, WRl, WRs: TWCResult;
 begin
   GridClear(gridR);
   sRVin.Clear; sRVc.Clear; sRVout.Clear; sRTp.Clear; sRTn.Clear;
@@ -990,6 +999,16 @@ begin
     GridRow(gridR, ['Slip: tid til V_T+ (min - maks.)', Eng(R.TReleaseMin, 's') + ' - ' +
       Eng(R.TReleaseMax, 's') + OkTxt(R.TReleaseMin >= I.TBounce * 0.999, '  OK', '  FOR KORT')]);
     GridRow(gridR, ['Kontaktstrøm (V_DD/R1031)', Eng(R.IPress, 'A')]);
+    { fælles worst-case: R1031, R1032, C og V_DD ved de ugunstigste tærskler }
+    RCWorstCase(I, R, FGlobalWC, WV, WP, WRl, WRs);
+    if WP.OK then
+      GridRow(gridR, ['Worst-case korteste trykketid', Eng(WP.Min, 's') +
+        OkTxt(WP.Min >= I.TBounce * 0.999, '  OK', '  FOR KORT i værste hjørne') + '  (mest ' +
+        WCDominantText(WV, WP) + ')']);
+    if WRl.OK then
+      GridRow(gridR, ['Worst-case korteste sliptid', Eng(WRl.Min, 's') +
+        OkTxt(WRl.Min >= I.TBounce * 0.999, '  OK', '  FOR KORT i værste hjørne') + '  (mest ' +
+        WCDominantText(WV, WRl) + ')']);
     GridRow(gridR, ['Udgangsskift i simuleringen', IntToStr(R.OutEdges) +
       OkTxt(R.OutEdges = 2, '  (ét skift pr. tryk og slip - OK)', '  (prel slipper igennem)')]);
     HLine(sRTp, 0, 1, (I.VTPMin + I.VTPMax) / 2);
@@ -1003,6 +1022,10 @@ begin
       GridRow(gridR, ['R1033 ∥ R_pu,int', Eng(R.REff, 'Ω')]);
     GridRow(gridR, ['Reset-tid', Eng(R.TResetAct, 's') + Format('  (%s %%)',
       [F2((R.TResetAct / I.TReset - 1) * 100, '+0.0;-0.0')])]);
+    { fælles worst-case: R1033, C, V_DD og reset-tærsklen }
+    RCWorstCase(I, R, FGlobalWC, WV, WP, WRl, WRs);
+    if WRs.OK then
+      GridRow(gridR, ['Worst-case reset-tid', WCLineText(WV, WRs, 's')]);
   end;
   TEnd := R.T[High(R.T)];
   TimeScale(TEnd, Fac, U);

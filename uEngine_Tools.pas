@@ -332,6 +332,27 @@ function AnalyzeVDiv(const I: TVDivInput): TVDivResult;
   R_1..R_n og de belastende R_L (tolerance + TK) over T_min..T_max }
 function VDivWorstCase(const I: TVDivInput; Node: Integer; const S: TWCSettings;
   out Vars: TWCVarArray): TWCResult;
+{ worst-case for strømmen i gren k (0-baseret): R (tolerance + TK), V_in ved spændingskilde }
+function IDivWorstCase(const I: TIDivInput; Branch: Integer; const S: TWCSettings;
+  out Vars: TWCVarArray): TWCResult;
+{ worst-case for RC-attenuatorens HF/DC-fejltilpasning [dB]: R_k og de tilføjede C_k }
+function RCAttWorstCase(const I: TRCAttInput; const R: TRCAttResult; const S: TWCSettings;
+  out Vars: TWCVarArray): TWCResult;
+{ RC-tider: ladetid til V_th (WCharge) og Schmitt-oscillatorens frekvens (WOsc) }
+procedure RCTimeWorstCase(const I: TRCTimeInput; const S: TWCSettings; out Vars: TWCVarArray;
+  out WCharge, WOsc: TWCResult);
+{ NE555-hurtigberegner: frekvens, duty [%] og pulsbredde }
+procedure T555QWorstCase(const I: T555QInput; const R: T555QResult; const S: TWCSettings;
+  out Vars: TWCVarArray; out WF, WD, WT: TWCResult);
+{ passive filtre: faktisk -3 dB-frekvens med R, L og C }
+function PFWorstCase(const I: TPFInput; const R: TPFResult; const S: TWCSettings;
+  out Vars: TWCVarArray): TWCResult;
+{ effekttab: T_J med T_A = T_min..T_max og V_in-tolerance (lineær regulator) }
+function ThermWorstCase(const I: TThermInput; const S: TWCSettings;
+  out Vars: TWCVarArray): TWCResult;
+{ kabel: spænding ved lasten med lederen ved T_min..T_max og kildespændingens tolerance }
+function CableWorstCase(const I: TCableInput; const S: TWCSettings;
+  out Vars: TWCVarArray): TWCResult;
 function OptimizeDivider(const Ratio, RTot: Double; S: TESeries; MaxResults: Integer): TDivPairArray;
 function AnalyzeIDiv(const I: TIDivInput): TIDivResult;
 { 6 }
@@ -2377,6 +2398,271 @@ begin
   for k := 0 to High(I.RL) do
     if I.RL[k] > 0 then WCAdd(Vars, WCRes(Format('R_L%d', [k + 1]), I.RL[k], S));
   Result := WCAnalyze(Vars, S, @FV);
+end;
+
+{ ------------------------------------------- worst-case: øvrige værktøjer }
+
+function IDivWorstCase(const I: TIDivInput; Branch: Integer; const S: TWCSettings;
+  out Vars: TWCVarArray): TWCResult;
+var
+  N, k: Integer;
+
+  function F(const X: TDoubleDynArray; TempC: Double): Double;
+  var
+    q: Integer;
+    G: Double;
+  begin
+    if I.UseVoltage then Exit(X[0] / X[1 + Branch]);
+    G := 0;
+    for q := 0 to N - 1 do G := G + 1 / X[1 + q];
+    Result := X[0] * (1 / X[1 + Branch]) / G;
+  end;
+
+begin
+  Vars := nil;
+  Result := Default(TWCResult);
+  N := Length(I.R);
+  if (Branch < 0) or (Branch >= N) then
+  begin
+    Result.Msg := 'Ugyldig gren.';
+    Exit;
+  end;
+  if I.UseVoltage then WCAdd(Vars, WCSupply('V_in', I.Vin, S))
+  else WCAdd(Vars, WCVar('I_in', I.Iin, 0, 0));
+  for k := 0 to N - 1 do WCAdd(Vars, WCRes(Format('R%d', [k + 1]), I.R[k], S));
+  Result := WCAnalyze(Vars, S, @F);
+end;
+
+function RCAttWorstCase(const I: TRCAttInput; const R: TRCAttResult; const S: TWCSettings;
+  out Vars: TWCVarArray): TWCResult;
+var
+  N, k: Integer;
+  CPar: TDoubleDynArray;
+  CIdx: array of Integer;
+
+  { X = (R1..Rn, de tilføjede C'er i rækkefølge) }
+  function F(const X: TDoubleDynArray; TempC: Double): Double;
+  var
+    q: Integer;
+    RSum, InvC, C, DC, HF: Double;
+  begin
+    RSum := 0;
+    InvC := 0;
+    for q := 0 to N - 1 do
+    begin
+      RSum := RSum + X[q];
+      C := CPar[q];
+      if CIdx[q] >= 0 then C := C + X[CIdx[q]];
+      if C <= 0 then Exit(NaN);
+      InvC := InvC + 1 / C;
+    end;
+    DC := X[N - 1] / RSum;
+    C := CPar[N - 1];
+    if CIdx[N - 1] >= 0 then C := C + X[CIdx[N - 1]];
+    HF := (1 / C) / InvC;
+    Result := 20 * Log10(HF / DC);
+  end;
+
+begin
+  Vars := nil;
+  Result := Default(TWCResult);
+  N := Length(I.R);
+  if not R.OK or (Length(R.CAddE) <> N) then
+  begin
+    Result.Msg := R.Msg;
+    Exit;
+  end;
+  SetLength(CPar, N);
+  SetLength(CIdx, N);
+  for k := 0 to N - 1 do
+  begin
+    WCAdd(Vars, WCRes(Format('R%d', [k + 1]), I.R[k], S));
+    CPar[k] := 0;
+    if (k < Length(I.CStray)) and Fin(I.CStray[k]) and (I.CStray[k] > 0) then CPar[k] := I.CStray[k];
+    if k = N - 1 then CPar[k] := CPar[k] + I.CIn;
+  end;
+  for k := 0 to N - 1 do
+    if R.CAddE[k] > 0 then
+    begin
+      CIdx[k] := Length(Vars);
+      WCAdd(Vars, WCCap(Format('C%d', [k + 1]), R.CAddE[k], S));
+    end
+    else
+      CIdx[k] := -1;
+  Result := WCAnalyze(Vars, S, @F);
+end;
+
+procedure RCTimeWorstCase(const I: TRCTimeInput; const S: TWCSettings; out Vars: TWCVarArray;
+  out WCharge, WOsc: TWCResult);
+
+  { X = (R, C, V_CC, V_th, V_T+, V_T-) }
+  function FCharge(const X: TDoubleDynArray; TempC: Double): Double;
+  begin
+    if not ((I.V0 < X[3]) and (X[3] < X[2])) then Exit(NaN);
+    Result := X[0] * X[1] * Ln((X[2] - I.V0) / (X[2] - X[3]));
+  end;
+
+  function FOsc(const X: TDoubleDynArray; TempC: Double): Double;
+  var
+    TH, TL: Double;
+  begin
+    if not ((X[5] > 0) and (X[4] > X[5]) and (X[4] < X[2])) then Exit(NaN);
+    TH := X[0] * X[1] * Ln((X[2] - X[5]) / (X[2] - X[4]));
+    TL := X[0] * X[1] * Ln(X[4] / X[5]);
+    Result := 1 / (TH + TL);
+  end;
+
+var
+  RR: TRCTimeResult;
+begin
+  Vars := nil;
+  WCharge := Default(TWCResult);
+  WOsc := Default(TWCResult);
+  RR := AnalyzeRCTime(I);
+  if not RR.OK then Exit;
+  WCAdd(Vars, WCRes('R', I.R, S));
+  WCAdd(Vars, WCCap('C', I.C, S));
+  WCAdd(Vars, WCSupply('V_CC', I.VCC, S));
+  WCAdd(Vars, WCRef('V_th', I.VTh, S));
+  if RR.SchmittOK then
+  begin
+    WCAdd(Vars, WCRef('V_T+', I.VTPlus, S));
+    WCAdd(Vars, WCRef('V_T-', I.VTMinus, S));
+  end
+  else
+  begin
+    WCAdd(Vars, WCVar('V_T+', 0, 0, 0));
+    WCAdd(Vars, WCVar('V_T-', 0, 0, 0));
+  end;
+  if Fin(RR.TCharge) then WCharge := WCAnalyze(Vars, S, @FCharge);
+  if RR.SchmittOK then WOsc := WCAnalyze(Vars, S, @FOsc);
+end;
+
+procedure T555QWorstCase(const I: T555QInput; const R: T555QResult; const S: TWCSettings;
+  out Vars: TWCVarArray; out WF, WD, WT: TWCResult);
+
+  { X = (k_int, R_A, C [, R_B]); NE555 uden diode }
+  function FF(const X: TDoubleDynArray; TempC: Double): Double;
+  begin
+    Result := 1 / (X[0] * Ln(2) * X[2] * (X[1] + 2 * X[3]));
+  end;
+
+  function FD(const X: TDoubleDynArray; TempC: Double): Double;
+  begin
+    Result := 100 * (X[1] + X[3]) / (X[1] + 2 * X[3]);
+  end;
+
+  function FT(const X: TDoubleDynArray; TempC: Double): Double;
+  begin
+    Result := X[0] * Ln(3) * X[1] * X[2];
+  end;
+
+begin
+  Vars := nil;
+  WF := Default(TWCResult);
+  WD := Default(TWCResult);
+  WT := Default(TWCResult);
+  if not R.OK then Exit;
+  if I.Mode = m5Astable then
+    WCAdd(Vars, WCVar('555 intern', 1, 2.25, 150))
+  else
+    WCAdd(Vars, WCVar('555 intern', 1, 1.0, 50));
+  WCAdd(Vars, WCRes('R_A', R.RA, S));
+  WCAdd(Vars, WCCap('C', I.C, S));
+  if I.Mode = m5Astable then
+  begin
+    WCAdd(Vars, WCRes('R_B', R.RB, S));
+    WF := WCAnalyze(Vars, S, @FF);
+    WD := WCAnalyze(Vars, S, @FD);
+  end
+  else
+    WT := WCAnalyze(Vars, S, @FT);
+end;
+
+function PFWorstCase(const I: TPFInput; const R: TPFResult; const S: TWCSettings;
+  out Vars: TWCVarArray): TWCResult;
+
+  { X = (R, L, C) }
+  function F(const X: TDoubleDynArray; TempC: Double): Double;
+  var
+    f0, Q, xr: Double;
+  begin
+    case I.Kind of
+      pfRCLP, pfRCHP: Result := 1 / (2 * Pi * X[0] * X[2]);
+      pfRLLP, pfRLHP: Result := X[0] / (2 * Pi * X[1]);
+    else
+      begin
+        f0 := 1 / (2 * Pi * Sqrt(X[1] * X[2]));
+        Q := Sqrt(X[1] / X[2]) / X[0];
+        xr := LC3dBRatio(Q);
+        if I.Kind = pfLCLP then Result := f0 * xr else Result := f0 / xr;
+      end;
+    end;
+  end;
+
+  function V(const N: string; Val: Double; Kind: Integer): TWCVar;
+  begin
+    if not Fin(Val) then Exit(WCVar(N, 1, 0, 0));
+    case Kind of
+      0: Result := WCRes(N, Val, S);
+      1: Result := WCInd(N, Val, S);
+    else
+      Result := WCCap(N, Val, S);
+    end;
+  end;
+
+begin
+  Vars := nil;
+  Result := Default(TWCResult);
+  if not R.OK then Exit;
+  WCAdd(Vars, V('R', R.RE, 0));
+  WCAdd(Vars, V('L', R.LE, 1));
+  WCAdd(Vars, V('C', R.CE, 2));
+  Result := WCAnalyze(Vars, S, @F);
+end;
+
+function ThermWorstCase(const I: TThermInput; const S: TWCSettings;
+  out Vars: TWCVarArray): TWCResult;
+
+  function F(const X: TDoubleDynArray; TempC: Double): Double;
+  var
+    J: TThermInput;
+    RR: TThermResult;
+  begin
+    J := I;
+    J.TA := TempC;
+    J.Vin := X[0];
+    RR := AnalyzeTherm(J);
+    if RR.OK and not RR.Runaway then Result := RR.TJ else Result := NaN;
+  end;
+
+begin
+  Vars := nil;
+  if I.Kind = tkLinear then WCAdd(Vars, WCSupply('V_in', I.Vin, S))
+  else WCAdd(Vars, WCVar('V_in', I.Vin, 0, 0));
+  Result := WCAnalyze(Vars, S, @F);
+  if not Result.OK then Result.Msg := 'Termisk løbskhed eller ugyldigt arbejdspunkt i et hjørne.';
+end;
+
+function CableWorstCase(const I: TCableInput; const S: TWCSettings;
+  out Vars: TWCVarArray): TWCResult;
+
+  function F(const X: TDoubleDynArray; TempC: Double): Double;
+  var
+    J: TCableInput;
+    RR: TCableResult;
+  begin
+    J := I;
+    J.TempC := TempC;
+    J.VSource := X[0];
+    RR := AnalyzeCable(J);
+    if RR.OK then Result := RR.VLoad else Result := NaN;
+  end;
+
+begin
+  Vars := nil;
+  WCAdd(Vars, WCSupply('V_kilde', I.VSource, S));
+  Result := WCAnalyze(Vars, S, @F);
 end;
 
 end.

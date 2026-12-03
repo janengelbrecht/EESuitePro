@@ -1,18 +1,18 @@
 # EE-Suite Pro – Brugermanual
 
 **Hardware, Analog, RF & PCB Engineering Suite i Free Pascal / Lazarus**
-Komplet brugermanual for version 1.0.0, Etape 14
+Komplet brugermanual for version 1.0.0, Etape 15
 
 | Felt | Værdi |
 |---|---|
 | Produkt | EE-Suite Pro – Hardware, Analog, RF & PCB Engineering Suite |
-| Version | 1.0.0, Etape 14 (Modul 1–12, Værktøjer med 12 hurtigberegnere, interaktiv brugermanual, ordensberegning i Modul 1, feedback-deler, anti-aliasing-krav, anti-windup, R_par, støj og sving i aktive filtre, MOSFET-SOA og inrush samt fælles worst-case) |
+| Version | 1.0.0, Etape 15 (Modul 1–12, Værktøjer med 12 hurtigberegnere, interaktiv brugermanual, ordensberegning i Modul 1, feedback-deler, anti-aliasing-krav, anti-windup, R_par, støj og sving i aktive filtre, MOSFET-SOA og inrush samt fælles worst-case i alle moduler) |
 | Platforme | Windows (Win32/Win64), Linux (GTK2, testet), macOS (Cocoa, ikke testet) |
 | Netværk | Ingen. Programmet kører 100 % offline |
 | Eksport | SPICE-netliste (`.cir`), stykliste (`.csv`, `.md`), C99-header (`.h`), JSON-projektfil (`.eeproj.json`) og offline HTML-manual |
 | Denne manual | `manual.md` (Markdown) og `readme.html` (selvstændig HTML-udgave med samme indhold) |
 
-> **BEMÆRK:** Manualen beskriver programmet, som det ser ud i Etape 14. Alle tal i eksemplerne er enten programmets egne verificerede resultater eller håndregninger med programmets formler. Håndregnede tal er markeret som *håndregning*, og programmet kan vise flere decimaler eller vælge en anden, lige så god E-serie-kombination.
+> **BEMÆRK:** Manualen beskriver programmet, som det ser ud i Etape 15. Alle tal i eksemplerne er enten programmets egne verificerede resultater eller håndregninger med programmets formler. Håndregnede tal er markeret som *håndregning*, og programmet kan vise flere decimaler eller vælge en anden, lige så god E-serie-kombination.
 
 <a id="toc"></a>
 ## Indholdsfortegnelse
@@ -292,7 +292,7 @@ Alle beregninger er kontrolleret, før de blev leveret. Dette afsnit beskriver m
 
 **Byggestatus**
 
-- Etape 10, 11, 12, 13 og 14 er bygget med `lazbuild -B` uden fejl og uden compiler-advarsler (kun hints/notes).
+- Etape 10–15 er bygget med `lazbuild -B` uden fejl og uden compiler-advarsler (kun hints/notes).
 - Bygget uden fejl og uden compiler-advarsler med `lazbuild` (FPC 3.2.2, Lazarus 3.0, GTK2) på Linux. Ikke bygget på Windows.
 - En ren udpakning af `EESuitePro_Etape10.zip` bygger uden fejl og advarsler.
 
@@ -307,7 +307,7 @@ Alle beregninger er kontrolleret, før de blev leveret. Dette afsnit beskriver m
 | Håndregning | Alle 11 hurtigberegnere og en række moduleksempler |
 | Fuzz-test | Tilfældige og ugyldige værdier direkte mod motorerne |
 | GUI-test med FPU-undtagelser slået til | Alle moduler og under-faner, som på Windows |
-| Uafhængig hjørneberegning (Etape 14) | Den fælles worst-case-motor og de seks steder, den bruges, mod Python ([3.13](#s3-13)) |
+| Uafhængig hjørneberegning (Etape 14–15) | Den fælles worst-case-motor og alle steder, den bruges, mod Python ([3.13](#s3-13)) |
 
 **Generelle resultater**
 
@@ -452,12 +452,13 @@ Alle talfelter i programmet bruger enhedsparseren i `uCore_UnitParser.pas`. Pars
 
 En nominel beregning siger, hvad kredsløbet gør med de værdier, der står på tegningen. En worst-case-beregning siger, hvad det gør med de komponenter, du faktisk får: modstande på ±1 %, der også driver med temperaturen, en forsyning på ±5 % og en reference med tolerance. Fra Etape 14 har programmet én fælles motor til det (`uCore_WorstCase.pas`) og én fælles indstilling i værktøjslinjen.
 
-**Trin 1 – Indstillinger.** Klik **Worst-case...** i værktøjslinjen (eller `Ctrl+W`). Dialogen har fire grupper:
+**Trin 1 – Indstillinger.** Klik **Worst-case...** i værktøjslinjen (eller `Ctrl+W`). Dialogen har fem grupper:
 
 | Gruppe | Felter | Standard |
 |---|---|---|
 | Modstande | Tolerance ±, TK ± | 1 %, 100 ppm/K |
-| Kondensatorer (timing og bus) | Tolerance ±, TK ± | 5 %, 200 ppm/K |
+| Kondensatorer | Tolerance ±, TK ± | 5 %, 200 ppm/K |
+| Spoler (Etape 15) | Tolerance ±, TK ± | 10 %, 200 ppm/K |
 | Forsyning og referencer | Forsyning ±, reference/tærskel ±, reference-TK ± | 5 %, 1 %, 50 ppm/K |
 | Omgivelsestemperatur | T_min, T_max | −40 °C, 85 °C |
 
@@ -486,11 +487,34 @@ Hjørnerne er en garanteret grænse for de angivne tolerancer. RSS bruges kun ti
 | Modul 10 → I²C ([13.1](#s13-1)) | Stigetid og strøm i lav tilstand med OK-markering | $V_{DD}$, R_p, C_b |
 | Modul 11 → UVLO ([14.3](#s14-3)) | $V_{start}$ og $V_{stop}$ med overlap-kontrol | R1, R2, R3, $V_{ref}$, $I_{hys}$ (egne tolerancer) |
 
-> **BEMÆRK:** Felter med egen tolerance i et modul (zenerens $V_Z$-tolerance, UVLO's R-, $V_{ref}$- og $I_{hys}$-tolerance, NTC'ens R- og β-tolerance) har forrang for tolerancen. TK og temperaturområde kommer altid fra de fælles indstillinger. Feedback-deleren ([3.12](#s3-12)) har sit eget komplette sæt felter og bruger ikke de fælles indstillinger.
+**Etape 15: alle moduler.** Fra Etape 15 har alle moduler worst-case-rækker. De står under modulets egne resultater som min … max (spredning; mest X).
+
+| Fane | Worst-case-rækker (Etape 15) | Variabler |
+|---|---|---|
+| Værktøjer | Strømdeler, RC-attenuator, køleplade ($T_j$ ved $T_{max}$), RC-tid og NE555, kabelfald, passive filtre ($f_c$) | R, C, L, forsyning og temperatur |
+| Værktøjer → Feedback-deler ([3.12](#s3-12)) | $V_{out}$ min … max og RSS som før | R-tolerance, TK og ΔT fra de fælles indstillinger, når afkrydsningsfeltet er slået til |
+| Modul 1 | Forstærkning ved referencefrekvensen (alle hjørner) og $f_c$ (fortegnsmetode) i rapporten; Monte Carlo kan bruge tolerance + TK·ΔT | Alle R og C i filteret |
+| Modul 2 → Strøm | Sporets temperatur, R, ΔV og I²R ved $T_{A}$ = $T_{min}$ og $T_{max}$ | Omgivelsestemperatur |
+| Modul 3 | SMPS-ripple og $I_{pk}$; kompensatorens $f_c$ og fasemargin (advarsel under 30°); $T_j$ og puls-$T_j$ | L, $C_{out}$, $V_{in}$-område, R1–R3, C1–C3, $T_A$ |
+| Modul 4 | Ferritperlens dæmpning; CM-drosslens L, SRF og margin | Z-skala (spole-tolerance), $C_{shunt}$, $A_L$, $C_w$ |
+| Modul 5 | Clearance og creepage | Arbejdsspænding · (1 + forsyningstolerance) |
+| Modul 6 | Indskudstab og return loss ved $f_0$ | Netværkets L og C |
+| Modul 7 | S&H-fejl i LSB ved $t_{acq}$; referencedrift med fælles reference-tolerance og TK | $R_{filt}$, $C_{filt}$, reference |
+| Modul 8 | Broens nuloffset (mV/V og µε); 4–20 mA compliance-margin og $V_{fault}$ | Kompletteringsmodstande; $R_{shunt}$, $V_{s,min}$, kobber ved $T$ |
+| Modul 9 | Pierce-pulling (ppm) og $|R_{neg}|$/ESR; SOA-$T_j$ over $T_{min}$ … $T_{max}$; LDO-$T_j$ ved $T_{max}$ og $V_{in,max}$ | C1, C2; $V_{in}$, $C_{last}$, $T_C$ |
+| Modul 10 | RS-485 fail-safe-spænding; debounce- og reset-tider | $V_{CC}$, bias- og termineringsmodstande; R, C, $V_{DD}$, $V_{th}$ |
+| Modul 11 | Ladestrøm fra $R_{prog}$ og lade-IC'ens $T_j$; pulslastens C og UVLO med fælles tolerancer | $R_{prog}$, $T_A$; C-tolerance + TK; UVLO-R og $V_{ref}$ |
+| Modul 12 | PID: $K_p$, $K_i$, $K_d$ og fasemargin; PLL: $f_c$ og fasemargin | Op-amp-realiseringens R og C; loop-filterets R og C |
+
+**Afkrydsningsfeltet *Brug fælles worst-case-indstillinger*.** Feedback-deleren, referencedriften i Modul 7, pulslastens kondensator og UVLO i Modul 11 og Monte Carlo i Modul 1 har egne tolerancefelter. De har nu et afkrydsningsfelt, som er slået til som standard. Når det er slået til, er felterne gråtonede og viser de fælles værdier (fx feedback-delerens ΔT = største $|T-25\,°C|$). Fjern fluebenet for at indtaste databladsværdier. Et projekt gemt før Etape 15 indlæses med fluebenet fjernet, så de gemte værdier bruges uændret.
+
+> **BEMÆRK:** Felter uden afkrydsningsfelt (zenerens $V_Z$-tolerance, UVLO's $I_{hys}$-tolerance, NTC'ens R- og β-tolerance) har stadig forrang for tolerancen. TK og temperaturområde kommer altid fra de fælles indstillinger.
+
+> **BEMÆRK:** Referencedriften i Modul 7 bruger som standard den fælles reference-tolerance (1 %, 50 ppm/K). En præcisionsreference er ofte meget bedre; fjern fluebenet og indtast databladets værdier.
 
 > **ADVARSEL:** Worst-case dækker kun de nævnte komponenter. Op-amp-offset, ADC-fejl, ældning, lodning og fugt skal lægges til. Kontrollér de indtastede tolerancer mod databladene for de komponenter, du faktisk bruger.
 
-**Verifikation.** Alle seks beregninger er sammenlignet med en uafhængig Python-implementering, der gennemregner alle hjørner direkte: 47 tilfælde, største relative afvigelse under $10^{-13}$. En fuzz-test med 43 500 tilfældige kombinationer af indstillinger og indtastninger gav ingen undtagelser (FPU-undtagelser slået til) og altid min ≤ nominel ≤ max.
+**Verifikation.** Alle seks beregninger er sammenlignet med en uafhængig Python-implementering, der gennemregner alle hjørner direkte: 47 tilfælde, største relative afvigelse under $10^{-13}$. En fuzz-test med 43 500 tilfældige kombinationer af indstillinger og indtastninger gav ingen undtagelser (FPU-undtagelser slået til) og altid min ≤ nominel ≤ max. Etape 15: alle nye beregninger mod uafhængig Python (største afvigelse $5\cdot10^{-14}$), alle nominelle værdier mod modulernes egne analyser (26 kontroller, 0 afvigelser), filterets forstærkning mod Monte Carlo (hjørnerne omslutter altid Monte Carlo) og fuzz med 9 280 resultater uden undtagelser.
 
 <a id="s2-5"></a>
 ### 2.5 Eksportmatrix for Modul 1–12 og Værktøjer
@@ -1336,6 +1360,8 @@ Vælg RC lavpas, skriv $f_c$ og vælg C som fast komponent med værdien `10n`.
 <a id="s3-12"></a>
 ### 3.12 Feedback-deler
 
+> **Etape 15:** *Brug fælles worst-case-indstillinger* er slået til som standard. Så kommer R-tolerance, TK og ΔT (største $|T-25\,°C|$, standard 65 K) fra de fælles indstillinger, og felterne er gråtonede. Fjern fluebenet for at bruge egne værdier som i eksemplet nedenfor (ΔT 60 K). V_ref-tolerancen er altid modulets egen. Se [2.4](#s2-4).
+
 **Formål.** Vælge R1 og R2 til en justerbar regulator (LDO, buck, boost) i E-serie og vise, hvor meget V_out kan afvige i værste fald, når V_ref-tolerancen, modstandstolerancen, temperaturkoefficienten og bias-strømmen i FB-benet regnes med. R1 sidder mellem V_out og FB, R2 mellem FB og GND.
 
 | Gruppe | Felter |
@@ -1393,6 +1419,7 @@ Worst case regnes eksakt i alle 16 hjørner af V_ref (±), R1 (±), R2 (±) og I
 | Feedback-deler, worst case | 300 tilfældige regulatorer (1800 par) mod uafhængig 16-hjørners beregning i Python | Samme V_min/V_max | 0 afvigelser (< 10⁻¹⁰ relativt); sorteringen efter worst case er korrekt i alle tilfælde |
 | Fuzz-test | 4 × 20 000 runder med tilfældige og ugyldige værdier i alle værktøjer | Ingen undtagelser | 0 fejl |
 | Fælles worst-case (Etape 14) | Spændingsdeler (n = 3 og 7, med og uden last; 14 variable via fortegnsmetoden), I²C, 555 (4 varianter), zener, NTC (med/uden R_par) og UVLO (3 metoder) mod uafhængig Python-hjørneberegning | Samme min/max | 47 tilfælde, største afvigelse < 10⁻¹³ relativt |
+| Fælles worst-case (Etape 15) | Værktøjer (strømdeler, dæmpningsled, RC, 555, køleplade, kabel, filtre), bro, RS-485, RC-tider, Pierce og PID mod uafhængig Python; alle nominelle værdier mod modulernes analyser; Modul 1 mod Monte Carlo | Samme min/max; samme nominelle | Største afvigelse 6,5·10⁻¹⁴; 26 kontroller, 0 afvigelser |
 | Fuzz-test, worst-case | 3000 runder med tilfældige indstillinger og indtastninger i alle seks beregninger (43 500 resultater), FPU-undtagelser slået til | Ingen undtagelser; min ≤ nominel ≤ max | 0 fejl |
 
 GUI'en er kørt med FPU-undtagelser slået til gennem alle 11 under-faner uden undtagelser (Etape 10); feedback-deleren er testet i GUI'en i Etape 12. Projektfil-rundturen er testet: en Etape 8-fil indlæses uændret for Modul 1–12, og ændrede værktøjsværdier (inkl. tabellerne for spændingsdeler, strømdeler og RC-attenuator) gemmes og indlæses identisk.
@@ -2420,6 +2447,8 @@ Tabellen viser orden, $f_c$ og dæmpningen ved $f_{stop}$; teksten under den vis
 <a id="s10-3"></a>
 ### 10.3 Referencedrift
 
+> **Etape 15:** *Brug fælles worst-case-indstillinger* er slået til som standard. Så kommer initial tolerance, TC og T_min/T_max fra de fælles indstillinger (reference: 1 %, 50 ppm/K), og felterne er gråtonede. Fjern fluebenet for at bruge databladets værdier; en præcisionsreference er ofte langt bedre end standarden. Se [2.4](#s2-4).
+
 Initial tolerance, temperaturdrift, langtidsdrift, line/load-regulering og støj, både værste tilfælde og RSS, i ppm og LSB.
 
 | Gruppe | Felter |
@@ -2980,6 +3009,8 @@ Opret tilstandene i tabellen, fx *Måling* (5 mA i 20 ms hvert 60. s), *Send* (4
 <a id="s14-2"></a>
 ### 14.2 Pulslast & peak-shaving
 
+> **Etape 15:** *Brug fælles worst-case-indstillinger* er slået til som standard. Så er kondensatorens minus-tolerance C-tolerance + |TK|·ΔT_max (standard 5 % + 200 ppm/K · 65 K = 6,3 %). Fjern fluebenet for at skrive en egen tolerance, fx −20 % for elektrolyt som i kontroleksemplet. Se [2.4](#s2-4).
+
 ΔV = I_peak·R_int uden kondensator. Med kondensator findes mindste C og største ESR, så V_min holder sig over V_brownout, og den anbefalede værdi tager højde for tolerancen. En eksakt stykvis eksponentiel simulering af den stationære periode giver V_min, batteriets spidsstrøm og genopladningen.
 
 | Gruppe | Felter |
@@ -3001,6 +3032,8 @@ $$\Delta V_{uden\ C} = I_{peak}R_{int} \qquad \Delta V(t) = \Delta I\left[R_p + 
 
 <a id="s14-3"></a>
 ### 14.3 Ladning, NTC & UVLO
+
+> **Etape 15:** Worst-case-rækker for ladestrømmen fra $R_{prog}$ og lade-IC'ens $T_j$ ved $T_{max}$. UVLO'ens modstands- og $V_{ref}$-tolerance kommer fra de fælles indstillinger, når *Brug fælles worst-case-indstillinger* er slået til (standard); $I_{hys}$-tolerancen er altid modulets egen. Se [2.4](#s2-4).
 
 R_prog for ladeIC'er med I = K/R_prog (MCP73831, TP4056, LTC4054, bq2407x eller egen K), effekt og T_J i IC'en. NTC-deler (R_T1 og R_T2) løses, så skiftepunkterne ved 0/10/45/60 °C rammer IC'ens tærskler, og de faktiske skiftetemperaturer med E-serie-værdier vises. UVLO med hysterese som komparator med feedback-modstand eller som EN-ben med hysterese-strømkilde eller -dræn, med værste tilfælde over R- og V_ref-tolerance.
 
@@ -3319,7 +3352,9 @@ Programmets forfattere påtager sig intet ansvar for konstruktioner, der er base
 - Tolerance og TK behandles som symmetriske bånd; en komponent med kendt TK-fortegn (fx en NTC eller en diode) modelleres kun, hvor modulet har det indbygget (zenerens TK og diodens V_f). Ældning, lodning og fugt er ikke med.
 - Hjørnemetoden er eksakt for monotone funktioner. Ved mere end 12 variable (kun lange spændingsdelere med mange laster) bruges fortegnet af den partielle afledte i nominelpunktet.
 - 555'ens egen tidsfejl er typiske databladsværdier, ikke garanterede grænser. NTC-målefejlen forudsætter ratiometrisk ADC og er uden selvopvarmning og kvantisering.
-- Feedback-deleren i Værktøjer og de øvrige moduler bruger endnu ikke de fælles indstillinger.
+- Filterets $f_c$ i Modul 1 findes med fortegnsmetoden på et gitter. Ved Chebyshev og elliptiske filtre kan rippel give spring, som metoden ikke fanger; rapporten skriver det.
+- SOA-$T_j$ i Modul 9 bruger, at $T_j$ er lineær i $T_C$ (4 hjørner af $V_{in}$ og $C_{last}$).
+- Modul 5 regner kun arbejdsspændingens tolerance; normtabellerne er stadig trinvise.
 
 <a id="s16-4"></a>
 ### 16.4 Platform og brugerflade
@@ -3346,7 +3381,7 @@ Programmets forfattere påtager sig intet ansvar for konstruktioner, der er base
 
 | Symptom | Årsag | Løsning |
 |---|---|---|
-| F1 eller **Hjælp** viser kun "Om EE-Suite Pro" uden manual | Du kører en eksekverbar fil fra en ældre etape | Kontrollér **Hjælp → Om**: der skal stå "Etape 14 – fælles worst-case: min/typ/max". Pak Etape 14 ud i en ny mappe, åbn netop den `.lpi`, byg med **Byg igen** og start den nye `.exe` (se [17.2](#s17-2) og [17.5](#s17-5)) |
+| F1 eller **Hjælp** viser kun "Om EE-Suite Pro" uden manual | Du kører en eksekverbar fil fra en ældre etape | Kontrollér **Hjælp → Om**: der skal stå "Etape 15 – fælles worst-case i alle moduler". Pak Etape 15 ud i en ny mappe, åbn netop den `.lpi`, byg med **Byg igen** og start den nye `.exe` (se [17.2](#s17-2) og [17.5](#s17-5)) |
 | Et felt er rødt | Værdien kan ikke fortolkes eller er uden for området | Hold musen over feltet for at se fejlen. Husk `m` = milli og `M`/`Meg` = mega |
 | Resultattabellen viser `—` eller `∞` | Kombinationen giver ingen fysisk løsning (fx division med nul) | Ret indtastningen; FPU-undtagelser er maskeret, så programmet går ikke ned |
 | "Termisk løbskhed" | Tabet stiger hurtigere med temperaturen, end kølingen kan fjerne det | Større køleplade, lavere $R_{DS(on)}$ eller lavere strøm |
@@ -3407,7 +3442,7 @@ Windows er den primære målplatform for brugerne. Udvikleren har bygget og test
 
 **Trin 5 – Kør.** Tryk `F9`. Lazarus laver `EESuitePro.exe` i projektmappen.
 
-**Trin 6 – Kontrollér versionen.** Vælg **Hjælp → Om EE-Suite Pro**. Første linje skal være `EE-Suite Pro 1.0.0 (Etape 14 – fælles worst-case: min/typ/max)`.
+**Trin 6 – Kontrollér versionen.** Vælg **Hjælp → Om EE-Suite Pro**. Første linje skal være `EE-Suite Pro 1.0.0 (Etape 15 – fælles worst-case i alle moduler)`.
 
 Bygning fra kommandolinjen:
 
@@ -3507,7 +3542,7 @@ Forventede forskelle på macOS: menuen ligger i skærmens menulinje, `Ctrl`-genv
 
 | Kontrol | Forventet i Etape 12 |
 |---|---|
-| **Hjælp → Om EE-Suite Pro**, første linje | `EE-Suite Pro 1.0.0 (Etape 14 – fælles worst-case: min/typ/max)` |
+| **Hjælp → Om EE-Suite Pro**, første linje | `EE-Suite Pro 1.0.0 (Etape 15 – fælles worst-case i alle moduler)` |
 | **Hjælp → Om**, sidste linje | `Brugermanual: Hjælp → Brugermanual eller F1.` |
 | Menuen **Hjælp** | Brugermanual (F1), Indholdsfortegnelse, Om EE-Suite Pro |
 | Værktøjslinjen | Knappen **Hjælp** yderst til højre |
@@ -3623,4 +3658,4 @@ Gem begge som `.eeproj.json` og brug `git diff` eller et andet tekstsammenlignin
 
 ---
 
-*EE-Suite Pro 1.0.0 – Etape 14. Bygget og testet på Linux (FPC 3.2.2, Lazarus 3.0, GTK2). Programmet er et beregningsværktøj og erstatter ikke datablade, målinger eller godkendelse efter en standard.*
+*EE-Suite Pro 1.0.0 – Etape 15. Bygget og testet på Linux (FPC 3.2.2, Lazarus 3.0, GTK2). Programmet er et beregningsværktøj og erstatter ikke datablade, målinger eller godkendelse efter en standard.*

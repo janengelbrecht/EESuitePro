@@ -40,11 +40,12 @@
 unit uEngine_Mod6_Match;
 
 {$mode objfpc}{$H+}
+{$modeswitch nestedprocvars}
 
 interface
 
 uses
-  SysUtils, Math, Types, uComplex, uCore_ESeries;
+  SysUtils, Math, Types, uComplex, uCore_ESeries, uCore_WorstCase;
 
 type
   TMatchTopology = (mtL, mtPi, mtT);
@@ -120,6 +121,9 @@ function TermZ(R, X, F0, F: Double): Complex;
 function ChainGT(const Elems: TMatchElems; const ZS, ZL: Complex; F: Double; UseE: Boolean;
   QL, QC: Double; out Zin: Complex): Double;
 function ElemKindText(const E: TMatchElem): string;
+{ fælles worst-case (Etape 15): E-serie-L og -C med tolerance + TK -> G_T og returtab ved f0 }
+procedure MatchWorstCase(const I: TMatchInput; const R: TMatchResult; const S: TWCSettings;
+  out Vars: TWCVarArray; out WGT, WRL: TWCResult);
 
 implementation
 
@@ -655,6 +659,65 @@ begin
     Result.PathMarks[High(Result.PathMarks)] := High(Result.PathRe);
   end;
   Result.OK := w0 > 0;
+end;
+
+{ ======================================================================== }
+{                       Fælles worst-case (Etape 15)                        }
+{ ======================================================================== }
+
+procedure MatchWorstCase(const I: TMatchInput; const R: TMatchResult; const S: TWCSettings;
+  out Vars: TWCVarArray; out WGT, WRL: TWCResult);
+var
+  Idx: array of Integer;
+  ZS, ZL: Complex;
+  k, n: Integer;
+
+  function Eval(const X: TDoubleDynArray; Which: Integer): Double;
+  var
+    E: TMatchElems;
+    Zin: Complex;
+    q: Integer;
+    t: Double;
+  begin
+    E := Copy(R.Elems);
+    for q := 0 to High(Idx) do E[Idx[q]].EValue := X[q];
+    t := ChainGT(E, ZS, ZL, I.F0, True, I.QInd, I.QCap, Zin);
+    if Which = 0 then Result := 10 * Log10(Max(t, 1e-30))
+    else Result := -20 * Log10(Max(cmod((Zin - cong(ZS)) / (Zin + ZS)), 1e-15));
+  end;
+
+  function FG(const X: TDoubleDynArray; TempC: Double): Double;
+  begin
+    Result := Eval(X, 0);
+  end;
+
+  function FR(const X: TDoubleDynArray; TempC: Double): Double;
+  begin
+    Result := Eval(X, 1);
+  end;
+
+begin
+  Vars := nil;
+  Idx := nil;
+  WGT := Default(TWCResult);
+  WRL := Default(TWCResult);
+  if not R.OK then Exit;
+  ZS := cinit(I.Rs, I.Xs);
+  ZL := cinit(I.RL, I.XL);
+  for k := 0 to High(R.Elems) do
+    if R.Elems[k].Kind <> ekNone then
+    begin
+      n := Length(Idx);
+      SetLength(Idx, n + 1);
+      Idx[n] := k;
+      if R.Elems[k].Kind = ekL then
+        WCAdd(Vars, WCInd(Format('L%d', [k + 1]), R.Elems[k].EValue, S))
+      else
+        WCAdd(Vars, WCCap(Format('C%d', [k + 1]), R.Elems[k].EValue, S));
+    end;
+  if Length(Vars) = 0 then Exit;
+  WGT := WCAnalyze(Vars, S, @FG);
+  WRL := WCAnalyze(Vars, S, @FR);
 end;
 
 end.

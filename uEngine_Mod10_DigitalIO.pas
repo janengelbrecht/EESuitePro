@@ -258,6 +258,13 @@ function AnalyzeLevel(const I: TLevelInput): TLevelResult;
 function LevelCompatible(const D, R: TLogicFamily; out NMH, NML: Double): Boolean;
 function DefaultRC: TRCInput;
 function AnalyzeRC(const I: TRCInput): TRCResult;
+{ fælles worst-case (Etape 15). RS-485: tomgangs-V_AB med V_CC (forsyning) og de fem
+  modstande (R-tolerance + TK). RC: korteste tryk-/sliptid (debounce) eller reset-tid med
+  R, C, V_DD og reset-tærsklen (reference). }
+function BusFailSafeWorstCase(const I: TBusInput; const R: TBusResult; const S: TWCSettings;
+  out Vars: TWCVarArray): TWCResult;
+procedure RCWorstCase(const I: TRCInput; const R: TRCResult; const S: TWCSettings;
+  out Vars: TWCVarArray; out WPress, WRelease, WReset: TWCResult);
 
 implementation
 
@@ -879,6 +886,85 @@ begin
   WCAdd(Vars, WCCap('C_b', I.CBus, S));
   WRise := WCAnalyze(Vars, S, @FRise);
   WLow := WCAnalyze(Vars, S, @FLow);
+end;
+
+{ ======================================================================== }
+{                       Fælles worst-case (Etape 15)                        }
+{ ======================================================================== }
+
+function BusFailSafeWorstCase(const I: TBusInput; const R: TBusResult; const S: TWCSettings;
+  out Vars: TWCVarArray): TWCResult;
+var
+  RRx: Double;
+
+  { X = (V_CC, R_b op, R_b ned, R_T1, R_T2) }
+  function F(const X: TDoubleDynArray; TempC: Double): Double;
+  begin
+    Result := BusVAB(X[0], X[1] + X[2], X[3], X[4], RRx);
+  end;
+
+begin
+  Vars := nil;
+  Result := Default(TWCResult);
+  if (I.Kind <> bkRS485) or not R.OK or not (R.ULTotal > 0) then Exit;
+  RRx := 24e3 / R.ULTotal;
+  WCAdd(Vars, WCSupply('V_CC', I.VCC, S));
+  WCAdd(Vars, WCRes('R1011', R.Rb, S));
+  WCAdd(Vars, WCRes('R1012', R.Rb, S));
+  WCAdd(Vars, WCRes('R1013', R.RT1, S));
+  WCAdd(Vars, WCRes('R1014', I.Z0, S));
+  Result := WCAnalyze(Vars, S, @F);
+end;
+
+procedure RCWorstCase(const I: TRCInput; const R: TRCResult; const S: TWCSettings;
+  out Vars: TWCVarArray; out WPress, WRelease, WReset: TWCResult);
+
+  { debounce: X = (R1, R2, C, V_DD); korteste tider (V_T- = max, V_T+ = min) }
+  function FPress(const X: TDoubleDynArray; TempC: Double): Double;
+  begin
+    if not (X[3] > I.VTNMax) then Exit(NaN);
+    Result := X[1] * X[2] * Ln(X[3] / I.VTNMax);
+  end;
+
+  function FRel(const X: TDoubleDynArray; TempC: Double): Double;
+  begin
+    if not (X[3] > I.VTPMin) then Exit(NaN);
+    Result := (X[0] + X[1]) * X[2] * Ln(X[3] / (X[3] - I.VTPMin));
+  end;
+
+  { reset: X = (R, C, V_DD, V_th) }
+  function FReset(const X: TDoubleDynArray; TempC: Double): Double;
+  var
+    RE: Double;
+  begin
+    if not ((X[3] > 0) and (X[3] < X[2])) then Exit(NaN);
+    if I.RPuInt > 0 then RE := Par(X[0], I.RPuInt) else RE := X[0];
+    Result := RE * X[1] * Ln(X[2] / (X[2] - X[3]));
+  end;
+
+begin
+  Vars := nil;
+  WPress := Default(TWCResult);
+  WRelease := Default(TWCResult);
+  WReset := Default(TWCResult);
+  if not R.OK then Exit;
+  if I.Mode = rcDebounce then
+  begin
+    WCAdd(Vars, WCRes('R1031', R.R1, S));
+    WCAdd(Vars, WCRes('R1032', R.R2, S));
+    WCAdd(Vars, WCCap('C', R.CE, S));
+    WCAdd(Vars, WCSupply('V_DD', I.VDD, S));
+    WPress := WCAnalyze(Vars, S, @FPress);
+    WRelease := WCAnalyze(Vars, S, @FRel);
+  end
+  else
+  begin
+    WCAdd(Vars, WCRes('R1033', R.R, S));
+    WCAdd(Vars, WCCap('C', R.CE, S));
+    WCAdd(Vars, WCSupply('V_DD', I.VDD, S));
+    WCAdd(Vars, WCRef('V_th', I.VThReset, S));
+    WReset := WCAnalyze(Vars, S, @FReset);
+  end;
 end;
 
 end.

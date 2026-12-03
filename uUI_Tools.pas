@@ -114,6 +114,7 @@ type
     edFBVout, edFBVref, edFBVrefTol, edFBIfb, edFBIdiv, edFBR2, edFBTol, edFBTC, edFBdT,
       edFBReq, edFBR1o, edFBR2o: TEngEdit;
     cbFBMode, cbFBSer: TComboBox;
+    chkFBGlobal: TCheckBox;
     gridFB, gridFBK: TStringGrid;
     chFB: TChart;
     sFBMax, sFBMin, sFBNom, sFBHi, sFBLo: TLineSeries;
@@ -1092,6 +1093,8 @@ var
   I: TIDivInput;
   R: TIDivResult;
   k, N: Integer;
+  WR: TWCResult;
+  WV: TWCVarArray;
 begin
   GridClear(gridI);
   sIBar.Clear;
@@ -1116,6 +1119,17 @@ begin
   GridRow(gridI, ['R_eq', Eng(R.Req, 'Ω', 6)]);
   GridRow(gridI, ['I_in / V_in', Eng(R.Iin, 'A', 5), Eng(R.Vin, 'V', 5)]);
   GridRow(gridI, ['Samlet effekt', '', '', Eng(R.PTot, 'W')]);
+  { fælles worst-case: R-tolerance + TK, V_in-tolerance ved spændingskilde }
+  GridHead(gridI, 'Worst-case');
+  for k := 0 to N - 1 do
+  begin
+    WR := IDivWorstCase(I, k, FGlobalWC, WV);
+    if WR.OK then
+      GridRow(gridI, [Format('I%d worst-case', [k + 1]), WCMinMaxText(WR, 'A', 5),
+        WCSpreadPct(WR), WCDominantText(WV, WR)])
+    else
+      GridRow(gridI, [Format('I%d worst-case', [k + 1]), WR.Msg]);
+  end;
 end;
 
 { ------------------------------------------------------- 6. RC-attenuator }
@@ -1156,6 +1170,8 @@ var
   I: TRCAttInput;
   R: TRCAttResult;
   k, N: Integer;
+  WR: TWCResult;
+  WV: TWCVarArray;
 begin
   GridClear(gridA);
   sAAct.Clear; sAUnder.Clear; sAOver.Clear;
@@ -1187,6 +1203,13 @@ begin
     DBs(20 * SafeLog10Ex(R.RatioHF), 3)]);
   GridRow(gridA, ['HF/DC-afvigelse', DBs(R.MismatchDB, 3), F2((Power(10, R.MismatchDB / 20) - 1) * 100,
     '0.00') + ' %']);
+  { fælles worst-case: R_k (tolerance + TK) og de valgte E-serie-C'er (tolerance + TK) }
+  WR := RCAttWorstCase(I, R, FGlobalWC, WV);
+  if WR.OK then
+    GridRow(gridA, ['HF/DC-afvigelse worst-case', DBs(WR.Min, 3) + ' … ' + DBs(WR.Max, 3),
+      '', WCDominantText(WV, WR)])
+  else if WR.Msg <> '' then
+    GridRow(gridA, ['HF/DC-afvigelse worst-case', WR.Msg]);
   SetXYs(sAAct, R.F, R.MagAct, 1, 1);
   SetXYs(sAUnder, R.F, R.MagUnder, 1, 1);
   SetXYs(sAOver, R.F, R.MagOver, 1, 1);
@@ -1243,6 +1266,8 @@ var
   PMax: Double;
   k: Integer;
   X, Y1, Y2, Y3: TDoubleDynArray;
+  WR: TWCResult;
+  WV: TWCVarArray;
 begin
   GridClear(gridT);
   sTHS.Clear; sTNoHS.Clear; sTMax.Clear; sTOp.Clear;
@@ -1283,6 +1308,18 @@ begin
       '  (OVER T_J,max: køleplade nødvendig)', '  (ok uden køleplade)')]);
   end;
   GridRow(gridT, ['Største effekt uden køleplade', Eng(R.PMaxNoHS, 'W')]);
+  { fælles worst-case: T_A gennemløber T_min..T_max (V_in-tolerance for lineær regulator) }
+  GridHead(gridT, Format('Worst-case, T_A = %s … %s °C (med køleplade)',
+    [F2(FGlobalWC.TMin, '0.#'), F2(FGlobalWC.TMax, '0.#')]));
+  WR := ThermWorstCase(I, FGlobalWC, WV);
+  if WR.OK then
+  begin
+    GridRow(gridT, ['T_J worst-case', F2(WR.Min, '0.0') + ' … ' + F2(WR.Max, '0.0') + ' °C',
+      IfS(WR.Max > I.TJMax, 'OVER T_J,max', Format('margin %s K', [F2(I.TJMax - WR.Max, '0.0')]))]);
+    GridRow(gridT, ['   ved T_A', F2(WR.TAtMax, '0.#') + ' °C']);
+  end
+  else
+    GridRow(gridT, ['T_J worst-case', WR.Msg]);
   { plot: T_J lineært i P for begge termiske veje }
   PMax := Max(R.PMaxNoHS, (I.TJMax - I.TA) / Max(1e-9, I.RJC + I.RCS + I.RSA)) * 1.3;
   if Fin(R.P) then PMax := Max(PMax, R.P * 1.3);
@@ -1447,6 +1484,8 @@ var
   Fac, TEnd: Double;
   U: string;
   X, Y: TDoubleDynArray;
+  WV: TWCVarArray;
+  WC, WO, WF, WD, WT: TWCResult;
 begin
   GridClear(gridR);
   sRVc.Clear; sRTh.Clear; sRTp.Clear; sRTn.Clear; sNVc.Clear; sNOut.Clear;
@@ -1474,6 +1513,12 @@ begin
     end
     else
       GridRow(gridR, ['Schmitt-oscillator', 'kræver 0 < V_T− < V_T+ < V_CC']);
+    { fælles worst-case: R, C, V_CC (forsyning) og tærsklerne (reference) }
+    RCTimeWorstCase(I, FGlobalWC, WV, WC, WO);
+    if WC.OK or (WC.Msg <> '') then
+      GridRow(gridR, ['Opladning → V_th worst-case', WCLineText(WV, WC, 's')]);
+    if WO.OK or (WO.Msg <> '') then
+      GridRow(gridR, ['Oscillatorfrekvens worst-case', WCLineText(WV, WO, 'Hz')]);
     TEnd := R.T[High(R.T)];
     TimeScale(TEnd, Fac, U);
     chR.BottomAxis.Title.Caption := 'Tid [' + U + ']';
@@ -1516,6 +1561,14 @@ begin
     GridRow(gridR, ['Faktisk pulsvarighed', Eng(N.TPulse, 's', 5) + Format('  (%s %%)',
       [F2((N.TPulse / Q.TPulse - 1) * 100, '0.00')])]);
   end;
+  { fælles worst-case: E-serie-R, C og 555'ens interne tærskel-/timingspredning }
+  T555QWorstCase(Q, N, FGlobalWC, WV, WF, WD, WT);
+  if WF.OK then
+    GridRow(gridR, ['Frekvens worst-case', WCLineText(WV, WF, 'Hz')]);
+  if WD.OK then
+    GridRow(gridR, ['Duty cycle worst-case', F2(WD.Min, '0.00') + ' … ' + F2(WD.Max, '0.00') + ' %']);
+  if WT.OK then
+    GridRow(gridR, ['Pulsvarighed worst-case', WCLineText(WV, WT, 's')]);
   if Length(N.T) > 1 then
   begin
     TimeScale(N.T[High(N.T)], Fac, U);
@@ -1563,6 +1616,8 @@ procedure TToolsFrame.CalcCable;
 var
   I: TCableInput;
   R: TCableResult;
+  WR: TWCResult;
+  WV: TWCVarArray;
 begin
   GridClear(gridC);
   I.Material := TCableMaterial(EnsureRange(cbCMat.ItemIndex, 0, 1));
@@ -1587,6 +1642,10 @@ begin
   GridRow(gridC, ['ΔV', Eng(R.DV, 'V', 5) + Format('  (%s %%)', [F2(R.DVPct, '0.00')])]);
   GridRow(gridC, ['Spænding ved lasten', Eng(R.VLoad, 'V', 5)]);
   GridRow(gridC, ['Effekttab i kablet', Eng(R.PLoss, 'W')]);
+  { fælles worst-case: lederen ved T_min..T_max og kildespændingens tolerance }
+  WR := CableWorstCase(I, FGlobalWC, WV);
+  GridRow(gridC, [Format('V_last worst-case (leder %s … %s °C)', [F2(FGlobalWC.TMin, '0.#'),
+    F2(FGlobalWC.TMax, '0.#')]), WCLineText(WV, WR, 'V', 5)]);
   GridHead(gridC, 'Syntese for ΔV ≤ ' + Eng(I.DVMax, 'V'));
   if IsNan(R.AMin) then
     GridRow(gridC, ['', 'Kræver ΔV_max > 0 og I > 0'])
@@ -1661,6 +1720,8 @@ procedure TToolsFrame.CalcFilter;
 var
   I: TPFInput;
   R: TPFResult;
+  WR: TWCResult;
+  WV: TWCVarArray;
 begin
   GridClear(gridF);
   sFMI.Clear; sFMA.Clear; sFPI.Clear; sFPA.Clear;
@@ -1687,6 +1748,14 @@ begin
   end
   else
     GridRow(gridF, ['τ', '', Eng(1 / (2 * Pi * R.F3Act), 's')]);
+  { fælles worst-case: de valgte E-serie-komponenter med R-, L- og C-tolerance + TK }
+  WR := PFWorstCase(I, R, FGlobalWC, WV);
+  if WR.OK then
+    GridRow(gridF, ['−3 dB-frekvens worst-case', WCSpreadPct(WR), WCMinMaxText(WR, 'Hz', 4)]);
+  if WR.OK then
+    GridRow(gridF, ['   største bidrag', '', WCContribText(WV, WR, 3)])
+  else if WR.Msg <> '' then
+    GridRow(gridF, ['−3 dB-frekvens worst-case', WR.Msg]);
   SetXYs(sFMI, R.F, R.MagI, 1, 1);
   SetXYs(sFMA, R.F, R.MagA, 1, 1);
   SetXYs(sFPI, R.F, R.PhI, 1, 1);
@@ -1721,10 +1790,12 @@ begin
   edFBTol := MakeEngEdit(G, 'R-tolerance ±', '%', D.RTolPct, @InputChanged);
   edFBTC := MakeEngEdit(G, 'Temperaturkoeff. ±', 'ppm/K', D.RTCppm, @InputChanged);
   edFBdT := MakeEngEdit(G, 'ΔT fra 25 °C', 'K', D.DeltaT, @InputChanged);
-  MakeInfoLabel(G, 'Deler-strømmen bør være mindst ca. 100 gange I_FB, så bias-strømmen ' +
+  chkFBGlobal := MakeCheck(G, 'Brug fælles worst-case-indstillinger', True, @InputChanged);
+  MakeInfoLabel(G, 'Fælles indstillinger (Ctrl+W): R-tolerance, R-TK og største ΔT fra 25 °C ' +
+    'i temperaturområdet. Deler-strømmen bør være mindst ca. 100 gange I_FB, så bias-strømmen ' +
     'ikke flytter V_out mærkbart. Låst R2 bruges, når databladet foreskriver R2 (fx 10 kΩ).');
   Reg('fb_mode', cbFBMode); Reg('fb_idiv', edFBIdiv); Reg('fb_r2', edFBR2); Reg('fb_ser', cbFBSer);
-  Reg('fb_tol', edFBTol); Reg('fb_tc', edFBTC); Reg('fb_dt', edFBdT);
+  Reg('fb_tol', edFBTol); Reg('fb_tc', edFBTC); Reg('fb_dt', edFBdT); Reg('fb_wcg', chkFBGlobal);
   G := MakeGroup(SB, 'Krav og kontrol');
   edFBReq := MakeEngEdit(G, 'Krav til V_out ±', '%', D.VoutTolReqPct, @InputChanged);
   edFBR1o := MakeEngEdit(G, 'Eget R1 (0 = intet)', 'Ω', 0, @InputChanged);
@@ -1770,6 +1841,21 @@ begin
   I.Idiv := edFBIdiv.Value;
   I.R2Lock := edFBR2.Value;
   I.Series := SeriesFromCombo(cbFBSer);
+  { fælles indstillinger: felterne vises med de globale værdier og låses }
+  edFBTol.Enabled := not chkFBGlobal.Checked;
+  edFBTC.Enabled := not chkFBGlobal.Checked;
+  edFBdT.Enabled := not chkFBGlobal.Checked;
+  if chkFBGlobal.Checked then
+  begin
+    FUpdating := True;
+    try
+      edFBTol.SetValue(FGlobalWC.RTolPct);
+      edFBTC.SetValue(FGlobalWC.RTCppm);
+      edFBdT.SetValue(WCMaxDT(FGlobalWC));
+    finally
+      FUpdating := False;
+    end;
+  end;
   I.RTolPct := edFBTol.Value;
   I.RTCppm := edFBTC.Value;
   I.DeltaT := edFBdT.Value;
@@ -2027,6 +2113,8 @@ begin
       else if C is TSpinEdit then TSpinEdit(C).Value := JSONGetInt(Obj, Key, TSpinEdit(C).Value);
     end;
     if Obj.Find('db_levels') <> nil then edDLevels.Text := JSONGetStr(Obj, 'db_levels', edDLevels.Text);
+    { projekter fra før Etape 15 beholder deres egne tolerancer }
+    if (Obj.Find('fb_wcg') = nil) and (Obj.Find('fb_tol') <> nil) then chkFBGlobal.Checked := False;
     LoadGrid(Obj, 'vd_rows', gridVIn, 2, spVCnt);
     LoadGrid(Obj, 'id_rows', gridIIn, 1, spICnt);
     LoadGrid(Obj, 'ra_rows', gridAIn, 2, spACnt);
@@ -2115,6 +2203,7 @@ begin
     edFBIfb.SetValue(FB.Ifb); cbFBMode.ItemIndex := 0; edFBIdiv.SetValue(FB.Idiv);
     edFBR2.SetValue(FB.R2Lock); cbFBSer.ItemIndex := Ser(FB.Series); edFBTol.SetValue(FB.RTolPct);
     edFBTC.SetValue(FB.RTCppm); edFBdT.SetValue(FB.DeltaT); edFBReq.SetValue(FB.VoutTolReqPct);
+    chkFBGlobal.Checked := True;
     edFBR1o.SetValue(0); edFBR2o.SetValue(0);
     FPages.ActivePageIndex := 0;
   finally

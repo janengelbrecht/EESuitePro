@@ -2037,11 +2037,13 @@ begin
     #10 +
     'Modstande: tolerance og TK | ±1 %, ±100 ppm/K | alle modstande i de berørte beregninger' +
     #10 +
-    'Kondensatorer: tolerance og TK | ±5 %, ±200 ppm/K | timing-C (555) og buskapacitans (I²C)' +
+    'Kondensatorer: tolerance og TK | ±5 %, ±200 ppm/K | alle kondensatorer i de berørte beregninger' +
     #10 +
-    'Forsyning | ±5 % | V_in, V_DD og V_CC' +
+    'Spoler: tolerance og TK | ±10 %, ±200 ppm/K | spoler, ferritperler og A_L' +
     #10 +
-    'Reference/tærskel: tolerance og TK | ±1 %, ±50 ppm/K | TK for V_ref (UVLO)' +
+    'Forsyning | ±5 % | V_in, V_DD, V_CC og arbejdsspænding' +
+    #10 +
+    'Reference/tærskel: tolerance og TK | ±1 %, ±50 ppm/K | V_ref, tærskler og spændingsreferencer' +
     #10 +
     'Omgivelsestemperatur | −40 … 85 °C | temperaturhjørnerne');
   M.Sub('Metode');
@@ -2061,35 +2063,73 @@ begin
     ' Hjørnerne er garanteret (for de angivne tolerancer); RSS er kun et statistisk estimat og' +
     ' vises ikke som grænse.');
   M.Sub('Hvor det bruges');
-  M.Table(
-    'Fane | Resultat' +
-    #10 +
-    'Værktøjer → Spændingsdeler | V_k min … max og forholdet V_k/V_in med kun R (afsnit 2.5)' +
-    #10 +
-    'Modul 8 → NTC | Målefejl i °C ved T_eval og største fejl i området (afsnit 10.2)' +
-    #10 +
-    'Modul 9 → 555-timer | Frekvens, duty eller pulsbredde (afsnit 11.3)' +
-    #10 +
-    'Modul 9 → Zener-shunt | I_Z,min, P_Z,max og V_out med R_s og zenerens TK (afsnit 11.3)' +
-    #10 +
-    'Modul 10 → I²C | Stigetid og strøm i lav tilstand (afsnit 12.1)' +
-    #10 +
-    'Modul 11 → UVLO | V_start og V_stop med TK (afsnit 13.3)');
   M.Para(
-    'Felter med egen tolerance i et modul (zenerens V_Z-tolerance, UVLO''s R- og' +
-    ' V_ref-tolerance, NTC''ens R- og β-tolerance og feedback-delerens felter i [[2.10|afsnit' +
-    ' 2.10]]) har forrang for tolerancen. TK og temperaturområde kommer altid fra de fælles' +
-    ' indstillinger. Feedback-deleren har sit eget komplette sæt felter og bruger ikke de' +
-    ' fælles indstillinger.');
+    'Fra Etape 15 bruger alle tolv moduler og alle værktøjer de fælles indstillinger.' +
+    ' Resultatet står som en ekstra række i modulets tabel eller rapport med teksten min … max' +
+    ' (spredning; mest X), hvor X er det største bidrag.');
+  M.Table(
+    'Fane | Worst-case-resultat' +
+    #10 +
+    'Værktøjer | Spændingsdeler, strømdeler, RC-attenuator, køleplade (T_j ved T_max), RC-tid' +
+    ' og NE555, kabelfald og passive filtre (f_c)' +
+    #10 +
+    'Værktøjer → Feedback-deler | V_out min … max med fælles R-tolerance, TK og ΔT (afsnit 2.10)' +
+    #10 +
+    'Modul 1 | Filterets forstærkning ved referencefrekvensen og f_c i rapporten; Monte Carlo' +
+    ' kan bruge den fælles tolerance + TK' +
+    #10 +
+    'Modul 2 | Sporets temperatur, modstand, spændingsfald og I²R ved T_min og T_max' +
+    #10 +
+    'Modul 3 | SMPS-ripple og spidsstrøm over V_in, L og C_out; kompensatorens f_c og' +
+    ' fasemargin; T_j ved T_min og T_max' +
+    #10 +
+    'Modul 4 | Ferritperlens dæmpning og CM-drosslens L, SRF og margin' +
+    #10 +
+    'Modul 5 | Clearance og creepage ved arbejdsspænding · (1 + forsyningstolerance)' +
+    #10 +
+    'Modul 6 | Indskudstab og return loss for tilpasningsnetværket ved f0' +
+    #10 +
+    'Modul 7 | S&H-indsvingning i LSB; referencedrift med fælles reference-tolerance og TK' +
+    #10 +
+    'Modul 8 | Broens nuloffset (mV/V og µε), NTC-målefejl og 4–20 mA-sløjfens compliance-margin' +
+    #10 +
+    'Modul 9 | Pierce-pulling og negativ modstand, 555, zener, LDO-T_j og SOA-T_j over T_min … T_max' +
+    #10 +
+    'Modul 10 | I²C, RS-485 fail-safe-spænding, debounce- og reset-tider' +
+    #10 +
+    'Modul 11 | Ladestrøm fra R_prog, lade-IC''ens T_j, pulslastens kondensator og UVLO' +
+    #10 +
+    'Modul 12 | PID-koefficienter og fasemargin; PLL-sløjfens f_c og fasemargin');
+  M.Sub('Brug fælles indstillinger i et modul');
+  M.Para(
+    'Faner, der har deres egne tolerancefelter (feedback-deleren, referencedriften i Modul 7,' +
+    ' pulslastens kondensator og UVLO i Modul 11 og Monte Carlo i Modul 1), har et' +
+    ' afkrydsningsfelt Brug fælles worst-case-indstillinger, som er slået til som standard.' +
+    ' Når det er slået til, er felterne gråtonede og viser de fælles værdier. Fjern fluebenet' +
+    ' for at indtaste databladsværdier. Et projekt gemt før Etape 15 indlæses med fluebenet' +
+    ' fjernet, så de gemte værdier bruges uændret.');
+  M.Para(
+    'Felter uden afkrydsningsfelt (zenerens V_Z-tolerance, UVLO''s I_hys-tolerance og NTC''ens' +
+    ' R- og β-tolerance) har stadig forrang for tolerancen. TK og temperaturområde kommer' +
+    ' altid fra de fælles indstillinger.');
+  M.Note(
+    'Referencedriften i Modul 7 bruger som standard den fælles reference-tolerance (1 %, 50' +
+    ' ppm/K). En præcisionsreference er ofte langt bedre; fjern fluebenet og indtast' +
+    ' databladets værdier.');
   M.Note(
     'Worst-case dækker kun de nævnte komponenter. Andre fejl, for eksempel op-ampens offset,' +
     ' ADC''ens INL eller ældning, skal lægges til. Kontrollér altid de tolerancer, du' +
     ' indtaster, mod databladet for de faktiske komponenter.');
   M.Para(
-    'Verifikation: alle seks beregninger er sammenlignet med en uafhængig' +
-    ' Python-implementering, der gennemregner alle hjørner direkte. Afvigelsen er under 10⁻¹³' +
-    ' relativt. En fuzz-test med 43.500 tilfældige tilfælde gav ingen undtagelser og altid min' +
-    ' ≤ nominel ≤ max.');
+    'Verifikation: beregningerne er sammenlignet med en uafhængig Python-implementering, der' +
+    ' gennemregner alle hjørner direkte. Afvigelsen er under 10⁻¹³ relativt. Alle nominelle' +
+    ' værdier i worst-case-rækkerne er kontrolleret mod modulernes egne analyser, og filterets' +
+    ' forstærkning ligger altid uden for Monte Carlo-spredningen. Fuzz-test (43.500 tilfælde i' +
+    ' Etape 14 og 9.280 i Etape 15) gav ingen undtagelser.');
+  M.Note(
+    'Filterets f_c findes med fortegnsmetoden på et frekvensgitter. For Chebyshev og' +
+    ' elliptiske filtre kan rippel i pasbåndet give spring, som metoden ikke fanger; rapporten' +
+    ' skriver det.');
 end;
 
 procedure AddHelpChapter2(M: THelpManual);
@@ -2398,8 +2438,12 @@ begin
     ' E-serie-par og sorterer dem efter worst-case afvigelse.');
   M.Sub('Worst case og RSS');
   M.Para(
-    'Hver modstand kan afvige med e_R = tolerance + TK·ΔT. R1 og R2 regnes hver sin vej. Worst' +
-    ' case findes eksakt ved at regne alle 16 hjørner af V_ref (±), R1 (±), R2 (±) og I_FB (±).');
+    'Hver modstand kan afvige med e_R = tolerance + TK·ΔT. Når Brug fælles' +
+    ' worst-case-indstillinger er slået til (standard), kommer tolerance, TK og ΔT = største' +
+    ' |T − 25 °C| fra de fælles indstillinger i [[1.4|afsnit 1.4]], og felterne er gråtonede.' +
+    ' V_ref-tolerancen er altid modulets egen. Eksemplet nedenfor er regnet med fluebenet' +
+    ' fjernet (ΔT = 60 K). R1 og R2 regnes hver sin vej. Worst case findes eksakt ved at regne' +
+    ' alle 16 hjørner af V_ref (±), R1 (±), R2 (±) og I_FB (±).');
   M.Formula(
     'e_R = tol_R + |TK|·ΔT        (fx 1 % + 100 ppm/K · 60 K = 1,6 %)' +
     #10 +
@@ -3358,6 +3402,11 @@ begin
     'Værste tilfælde: E = Σ|e_i|        RSS: E = √(Σ e_i²)' +
     #10 +
     '1 LSB = 10⁶ / 2^N ppm   (15,26 ppm ved 16 bit)');
+  M.Para(
+    'Fra Etape 15 er Brug fælles worst-case-indstillinger slået til som standard. Så kommer' +
+    ' initial tolerance, TK og T_min/T_max fra de fælles indstillinger (reference: 1 %, 50' +
+    ' ppm/K), se [[1.4|afsnit 1.4]]. Fjern fluebenet for at bruge databladets værdier for en' +
+    ' præcisionsreference.');
   M.Sub('Oversampling og dither');
   M.Para(
     'Oversampling med faktor OSR og midling (decimering) giver ½ bit pr. fordobling af OSR,' +
@@ -3844,6 +3893,11 @@ begin
   M.Para(
     'Kontrol (3,3 V, R_int 15 Ω, 120 mA i 2 ms, 330 µF −20 %, ESR 100 mΩ): V_min = 2,582 V mod' +
     ' 2,5818 V i ngspice.');
+  M.Para(
+    'Fra Etape 15 er Brug fælles worst-case-indstillinger slået til som standard. Så er' +
+    ' minus-tolerancen C-tolerance + |TK|·ΔT_max fra de fælles indstillinger (standard 5 % +' +
+    ' 200 ppm/K · 65 K = 6,3 %). Fjern fluebenet for at skrive kondensatorens egen tolerance,' +
+    ' fx −20 % for elektrolyt.');
   M.Note('R_int stiger ved kulde og ved lav ladetilstand. Dimensionér efter værste temperatur.');
   M.Section('13.3', 'Opladning, JEITA NTC-vinduer og UVLO', 'opladning rprog ladeic mcp73831 tp4056 ltc4054 bq2407x jeita ntc ts uvlo hysterese komparator enable');
   M.Sub('Ladestrøm');
@@ -3869,6 +3923,10 @@ begin
     ' temperaturområdet (se [[1.4|afsnit 1.4]]). Rækkerne viser desuden afvigelsen i procent' +
     ' og det største bidrag. Standardeksemplet (komparator) giver V_start = 3,195 … 3,422 V og' +
     ' V_stop = 2,899 … 3,118 V, og V_ref står for knap halvdelen.');
+  M.Para(
+    'Fra Etape 15 kommer UVLO''ens modstands- og V_ref-tolerance fra de fælles indstillinger,' +
+    ' når Brug fælles worst-case-indstillinger er slået til (standard). Fjern fluebenet for at' +
+    ' bruge egne værdier. I_hys-tolerancen er altid modulets egen.');
   M.Formula(
     'EN-ben: R1 = (V_start − V_stop)/I_hys' +
     #10 +
@@ -4122,9 +4180,9 @@ begin
     #10 +
     'Modul 11–12 | Pulslast, NTC-deler, UVLO, PID og PLL i ngspice | 0,004–0,1 %' +
     #10 +
-    'Fælles worst-case | Spændingsdeler, I²C, 555, zener, NTC og UVLO mod uafhængig' +
-    ' Python-hjørneberegning (47 tilfælde, også > 12 variable); fuzz 43 500 tilfælde | Under' +
-    ' 10⁻¹³ relativt; 0 undtagelser' +
+    'Fælles worst-case | Alle værktøjer og moduler mod uafhængig Python-hjørneberegning;' +
+    ' nominelle værdier mod modulernes analyser (26 kontroller); Modul 1 mod Monte Carlo; fuzz' +
+    ' 43 500 + 9 280 tilfælde | Under 10⁻¹³ relativt; 0 afvigelser; 0 undtagelser' +
     #10 +
     'Værktøjer | Håndregning og lærebogsformler; feedback-deler mod uafhængig hjørneberegning' +
     ' (1800 par) | Alle viste cifre; 0 afvigelser');
@@ -4168,7 +4226,8 @@ begin
     #10 +
     'Fælles worst-case: hjørnemetoden antager, at tolerancen og TK''en er symmetriske bånd;' +
     ' ældning, lodning og fugt er ikke med. 555''ens egen tidsfejl er typiske, ikke garanterede' +
-    ' databladsværdier.' +
+    ' databladsværdier. Filterets f_c (Modul 1) og SOA-T_j (Modul 9) findes med tilnærmede' +
+    ' metoder (fortegnsmetode og lineær T_C).' +
     #10 +
     'Værktøjer: L-pad er kun tilpasset på indgangssiden; passive filtre er ubelastede;' +
     ' kabelfaldet er resistivt; batteriværktøjet er et hurtigestimat.');

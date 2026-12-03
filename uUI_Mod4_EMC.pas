@@ -21,7 +21,7 @@ uses
   Classes, SysUtils, Math, Types, Controls, StdCtrls, ExtCtrls, ComCtrls, Graphics,
   Forms, Grids, Spin, fpjson,
   TAGraph, TASeries, TATypes,
-  uCore_UnitParser, uCore_ESeries, uCore_Export, uUI_ModuleBase,
+  uCore_UnitParser, uCore_ESeries, uCore_Export, uCore_WorstCase, uUI_ModuleBase,
   uEngine_Mod2_PCBSI, uEngine_Mod4_EMC, uEngine_Mod4_ESD;
 
 type
@@ -133,6 +133,7 @@ type
     procedure SaveState(Obj: TJSONObject); override;
     procedure LoadState(Obj: TJSONObject); override;
     procedure ResetToDefaults; override;
+    procedure SetGlobalWorstCase(const S: TWCSettings); override;
     procedure BuildSpice(N: TSpiceNetlist); override;
     procedure BuildBOM(var L: TBOMList); override;
     procedure BuildCHeader(H: TCHeaderWriter); override;
@@ -1005,6 +1006,8 @@ procedure TMod4Frame.CalcBead;
 var
   I: TBeadInput;
   R: TBeadResult;
+  WV: TWCVarArray;
+  WF, WPk: TWCResult;
 begin
   GridClear(gridB);
   sBZ0.Clear; sBZB.Clear; sBIL0.Clear; sBILB.Clear;
@@ -1042,6 +1045,13 @@ begin
     GridRow(gridB, ['LC-resonans (perle-L, shunt-C)', Eng(R.FRes, 'Hz') + '  Q = ' + Num(R.QRes, 3)]);
     GridRow(gridB, ['Største forstærkning', DB(R.PeakGainDB) + '  ' +
       OkStr(R.PeakGainDB <= 0, '(ingen peaking)', '- dæmp med ESR/R i serie med en bulk-C')]);
+    { fælles worst-case: perlens Z (L-tolerance) og shunt-C (C-tolerance) }
+    BeadWorstCase(I, FGlobalWC, WV, WF, WPk);
+    if WF.OK then
+      GridRow(gridB, ['Worst-case LC-resonans', WCLineText(WV, WF, 'Hz')]);
+    if WPk.OK then
+      GridRow(gridB, ['Worst-case største forstærkning', DB(WPk.Min) + ' … ' + DB(WPk.Max) +
+        '  ' + OkStr(WPk.Max <= 0, '(ingen peaking)', '- peaking i værste hjørne')]);
   end;
   SetSeriesData(sBZ0, R.F, R.Z0);
   SetSeriesData(sBZB, R.F, R.ZBias);
@@ -1053,6 +1063,8 @@ procedure TMod4Frame.CalcChoke;
 var
   I: TChokeInput;
   R: TChokeResult;
+  WV: TWCVarArray;
+  WL, WS, WM: TWCResult;
 begin
   GridClear(gridC);
   sCZ.Clear; sCIL.Clear;
@@ -1083,6 +1095,13 @@ begin
   GridRow(gridC, ['B fra DM-læk', Eng(R.BDM, 'T')]);
   GridRow(gridC, ['B samlet / B_sat', Eng(R.BTot, 'T') + ' / ' + Eng(I.Bsat, 'T') + '   ' +
     OkStr(not R.Saturates, Format('margin %s×', [Num(R.Margin, 3)]), 'MÆTTER')]);
+  { fælles worst-case: A_L (L-tolerance) og C_w (C-tolerance) }
+  ChokeWorstCase(I, FGlobalWC, WV, WL, WS, WM);
+  if WL.OK then GridRow(gridC, ['Worst-case L', WCLineText(WV, WL, 'H')]);
+  if WS.OK then GridRow(gridC, ['Worst-case SRF', WCLineText(WV, WS, 'Hz')]);
+  if WM.OK then
+    GridRow(gridC, ['Worst-case mætningsmargin', Num(WM.Min, 3) + '× … ' + Num(WM.Max, 3) + '×  ' +
+      OkStr(WM.Min >= 1, '', '- MÆTTER i værste hjørne')]);
   SetSeriesData(sCZ, R.F, R.ZCM);
   SetSeriesData(sCIL, R.F, R.IL);
 end;
@@ -1413,6 +1432,19 @@ begin
     H.DefineFloat('EE_ESD_TEST_V', FEIn.Volt);
     H.DefineFloat('EE_ESD_VPIN_PK_V', FE.VPPk, 'spids på IC-benet');
     H.DefineFloat('EE_ESD_IPIN_PK_A', FE.IIcPk);
+  end;
+end;
+
+procedure TMod4Frame.SetGlobalWorstCase(const S: TWCSettings);
+var
+  WCChanged: Boolean;
+begin
+  WCChanged := not CompareMem(@S, @FGlobalWC, SizeOf(TWCSettings));
+  inherited SetGlobalWorstCase(S);
+  if WCChanged and (FTimer <> nil) then
+  begin
+    FTimer.Enabled := False;
+    FTimer.Enabled := True;
   end;
 end;
 

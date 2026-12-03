@@ -57,11 +57,12 @@
 unit uEngine_Mod7_MixedSignal;
 
 {$mode objfpc}{$H+}
+{$modeswitch nestedprocvars}
 
 interface
 
 uses
-  SysUtils, Math, Types, uEngine_Mod1_FilterOpAmp;
+  SysUtils, Math, Types, uEngine_Mod1_FilterOpAmp, uCore_WorstCase;
 
 type
   { ---------------------------------------------------------------- ENOB }
@@ -207,6 +208,8 @@ function SINADAt(const I: TENOBInput; F: Double; out SFDRdB: Double): Double;
 function DefaultSettle: TSettleInput;
 function AnalyzeSettle(const I: TSettleInput): TSettleResult;
 function SettleTime(const I: TSettleInput; RFilt: Double): Double;
+{ fælles worst-case (Etape 15): restfejlen ved t_acq [LSB] med R_filt og C_filt (tolerance + TK) }
+function SettleWorstCase(const I: TSettleInput; const S: TWCSettings; out Vars: TWCVarArray): TWCResult;
 
 function DefaultRef: TRefInput;
 function AnalyzeRef(const I: TRefInput): TRefResult;
@@ -855,6 +858,33 @@ begin
   end;
   Result.Orders := EstimateAllOrders(Result.Req);
   Result.OK := True;
+end;
+
+{ ======================================================================== }
+{                       Fælles worst-case (Etape 15)                        }
+{ ======================================================================== }
+
+function SettleWorstCase(const I: TSettleInput; const S: TWCSettings; out Vars: TWCVarArray): TWCResult;
+
+  { X = (R_filt, C_filt) }
+  function F(const X: TDoubleDynArray; TempC: Double): Double;
+  var
+    J: TSettleInput;
+    R: TSettleResult;
+  begin
+    J := I;
+    J.RFilt := X[0];
+    J.CFilt := X[1];
+    R := AnalyzeSettle(J);
+    if R.OK then Result := R.ErrAtTAcqLSB else Result := NaN;
+  end;
+
+begin
+  Vars := nil;
+  WCAdd(Vars, WCRes('R_filt', I.RFilt, S));
+  if IsNan(I.CFilt) or (I.CFilt <= 0) then WCAdd(Vars, WCVar('C_filt', I.CFilt, 0, 0))
+  else WCAdd(Vars, WCCap('C_filt', I.CFilt, S));
+  Result := WCAnalyze(Vars, S, @F);
 end;
 
 end.

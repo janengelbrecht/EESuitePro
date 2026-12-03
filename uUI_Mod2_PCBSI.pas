@@ -26,7 +26,7 @@ uses
   Classes, SysUtils, Math, Types, Controls, StdCtrls, ExtCtrls, ComCtrls, Graphics,
   Forms, Grids, Spin, fpjson, uComplex,
   TAGraph, TASeries, TATypes,
-  uCore_UnitParser, uCore_Export, uUI_ModuleBase,
+  uCore_UnitParser, uCore_Export, uCore_WorstCase, uUI_ModuleBase,
   uEngine_Mod2_FieldSolver, uEngine_Mod2_PCBSI, uEngine_Mod2_Thermal;
 
 type
@@ -145,6 +145,7 @@ type
     procedure SaveState(Obj: TJSONObject); override;
     procedure LoadState(Obj: TJSONObject); override;
     procedure ResetToDefaults; override;
+    procedure SetGlobalWorstCase(const S: TWCSettings); override;
     procedure BuildSpice(N: TSpiceNetlist); override;
     procedure BuildCHeader(H: TCHeaderWriter); override;
   end;
@@ -1154,6 +1155,8 @@ var
   I, R1, R2: TDoubleDynArray;
   Un: string;
   IMax: Double;
+  PW: TTraceThermalInput;
+  RLo, RHi: TTraceThermalResult;
 begin
   GridClear(gridCur);
   s2152.Clear; s2221.Clear; sOp.Clear;
@@ -1204,6 +1207,21 @@ begin
   GridRow(gridCur, ['Fusing current (Onderdonk, ' + Num(P.FuseTime, 3) + ' s)',
     Num(FTherm.FusingCurrent, 4) + ' A']);
   GridRow(gridCur, ['Varmeovergangstal h', Num(FTherm.HTotal, 3) + ' W/m²K']);
+  { fælles worst-case: omgivelsestemperaturen gennemløber T_min..T_max }
+  PW := P;
+  PW.Ambient := FGlobalWC.TMin;
+  RLo := AnalyzeTrace(PW);
+  PW.Ambient := FGlobalWC.TMax;
+  RHi := AnalyzeTrace(PW);
+  if RLo.OK and RHi.OK then
+  begin
+    GridRow(gridCur, [Format('Worst-case T_A = %s … %s °C (fælles)', [Num(FGlobalWC.TMin, 3),
+      Num(FGlobalWC.TMax, 3)]), '']);
+    GridRow(gridCur, ['   banetemperatur', Num(RLo.TempFinal, 4) + ' … ' + Num(RHi.TempFinal, 4) + ' °C']);
+    GridRow(gridCur, ['   modstand', Eng(RLo.Resistance, 'Ω') + ' … ' + Eng(RHi.Resistance, 'Ω')]);
+    GridRow(gridCur, ['   spændingsfald ΔV', Eng(RLo.VoltageDrop, 'V') + ' … ' + Eng(RHi.VoltageDrop, 'V')]);
+    GridRow(gridCur, ['   effekttab I²R', Eng(RLo.Power, 'W') + ' … ' + Eng(RHi.Power, 'W')]);
+  end;
   IMax := Max(P.Current * 2, FTherm.CurrentForTarget * 1.5);
   TraceRiseCurve(P, IMax, 60, I, R1, R2);
   SetSeriesData(s2152, I, R1);
@@ -1692,6 +1710,19 @@ begin
   begin
     H.DefineFloat('EE_PCB_SPIRAL_L_NH', FSpiral.L * 1e9);
     H.DefineFloat('EE_PCB_SPIRAL_Q', FSpiral.Q);
+  end;
+end;
+
+procedure TMod2Frame.SetGlobalWorstCase(const S: TWCSettings);
+var
+  WCChanged: Boolean;
+begin
+  WCChanged := not CompareMem(@S, @FGlobalWC, SizeOf(TWCSettings));
+  inherited SetGlobalWorstCase(S);
+  if WCChanged and (FTimer <> nil) then
+  begin
+    FTimer.Enabled := False;
+    FTimer.Enabled := True;
   end;
 end;
 

@@ -21,7 +21,7 @@ uses
   Classes, SysUtils, Math, Controls, StdCtrls, ExtCtrls, ComCtrls, Graphics,
   Forms, Grids, Spin, fpjson,
   TAGraph, TASeries, TATypes,
-  uCore_UnitParser, uCore_ESeries, uCore_Export, uUI_ModuleBase,
+  uCore_UnitParser, uCore_ESeries, uCore_Export, uCore_WorstCase, uUI_ModuleBase,
   uEngine_Mod12_ControlPLL;
 
 type
@@ -84,6 +84,7 @@ type
     procedure SaveState(Obj: TJSONObject); override;
     procedure LoadState(Obj: TJSONObject); override;
     procedure ResetToDefaults; override;
+    procedure SetGlobalWorstCase(const S: TWCSettings); override;
     procedure BuildSpice(N: TSpiceNetlist); override;
     procedure BuildBOM(var L: TBOMList); override;
     procedure BuildCHeader(H: TCHeaderWriter); override;
@@ -570,6 +571,8 @@ var
   R: TPIDResult;
   Fac: Double;
   U: string;
+  WV: TWCVarArray;
+  WKp, WKi, WKd, WPM: TWCResult;
 begin
   GridClear(gridD);
   sDY.Clear; sDYD.Clear; sDYW.Clear; sDYA.Clear; sDRef.Clear; sDMC.Clear; sDMCD.Clear; sDMCA.Clear;
@@ -620,6 +623,21 @@ begin
       ' / ' + Eng(R.C2I, 'F'), '')]);
     GridRow(gridD, ['Analog med E-serie: K_p / K_i / K_d / T_f', GTxt(R.KpA) + ' / ' +
       GTxt(R.KiA) + ' / ' + GTxt(R.KdA) + ' / ' + Eng(R.TfA, 's')]);
+    { fælles worst-case: E-serie-R og -C med tolerance + TK }
+    PIDWorstCase(I, R, FGlobalWC, WV, WKp, WKi, WKd, WPM);
+    if WKp.OK then
+      GridRow(gridD, ['Worst-case K_p (analog)', GTxt(WKp.Min) + ' … ' + GTxt(WKp.Max) + '  (' +
+        WCSpreadPct(WKp) + ')']);
+    if WKi.OK then
+      GridRow(gridD, ['Worst-case K_i (analog)', GTxt(WKi.Min) + ' … ' + GTxt(WKi.Max) + ' 1/s  (' +
+        WCSpreadPct(WKi) + ')']);
+    if WKd.OK then
+      GridRow(gridD, ['Worst-case K_d (analog)', GTxt(WKd.Min) + ' … ' + GTxt(WKd.Max) + ' s  (' +
+        WCSpreadPct(WKd) + ')']);
+    if WPM.OK then
+      GridRow(gridD, ['Worst-case fasemargin (analog, E-serie)', F2(WPM.Min, '0.0') + '° … ' +
+        F2(WPM.Max, '0.0') + '°' + OkTxt(WPM.Min >= 45, '', OkTxt(WPM.Min > 0, '  (lav)',
+        '  USTABIL i værste hjørne')) + '  (mest ' + WCDominantText(WV, WPM) + ')']);
   end
   else
     GridRow(gridD, ['Analog realisering', R.AnalogMsg]);
@@ -681,6 +699,8 @@ var
   R: TPLLResult;
   Fac, YF: Double;
   U, YU: string;
+  WV: TWCVarArray;
+  WFc, WPM: TWCResult;
 begin
   GridClear(gridL);
   sLML.Clear; sLMLI.Clear; sLMT.Clear; sLPh.Clear; sL180.Clear; sLF.Clear; sLTolHi.Clear;
@@ -713,6 +733,13 @@ begin
     Eng(R.R3, 'Ω'), '')]);
   GridRow(gridL, ['Faktisk f_c / fasemargin (E-serie)', Eng(R.FcAct, 'Hz') + ' / ' +
     F2(R.PMAct, '0.0') + '°  (mål ' + Eng(I.Fc, 'Hz') + ' / ' + F2(I.PM, '0.0') + '°)']);
+  { fælles worst-case: sløjfefiltrets R og C med tolerance + TK (I_CP og K_VCO som angivet) }
+  PLLWorstCase(I, R, FGlobalWC, WV, WFc, WPM);
+  if WFc.OK then
+    GridRow(gridL, ['Worst-case f_c', WCLineText(WV, WFc, 'Hz')]);
+  if WPM.OK then
+    GridRow(gridL, ['Worst-case fasemargin', F2(WPM.Min, '0.0') + '° … ' + F2(WPM.Max, '0.0') +
+      '°  (mest ' + WCDominantText(WV, WPM) + ')']);
   GridRow(gridL, ['Lukket sløjfe: -3 dB / peaking', Eng(R.F3dB, 'Hz') + ' / ' +
     F2(R.PeakingdB, '0.00') + ' dB']);
   GridRow(gridL, ['|L| ved f_PFD (filterdæmpning)', F2(R.LPFDdB, '0.0') + ' dB']);
@@ -1118,6 +1145,19 @@ begin
   end;
   UpdateVisibility;
   Recalculate;
+end;
+
+procedure TMod12Frame.SetGlobalWorstCase(const S: TWCSettings);
+var
+  WCChanged: Boolean;
+begin
+  WCChanged := not CompareMem(@S, @FGlobalWC, SizeOf(TWCSettings));
+  inherited SetGlobalWorstCase(S);
+  if WCChanged and (FTimer <> nil) then
+  begin
+    FTimer.Enabled := False;
+    FTimer.Enabled := True;
+  end;
 end;
 
 end.

@@ -46,6 +46,7 @@ type
   TWCSettings = record
     RTolPct, RTCppm: Double;       { modstande }
     CTolPct, CTCppm: Double;       { kondensatorer }
+    LTolPct, LTCppm: Double;       { spoler (Etape 15) }
     VTolPct: Double;               { forsyningsspænding }
     RefTolPct, RefTCppm: Double;   { reference- og tærskelspændinger }
     TMin, TMax: Double;            { omgivelsestemperatur [°C] }
@@ -84,6 +85,7 @@ function WCSettingsSummary(const S: TWCSettings): string;
 function WCVar(const AName: string; ANom, ATolPct, ATCppm: Double): TWCVar;
 function WCRes(const AName: string; ANom: Double; const S: TWCSettings): TWCVar;
 function WCCap(const AName: string; ANom: Double; const S: TWCSettings): TWCVar;
+function WCInd(const AName: string; ANom: Double; const S: TWCSettings): TWCVar;
 function WCSupply(const AName: string; ANom: Double; const S: TWCSettings): TWCVar;
 function WCRef(const AName: string; ANom: Double; const S: TWCSettings): TWCVar;
 { interval [Lo, Hi] som Nom ± tol (ingen TK) }
@@ -92,10 +94,15 @@ procedure WCAdd(var V: TWCVarArray; const X: TWCVar);
 
 { relativ afvigelse ved temperaturen T }
 function WCDev(const V: TWCVar; TempC: Double): Double;
+{ største |T - 25 °C| i området }
+function WCMaxDT(const S: TWCSettings): Double;
 { temperaturerne der gennemløbes }
 function WCTemps(const S: TWCSettings): TDoubleDynArray;
 
 function WCAnalyze(const Vars: TWCVarArray; const S: TWCSettings; F: TWCFunc): TWCResult;
+{ som WCAnalyze, men med egen grænse for fuld hjørnegennemløbning (0 = altid fortegnsmetoden) }
+function WCAnalyzeN(const Vars: TWCVarArray; const S: TWCSettings; F: TWCFunc;
+  MaxFull: Integer): TWCResult;
 
 { "R2 (62 %)" – dominerende bidrag og dets andel af RSS-variansen }
 function WCDominantText(const Vars: TWCVarArray; const R: TWCResult): string;
@@ -105,6 +112,9 @@ function WCSpreadPct(const R: TWCResult): string;
 function WCMinMaxText(const R: TWCResult; const UnitStr: string; Digits: Integer = 4): string;
 { alle bidrag, sorteret efter størrelse: "R2 62 %, V_in 30 %, ..." }
 function WCContribText(const Vars: TWCVarArray; const R: TWCResult; MaxItems: Integer = 4): string;
+{ én celle: "3.007 V … 3.488 V  (+1,20 % / -0,90 %; mest R2 (62 %))" }
+function WCLineText(const Vars: TWCVarArray; const R: TWCResult; const UnitStr: string;
+  Digits: Integer = 4): string;
 
 implementation
 
@@ -119,6 +129,8 @@ begin
   Result.RTCppm := 100;
   Result.CTolPct := 5;
   Result.CTCppm := 200;
+  Result.LTolPct := 10;
+  Result.LTCppm := 200;
   Result.VTolPct := 5;
   Result.RefTolPct := 1;
   Result.RefTCppm := 50;
@@ -129,19 +141,20 @@ end;
 function ValidateWCSettings(const S: TWCSettings; out Msg: string): Boolean;
 begin
   Msg := '';
-  if not (Fin(S.RTolPct) and Fin(S.RTCppm) and Fin(S.CTolPct) and Fin(S.CTCppm) and
+  if not (Fin(S.RTolPct) and Fin(S.RTCppm) and Fin(S.CTolPct) and Fin(S.CTCppm) and Fin(S.LTolPct) and Fin(S.LTCppm) and
     Fin(S.VTolPct) and Fin(S.RefTolPct) and Fin(S.RefTCppm) and Fin(S.TMin) and Fin(S.TMax)) then
     Msg := 'Ugyldigt tal.'
   else if (S.RTolPct < 0) or (S.RTolPct >= 50) or (S.CTolPct < 0) or (S.CTolPct >= 50) or
-    (S.VTolPct < 0) or (S.VTolPct >= 50) or (S.RefTolPct < 0) or (S.RefTolPct >= 50) then
+    (S.VTolPct < 0) or (S.VTolPct >= 50) or (S.RefTolPct < 0) or (S.RefTolPct >= 50) or
+    (S.LTolPct < 0) or (S.LTolPct >= 50) then
     Msg := 'Tolerancer skal ligge i 0 ≤ tol < 50 %.'
   else if (S.RTCppm < 0) or (S.CTCppm < 0) or (S.RefTCppm < 0) or (S.RTCppm > 5000) or
-    (S.CTCppm > 5000) or (S.RefTCppm > 5000) then
+    (S.CTCppm > 5000) or (S.RefTCppm > 5000) or (S.LTCppm < 0) or (S.LTCppm > 5000) then
     Msg := 'Temperaturkoefficienter skal ligge i 0-5000 ppm/K.'
   else if (S.TMin < -200) or (S.TMax > 300) or (S.TMin > S.TMax) then
     Msg := 'Kræver -200 °C ≤ T_min ≤ T_max ≤ 300 °C.'
-  else if (S.TMax - S.TMin) * 1e-6 * Max(S.RTCppm, Max(S.CTCppm, S.RefTCppm)) +
-    Max(Max(S.RTolPct, S.CTolPct), Max(S.VTolPct, S.RefTolPct)) / 100 >= 0.9 then
+  else if (S.TMax - S.TMin) * 1e-6 * Max(Max(S.RTCppm, S.LTCppm), Max(S.CTCppm, S.RefTCppm)) +
+    Max(Max(Max(S.RTolPct, S.CTolPct), Max(S.VTolPct, S.RefTolPct)), S.LTolPct) / 100 >= 0.9 then
     Msg := 'Tolerance + temperaturdrift giver over 90 % afvigelse.';
   Result := Msg = '';
 end;
@@ -153,6 +166,8 @@ begin
   Result.Add('rTCppm', S.RTCppm);
   Result.Add('cTolPct', S.CTolPct);
   Result.Add('cTCppm', S.CTCppm);
+  Result.Add('lTolPct', S.LTolPct);
+  Result.Add('lTCppm', S.LTCppm);
   Result.Add('vTolPct', S.VTolPct);
   Result.Add('refTolPct', S.RefTolPct);
   Result.Add('refTCppm', S.RefTCppm);
@@ -182,6 +197,8 @@ begin
   Result.RTCppm := G('rTCppm', D.RTCppm);
   Result.CTolPct := G('cTolPct', D.CTolPct);
   Result.CTCppm := G('cTCppm', D.CTCppm);
+  Result.LTolPct := G('lTolPct', D.LTolPct);
+  Result.LTCppm := G('lTCppm', D.LTCppm);
   Result.VTolPct := G('vTolPct', D.VTolPct);
   Result.RefTolPct := G('refTolPct', D.RefTolPct);
   Result.RefTCppm := G('refTCppm', D.RefTCppm);
@@ -201,8 +218,8 @@ end;
 
 function WCSettingsSummary(const S: TWCSettings): string;
 begin
-  Result := Format('R ±%s %%/%s ppm · C ±%s %%/%s ppm · V ±%s %% · ref ±%s %%/%s ppm · %s…%s °C',
-    [N2(S.RTolPct), N2(S.RTCppm), N2(S.CTolPct), N2(S.CTCppm), N2(S.VTolPct), N2(S.RefTolPct),
+  Result := Format('R ±%s %%/%s ppm · C ±%s %%/%s ppm · L ±%s %%/%s ppm · V ±%s %% · ref ±%s %%/%s ppm · %s…%s °C',
+    [N2(S.RTolPct), N2(S.RTCppm), N2(S.CTolPct), N2(S.CTCppm), N2(S.LTolPct), N2(S.LTCppm), N2(S.VTolPct), N2(S.RefTolPct),
      N2(S.RefTCppm), N2(S.TMin), N2(S.TMax)]);
 end;
 
@@ -222,6 +239,11 @@ end;
 function WCCap(const AName: string; ANom: Double; const S: TWCSettings): TWCVar;
 begin
   Result := WCVar(AName, ANom, S.CTolPct, S.CTCppm);
+end;
+
+function WCInd(const AName: string; ANom: Double; const S: TWCSettings): TWCVar;
+begin
+  Result := WCVar(AName, ANom, S.LTolPct, S.LTCppm);
 end;
 
 function WCSupply(const AName: string; ANom: Double; const S: TWCSettings): TWCVar;
@@ -254,6 +276,11 @@ begin
   Result := V.TolPct / 100 + V.TCppm * 1e-6 * Abs(TempC - WCTRef);
 end;
 
+function WCMaxDT(const S: TWCSettings): Double;
+begin
+  Result := Max(Abs(S.TMin - WCTRef), Abs(S.TMax - WCTRef));
+end;
+
 function WCTemps(const S: TWCSettings): TDoubleDynArray;
 begin
   Result := nil;
@@ -279,6 +306,12 @@ begin
 end;
 
 function WCAnalyze(const Vars: TWCVarArray; const S: TWCSettings; F: TWCFunc): TWCResult;
+begin
+  Result := WCAnalyzeN(Vars, S, F, WCMaxFull);
+end;
+
+function WCAnalyzeN(const Vars: TWCVarArray; const S: TWCSettings; F: TWCFunc;
+  MaxFull: Integer): TWCResult;
 var
   R: TWCResult;
   n, i, j, c, NC: Integer;
@@ -342,7 +375,7 @@ begin
   for j := 0 to High(Temps) do
   begin
     T := Temps[j];
-    if n <= WCMaxFull then
+    if n <= Math.Min(MaxFull, WCMaxFull) then
     begin
       NC := 1 shl n;
       for c := 0 to NC - 1 do
@@ -455,6 +488,8 @@ end;
 function WCDominantText(const Vars: TWCVarArray; const R: TWCResult): string;
 begin
   if (not R.OK) or (R.Dominant < 0) or (R.RSS <= 0) then Exit('—');
+  { ingen reel spredning (fx gain = 0 dB uanset komponenterne): intet dominerende bidrag }
+  if R.Max - R.Min <= 1e-9 * Math.Max(Abs(R.Nom), 1) then Exit('—');
   Result := Format('%s (%d %%)', [ContribName(Vars, R.Dominant),
     Round(100 * Sqr(ContribVal(Vars, R, R.Dominant)) / Sqr(R.RSS))]);
 end;
@@ -474,6 +509,24 @@ function WCMinMaxText(const R: TWCResult; const UnitStr: string; Digits: Integer
 begin
   if not R.OK then Exit('—');
   Result := FormatEng(R.Min, UnitStr, Digits) + ' … ' + FormatEng(R.Max, UnitStr, Digits);
+end;
+
+function WCLineText(const Vars: TWCVarArray; const R: TWCResult; const UnitStr: string;
+  Digits: Integer): string;
+var
+  Sp, Dm: string;
+begin
+  if not R.OK then
+  begin
+    if R.Msg <> '' then Exit(R.Msg);
+    Exit('—');
+  end;
+  Result := WCMinMaxText(R, UnitStr, Digits);
+  Sp := WCSpreadPct(R);
+  Dm := WCDominantText(Vars, R);
+  if Dm = '—' then Dm := '' else Dm := 'mest ' + Dm;
+  if (Sp <> '') and (Dm <> '') then Result := Result + '  (' + Sp + '; ' + Dm + ')'
+  else if Sp + Dm <> '' then Result := Result + '  (' + Sp + Dm + ')';
 end;
 
 function WCContribText(const Vars: TWCVarArray; const R: TWCResult; MaxItems: Integer): string;

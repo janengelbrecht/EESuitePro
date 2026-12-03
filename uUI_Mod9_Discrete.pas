@@ -905,6 +905,8 @@ var
   U, Verdict: string;
   k: Integer;
   X: TDoubleDynArray;
+  WV: TWCVarArray;
+  WR: TWCResult;
 begin
   GridClear(gridS);
   sSV.Clear; sSI.Clear; sSP.Clear; sSTj.Clear; sSTjMax.Clear; sSZ.Clear; sSZPts.Clear;
@@ -931,6 +933,12 @@ begin
   else Verdict := '  OK';
   GridRow(gridS, ['T_j,peak (superposition) / T_j,max', F2(R.TjPeak, '0.0') + ' °C / ' +
     F2(I.TjMax, '0') + ' °C' + Verdict]);
+  { fælles worst-case: V_in (forsyning), C_last (C) og T_C = T_min..T_max }
+  WR := SOAWorstCase(I, FGlobalWC, WV);
+  if WR.OK then
+    GridRow(gridS, [Format('Worst-case T_j,peak (T_C = %s … %s °C)', [F2(FGlobalWC.TMin, '0.#'),
+      F2(FGlobalWC.TMax, '0.#')]), F2(WR.Min, '0.0') + ' … ' + F2(WR.Max, '0.0') + ' °C' +
+      OkTxt(WR.Max <= I.TjMax, '  OK', '  UDEN FOR SOA i værste hjørne')]);
   if R.Stalled then
     GridRow(gridS, ['Opladning', 'NÅR IKKE OP – lasten trækker mere end strømgrænsen'])
   else
@@ -1155,6 +1163,8 @@ procedure TMod9Frame.CalcPierce;
 var
   I: TPierceInput;
   R: TPierceResult;
+  WV: TWCVarArray;
+  WPl, WMg: TWCResult;
 begin
   GridClear(gridP);
   sPR.Clear; sPReq.Clear; sPNow.Clear;
@@ -1185,6 +1195,14 @@ begin
   GridRow(gridP, ['R_ext startværdi ≈ 1/(ωC2) (R904)', Eng(R.RExt, 'Ω')]);
   GridRow(gridP, ['Største |R_neg| (C1 = C2 = C_opt)', Eng(R.RNegMaxAbs, 'Ω') + ' ved ' +
     Eng(R.COpt, 'F')]);
+  { fælles worst-case: C901/C902 med C-tolerance + TK }
+  PierceWorstCase(I, R, FGlobalWC, WV, WPl, WMg);
+  if WPl.OK then
+    GridRow(gridP, ['Worst-case frekvenstrækning', F2(WPl.Min, '0.00') + ' … ' + F2(WPl.Max, '0.00') +
+      ' ppm']);
+  if WMg.OK then
+    GridRow(gridP, ['Worst-case margin |R_neg|/ESR', F2(WMg.Min, '0.0') + ' … ' + F2(WMg.Max, '0.0') +
+      OkTxt(WMg.Min >= 5, '  OK (≥ 5)', '  FOR LAV i værste hjørne')]);
   SetSeriesData(sPR, R.CSweep, R.RNegSweep);
   HLine(sPReq, R.CSweep[0], R.CSweep[High(R.CSweep)], 5 * I.ESR);
   if Abs(R.C1 - R.C2) < 1e-15 then sPNow.AddXY(R.C1, Abs(R.RNeg));
@@ -1327,8 +1345,8 @@ end;
 
 procedure TMod9Frame.CalcLDO;
 var
-  I: TLDOInput;
-  R: TLDOResult;
+  I, IW: TLDOInput;
+  R, RW: TLDOResult;
 begin
   GridClear(gridD);
   sDTj.Clear; sDTjR.Clear; sDTjMax.Clear; sDNow.Clear;
@@ -1352,6 +1370,15 @@ begin
   GridRow(gridD, ['Virkningsgrad (V_in,max / V_in,min)', F2(R.Eff * 100, '0.0') + ' % / ' +
     F2(R.EffMin * 100, '0.0') + ' %']);
   GridRow(gridD, ['Maks. I_out (termisk, V_in,max)', Eng(R.IOutMaxThermal, 'A')]);
+  { fælles worst-case: T_A = T_max og V_in,max + V-tolerance }
+  IW := I;
+  IW.TAmb := FGlobalWC.TMax;
+  IW.VInMax := I.VInMax * (1 + FGlobalWC.VTolPct / 100);
+  RW := AnalyzeLDO(IW);
+  if RW.OK then
+    GridRow(gridD, [Format('Worst-case T_J (T_A = %s °C, V_in,max +%s %%)', [F2(FGlobalWC.TMax, '0.#'),
+      F2(FGlobalWC.VTolPct, '0.##')]), F2(RW.TJ, '0.0') + ' °C' + OkTxt(RW.TJ <= I.TJMax, '  OK',
+      '  FOR HØJ')]);
   if I.UsePreR then
   begin
     if IsNan(R.RPre) then

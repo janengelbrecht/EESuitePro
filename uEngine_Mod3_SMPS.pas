@@ -65,11 +65,12 @@
 unit uEngine_Mod3_SMPS;
 
 {$mode objfpc}{$H+}
+{$modeswitch nestedprocvars}
 
 interface
 
 uses
-  SysUtils, Math, Types, uComplex, uCore_ESeries;
+  SysUtils, Math, Types, uComplex, uCore_ESeries, uCore_WorstCase;
 
 type
   TSMPSTopology = (stBuck, stBoost, stBuckBoost, stFlyback);
@@ -189,6 +190,16 @@ function PlantGvd(const S: TSMPSInput; const R: TSMPSResult; const F: Double): C
 function CompZfOverZin(const CT: TCompType; const R1, R2, R3, C1, C2, C3, F: Double): Complex;
 function DesignCompensation(const S: TSMPSInput; const R: TSMPSResult;
   const CI: TCompInput): TCompResult;
+{ sløjfens krydsningsfrekvens og fasemargin for givne komponentværdier (samme sweep som
+  DesignCompensation); False hvis 0 dB ikke krydses }
+function EvalLoop(const S: TSMPSInput; const R: TSMPSResult; CT: TCompType; VRamp,
+  R1, R2, R3, C1, C2, C3, FStart: Double; out Fc, PM: Double): Boolean;
+{ fælles worst-case (Etape 15): udgangsripple og spolens topstrøm over V_in,min..V_in,max
+  med L- og C_out-tolerance; sløjfens f_c og PM med L, C_out og kompensationens R/C }
+procedure SMPSRippleWorstCase(const S: TSMPSInput; const R: TSMPSResult; const WS: TWCSettings;
+  out Vars: TWCVarArray; out WDV, WIPk: TWCResult);
+procedure CompWorstCase(const S: TSMPSInput; const R: TSMPSResult; const CI: TCompInput;
+  const C: TCompResult; const WS: TWCSettings; out Vars: TWCVarArray; out WFc, WPM: TWCResult);
 { Tidsforløb af spolestrøm (primær), kontakt- og ensretterstrøm over 2 perioder }
 procedure Waveforms(const S: TSMPSInput; const R: TSMPSResult; const OP: TOperatingPoint;
   NPts: Integer; out T, IL, ISw, IRect: TDoubleDynArray);
@@ -1004,6 +1015,168 @@ begin
       IRect[i] := 0;
     end;
   end;
+end;
+
+{ ======================================================================== }
+{                       Fælles worst-case (Etape 15)                        }
+{ ======================================================================== }
+
+function EvalLoop(const S: TSMPSInput; const R: TSMPSResult; CT: TCompType; VRamp,
+  R1, R2, R3, C1, C2, C3, FStart: Double; out Fc, PM: Double): Boolean;
+const
+  NPts = 400;
+var
+  i: Integer;
+  F, FPrev, FMin, FMax, DB, DBPrev, Ph, PhPrev, Fr: Double;
+  T: Complex;
+begin
+  Fc := NaN;
+  PM := NaN;
+  Result := False;
+  if IsNan(R1) or IsNan(R2) or IsNan(C1) or IsNan(C2) or IsNan(VRamp) or IsNan(FStart) then Exit;
+  if FStart <= 0 then Exit;
+  if (R1 <= 0) or (R2 <= 0) or (C1 <= 0) or (C2 <= 0) or (VRamp = 0) then Exit;
+  FMin := FStart;
+  FMax := S.Fsw;
+  if FMax <= FMin then Exit;
+  DBPrev := 0;
+  PhPrev := 0;
+  FPrev := FMin;
+  for i := 0 to NPts - 1 do
+  begin
+    F := FMin * Power(FMax / FMin, i / (NPts - 1));
+    T := PlantGvd(S, R, F) / VRamp * CompZfOverZin(CT, R1, R2, R3, C1, C2, C3, F);
+    DB := 20 * Log10(CAbsX(T));
+    if i = 0 then
+      Ph := PlantPhaseUnwrapped(S, R, VRamp, F) + CArgDeg(CompZfOverZin(CT, R1, R2, R3, C1, C2, C3, F))
+    else
+    begin
+      Ph := CArgDeg(T);
+      while Ph - PhPrev > 180 do Ph := Ph - 360;
+      while Ph - PhPrev < -180 do Ph := Ph + 360;
+      if (DBPrev > 0) and (DB <= 0) then
+      begin
+        Fr := DBPrev / (DBPrev - DB);
+        Fc := FPrev * Power(F / FPrev, Fr);
+        PM := 180 + PhPrev + (Ph - PhPrev) * Fr;
+        Exit(True);
+      end;
+    end;
+    DBPrev := DB;
+    PhPrev := Ph;
+    FPrev := F;
+  end;
+end;
+
+procedure SMPSRippleWorstCase(const S: TSMPSInput; const R: TSMPSResult; const WS: TWCSettings;
+  out Vars: TWCVarArray; out WDV, WIPk: TWCResult);
+var
+  Vins: array[0..2] of Double;
+
+  { X = (L, C_out); største værdi over V_in,min/nom/max }
+  function Eval(const X: TDoubleDynArray; Which: Integer): Double;
+  var
+    S2: TSMPSInput;
+    OP: TOperatingPoint;
+    q: Integer;
+    V: Double;
+  begin
+    S2 := S;
+    S2.Cout := X[1];
+    Result := -Infinity;
+    for q := 0 to 2 do
+    begin
+      OP := EvalOperatingPoint(S2, Vins[q], X[0], R.N);
+      if not OP.OK then Exit(NaN);
+      if Which = 0 then V := OP.DVTotal else V := OP.IPk;
+      if V > Result then Result := V;
+    end;
+  end;
+
+  function FDV(const X: TDoubleDynArray; TempC: Double): Double;
+  begin
+    Result := Eval(X, 0);
+  end;
+
+  function FIPk(const X: TDoubleDynArray; TempC: Double): Double;
+  begin
+    Result := Eval(X, 1);
+  end;
+
+begin
+  Vars := nil;
+  WDV := Default(TWCResult);
+  WIPk := Default(TWCResult);
+  if not R.OK then Exit;
+  Vins[0] := S.VinMin;
+  Vins[1] := S.VinNom;
+  Vins[2] := S.VinMax;
+  WCAdd(Vars, WCInd('L', R.L, WS));
+  WCAdd(Vars, WCCap('C_out', S.Cout, WS));
+  WDV := WCAnalyze(Vars, WS, @FDV);
+  WIPk := WCAnalyze(Vars, WS, @FIPk);
+end;
+
+procedure CompWorstCase(const S: TSMPSInput; const R: TSMPSResult; const CI: TCompInput;
+  const C: TCompResult; const WS: TWCSettings; out Vars: TWCVarArray; out WFc, WPM: TWCResult);
+
+  { X = (L, C_out, R1, R2, C1, C2 [, R3, C3]) }
+  function Loop(const X: TDoubleDynArray; Which: Integer): Double;
+  var
+    S2: TSMPSInput;
+    R2r: TSMPSResult;
+    Fc, PM, R3, C3: Double;
+  begin
+    S2 := S;
+    S2.Cout := X[1];
+    R2r := R;
+    R2r.L := X[0];
+    R2r.OP[1] := EvalOperatingPoint(S2, S.VinNom, X[0], R.N);
+    if not R2r.OP[1].OK then Exit(NaN);
+    if CI.CType = ctTypeIII then
+    begin
+      R3 := X[6];
+      C3 := X[7];
+    end
+    else
+    begin
+      R3 := C.R3;
+      C3 := C.C3;
+    end;
+    if not EvalLoop(S2, R2r, CI.CType, CI.VRamp, X[2], X[3], R3, X[4], X[5], C3,
+      Min(C.FcTarget / 1000, 10), Fc, PM) then
+      Exit(NaN);
+    if Which = 0 then Result := Fc else Result := PM;
+  end;
+
+  function FFc(const X: TDoubleDynArray; TempC: Double): Double;
+  begin
+    Result := Loop(X, 0);
+  end;
+
+  function FPM(const X: TDoubleDynArray; TempC: Double): Double;
+  begin
+    Result := Loop(X, 1);
+  end;
+
+begin
+  Vars := nil;
+  WFc := Default(TWCResult);
+  WPM := Default(TWCResult);
+  if not (R.OK and C.OK) or IsNan(C.Fc) then Exit;
+  WCAdd(Vars, WCInd('L', R.L, WS));
+  WCAdd(Vars, WCCap('C_out', S.Cout, WS));
+  WCAdd(Vars, WCRes('R1', CI.R1, WS));
+  WCAdd(Vars, WCRes('R2', C.R2, WS));
+  WCAdd(Vars, WCCap('C1', C.C1, WS));
+  WCAdd(Vars, WCCap('C2', C.C2, WS));
+  if CI.CType = ctTypeIII then
+  begin
+    WCAdd(Vars, WCRes('R3', C.R3, WS));
+    WCAdd(Vars, WCCap('C3', C.C3, WS));
+  end;
+  WFc := WCAnalyze(Vars, WS, @FFc);
+  WPM := WCAnalyze(Vars, WS, @FPM);
 end;
 
 end.

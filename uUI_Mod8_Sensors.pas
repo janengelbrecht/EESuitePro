@@ -786,6 +786,8 @@ var
   R: TBridgeResult;
   Y: TDoubleDynArray;
   k: Integer;
+  WV: TWCVarArray;
+  WR: TWCResult;
 begin
   GridClear(gridB);
   sBV.Clear; sBLin.Clear; sBNow.Clear; sBErr.Clear;
@@ -829,6 +831,18 @@ begin
   end;
   GridRow(gridB, ['Shunt-kal. R_cal (R806) over R2', Eng(R.RCal, 'Ω') + '  -> E96 ' +
     Eng(R.RCalE, 'Ω')]);
+  { fælles worst-case: faste kompletteringsmodstande (R-tolerance + TK) }
+  WR := BridgeWorstCase(I, FGlobalWC, WV);
+  if WR.OK then
+  begin
+    GridRow(gridB, ['Worst-case nul-ubalance (faste arme)', F2(WR.Min, '0.00000') + ' … ' +
+      F2(WR.Max, '0.00000') + ' mV/V  (mest ' + WCDominantText(WV, WR) + ')']);
+    if R.SensMVV > 0 then
+      GridRow(gridB, ['   som tilsyneladende tøjning', F2(WR.Min / R.SensMVV * 1000, '0.0') + ' … ' +
+        F2(WR.Max / R.SensMVV * 1000, '0.0') + ' µε']);
+  end
+  else if WR.Msg <> '' then
+    GridRow(gridB, ['Worst-case nul-ubalance', WR.Msg]);
   SetLength(Y, Length(R.VCurve));
   for k := 0 to High(Y) do Y[k] := R.VCurve[k] * 1e3;
   SetSeriesData(sBV, R.Strain, Y);
@@ -1050,6 +1064,8 @@ var
   R: TLoopResult;
   X: TDoubleDynArray;
   k: Integer;
+  WV: TWCVarArray;
+  WM, WF: TWCResult;
 begin
   GridClear(gridL);
   sLAvail.Clear; sLMin.Clear; sLNow.Clear;
@@ -1090,6 +1106,23 @@ begin
   else
     GridRow(gridL, ['Compliance-margin ved I_fejl', Eng(R.ComplianceMargin, 'V') +
       ' - TRANSMITTEREN FÅR FOR LIDT SPÆNDING']);
+  { fælles worst-case: shunt (R), V_s,min (V-tolerance), kobber ved T_min..T_max }
+  LoopWorstCase(I, R, FGlobalWC, WV, WM, WF);
+  if WM.OK then
+  begin
+    if WM.Min >= 0 then
+      GridRow(gridL, ['Worst-case compliance-margin', Eng(WM.Min, 'V') + ' … ' + Eng(WM.Max, 'V') + ' - OK'])
+    else
+      GridRow(gridL, ['Worst-case compliance-margin', Eng(WM.Min, 'V') + ' … ' + Eng(WM.Max, 'V') +
+        ' - FOR LIDT i værste hjørne (mest ' + WCDominantText(WV, WM) + ')']);
+  end;
+  if WF.OK then
+  begin
+    if WF.Max > I.VADCFS then
+      GridRow(gridL, ['Worst-case ADC-spænding ved I_fejl', WCMinMaxText(WF, 'V') + ' - OVERSTYRER'])
+    else
+      GridRow(gridL, ['Worst-case ADC-spænding ved I_fejl', WCMinMaxText(WF, 'V') + ' - OK']);
+  end;
   GridRow(gridL, ['Maks. kabellængde', Eng(R.LMax, 'm')]);
   GridRow(gridL, ['Effekt i shunt (I_fejl)', Eng(R.PShuntMax, 'W') + Format('  (vælg ≥ %s)',
     [Eng(2 * R.PShuntMax, 'W')])]);

@@ -51,11 +51,12 @@
 unit uEngine_Mod12_ControlPLL;
 
 {$mode objfpc}{$H+}
+{$modeswitch nestedprocvars}
 
 interface
 
 uses
-  SysUtils, Math, Types, uComplex, uCore_ESeries;
+  SysUtils, Math, Types, uComplex, uCore_ESeries, uCore_WorstCase;
 
 type
   TPIDForm = (pfParallel, pfStandard);
@@ -169,6 +170,12 @@ procedure PIDStepCoefs(Ki, Kd, Tf, T: Double; Disc: TDiscMethod; out c0, c1, da,
 procedure SIMCTune(const I: TPIDInput; out Kp, Ti, Td: Double);
 function DefaultPLL: TPLLInput;
 function AnalyzePLL(const I: TPLLInput): TPLLResult;
+{ fælles worst-case (Etape 15). PID: realiserede K_p, K_i, K_d og fasemargin med E-serie-R/C
+  (tolerance + TK). PLL: f_c og fasemargin med sløjfefiltrets R/C. }
+procedure PIDWorstCase(const I: TPIDInput; const R: TPIDResult; const S: TWCSettings;
+  out Vars: TWCVarArray; out WKp, WKi, WKd, WPM: TWCResult);
+procedure PLLWorstCase(const I: TPLLInput; const R: TPLLResult; const S: TWCSettings;
+  out Vars: TWCVarArray; out WFc, WPM: TWCResult);
 { hjælp }
 function PolyEvalC(const P: TPoly3; const S: Complex): Complex;
 function DiscretizeTF(const Num, Den: TPoly3; T: Double; M: TDiscMethod;
@@ -1465,6 +1472,192 @@ begin
   if not Settled then R.TLock := Infinity;
   R.OK := True;
   Result := R;
+end;
+
+{ ======================================================================== }
+{                       Fælles worst-case (Etape 15)                        }
+{ ======================================================================== }
+
+procedure PIDAnalogCoefs(Kind: TPIDType; R1, R2, Rd, C1, C2: Double; out Num, Den: TPoly3;
+  out Kp, Ki, Kd: Double);
+var
+  Xs, Ys, Tf: Double;
+begin
+  Num[0] := 0; Num[1] := 0; Num[2] := 0;
+  Den[0] := 0; Den[1] := 0; Den[2] := 0;
+  case Kind of
+    ptP:
+      begin
+        Num[0] := R2 / R1;
+        Den[0] := 1;
+        Kp := R2 / R1; Ki := 0; Kd := 0;
+      end;
+    ptPI:
+      begin
+        Num[0] := 1; Num[1] := R2 * C2;
+        Den[1] := R1 * C2;
+        Kp := R2 / R1; Ki := 1 / (R1 * C2); Kd := 0;
+      end;
+  else
+    begin
+      Xs := (R1 + Rd) * C1;
+      Ys := R2 * C2;
+      Num[0] := 1; Num[1] := Xs + Ys; Num[2] := Xs * Ys;
+      Den[1] := R1 * C2; Den[2] := R1 * C2 * Rd * C1;
+      Tf := Rd * C1;
+      Ki := 1 / (R1 * C2);
+      Kp := (Xs + Ys) / (R1 * C2) - Ki * Tf;
+      Kd := Xs * Ys / (R1 * C2) - Kp * Tf;
+    end;
+  end;
+end;
+
+procedure PIDWorstCase(const I: TPIDInput; const R: TPIDResult; const S: TWCSettings;
+  out Vars: TWCVarArray; out WKp, WKi, WKd, WPM: TWCResult);
+var
+  W: TDoubleDynArray;
+  k: Integer;
+
+  { X = (R1, R2, Rd, C1, C2) }
+  function Eval(const X: TDoubleDynArray; Which: Integer): Double;
+  var
+    Num, Den: TPoly3;
+    Kp, Ki, Kd, Wc, PM, W180, GM: Double;
+    ML, PL: TDoubleDynArray;
+    q: Integer;
+    Lj: Complex;
+  begin
+    PIDAnalogCoefs(I.Kind, X[0], X[1], X[2], X[3], X[4], Num, Den, Kp, Ki, Kd);
+    case Which of
+      0: Exit(Kp);
+      1: Exit(Ki);
+      2: Exit(Kd);
+    end;
+    SetLength(ML, Length(W));
+    SetLength(PL, Length(W));
+    for q := 0 to High(W) do
+    begin
+      Lj := PolyEvalC(Num, cinit(0, W[q])) / PolyEvalC(Den, cinit(0, W[q])) * PlantResp(I, W[q]);
+      ML[q] := cmod(Lj);
+      PL[q] := carg(Lj) * 180 / Pi;
+    end;
+    Unwrap(PL);
+    Margins(W, ML, PL, Wc, PM, W180, GM);
+    Result := PM;
+  end;
+
+  function FKp(const X: TDoubleDynArray; TempC: Double): Double;
+  begin
+    Result := Eval(X, 0);
+  end;
+
+  function FKi(const X: TDoubleDynArray; TempC: Double): Double;
+  begin
+    Result := Eval(X, 1);
+  end;
+
+  function FKd(const X: TDoubleDynArray; TempC: Double): Double;
+  begin
+    Result := Eval(X, 2);
+  end;
+
+  function FPM(const X: TDoubleDynArray; TempC: Double): Double;
+  begin
+    Result := Eval(X, 3);
+  end;
+
+  function V(const N: string; Val: Double; IsC: Boolean): TWCVar;
+  begin
+    if IsNan(Val) or (Val <= 0) then Exit(WCVar(N, 1, 0, 0));
+    if IsC then Result := WCCap(N, Val, S) else Result := WCRes(N, Val, S);
+  end;
+
+begin
+  Vars := nil;
+  WKp := Default(TWCResult);
+  WKi := Default(TWCResult);
+  WKd := Default(TWCResult);
+  WPM := Default(TWCResult);
+  if not (R.OK and R.AnalogOK) then Exit;
+  WCAdd(Vars, V('R1', R.R1, False));
+  WCAdd(Vars, V('R2', R.R2, False));
+  WCAdd(Vars, V('R_d', R.Rd, False));
+  WCAdd(Vars, V('C1', R.C1, True));
+  WCAdd(Vars, V('C2', R.C2, True));
+  SetLength(W, Length(R.F));
+  for k := 0 to High(W) do W[k] := 2 * Pi * R.F[k];
+  WKp := WCAnalyze(Vars, S, @FKp);
+  if I.Kind <> ptP then WKi := WCAnalyze(Vars, S, @FKi);
+  if I.Kind = ptPID then WKd := WCAnalyze(Vars, S, @FKd);
+  if (Length(W) > 1) and not IsNan(R.PMA) then WPM := WCAnalyze(Vars, S, @FPM);
+end;
+
+procedure PLLWorstCase(const I: TPLLInput; const R: TPLLResult; const S: TWCSettings;
+  out Vars: TWCVarArray; out WFc, WPM: TWCResult);
+var
+  W: TDoubleDynArray;
+  k: Integer;
+
+  { X = (C1, C2, R2 [, C3, R3]) }
+  function Eval(const X: TDoubleDynArray; Which: Integer): Double;
+  var
+    ML, PL: TDoubleDynArray;
+    q: Integer;
+    Lj: Complex;
+    C3, R3, Wc, PM, W180, GM: Double;
+  begin
+    if I.Order = 3 then
+    begin
+      C3 := X[3];
+      R3 := X[4];
+    end
+    else
+    begin
+      C3 := R.C3;
+      R3 := R.R3;
+    end;
+    SetLength(ML, Length(W));
+    SetLength(PL, Length(W));
+    for q := 0 to High(W) do
+    begin
+      Lj := I.ICP * I.KVCO * PLLZ(X[0], X[1], C3, X[2], R3, W[q]) / (R.N * cinit(0, W[q]));
+      ML[q] := cmod(Lj);
+      PL[q] := carg(Lj) * 180 / Pi;
+    end;
+    Unwrap(PL);
+    while PL[0] > -90 do for q := 0 to High(PL) do PL[q] := PL[q] - 360;
+    while PL[0] < -270 do for q := 0 to High(PL) do PL[q] := PL[q] + 360;
+    Margins(W, ML, PL, Wc, PM, W180, GM);
+    if Which = 0 then Result := Wc / (2 * Pi) else Result := PM;
+  end;
+
+  function FFc(const X: TDoubleDynArray; TempC: Double): Double;
+  begin
+    Result := Eval(X, 0);
+  end;
+
+  function FPM(const X: TDoubleDynArray; TempC: Double): Double;
+  begin
+    Result := Eval(X, 1);
+  end;
+
+begin
+  Vars := nil;
+  WFc := Default(TWCResult);
+  WPM := Default(TWCResult);
+  if not R.OK or (Length(R.F) < 2) then Exit;
+  WCAdd(Vars, WCCap('C1', R.C1, S));
+  WCAdd(Vars, WCCap('C2', R.C2, S));
+  WCAdd(Vars, WCRes('R2', R.R2, S));
+  if I.Order = 3 then
+  begin
+    WCAdd(Vars, WCCap('C3', R.C3, S));
+    WCAdd(Vars, WCRes('R3', R.R3, S));
+  end;
+  SetLength(W, Length(R.F));
+  for k := 0 to High(W) do W[k] := 2 * Pi * R.F[k];
+  WFc := WCAnalyze(Vars, S, @FFc);
+  WPM := WCAnalyze(Vars, S, @FPM);
 end;
 
 end.
