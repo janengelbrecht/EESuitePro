@@ -1999,6 +1999,8 @@ begin
     #10 +
     'Ctrl+H | Eksportér C99-header for alle moduler' +
     #10 +
+    'Ctrl+W | Fælles worst-case-indstillinger (tolerancer, TK og temperaturområde)' +
+    #10 +
     'Ctrl+Q | Afslut' +
     #10 +
     'Alt+← / Alt+→ | Tilbage og frem i manualen' +
@@ -2024,6 +2026,70 @@ begin
     ' operationer) på alle platforme, så Windows og Linux opfører sig ens. Hver analyse' +
     ' kontrollerer selv sine resultater og viser en dansk fejlmeddelelse i stedet for at gå' +
     ' ned, hvis en indtastning er uden for modellens område.');
+  M.Section('1.4', 'Fælles worst-case (min/typ/max)', 'worst case worst-case min typ max tolerance tk ppm temperaturkoefficient temperatur' + ' hjørne corner rss følsomhed bidrag dominerende omgivelsestemperatur');
+  M.Para(
+    'Knappen Worst-case... i værktøjslinjen (Ctrl+W, også i menuen Værktøjer) åbner de fælles' +
+    ' indstillinger, som flere moduler bruger til at regne et min/typ/max-bånd ud ved siden af' +
+    ' den nominelle værdi. Indstillingerne gemmes i projektfilen under settings → worstCase.' +
+    ' Ældre projektfiler indlæses med standardværdierne.');
+  M.Table(
+    'Indstilling | Standard | Bruges til' +
+    #10 +
+    'Modstande: tolerance og TK | ±1 %, ±100 ppm/K | alle modstande i de berørte beregninger' +
+    #10 +
+    'Kondensatorer: tolerance og TK | ±5 %, ±200 ppm/K | timing-C (555) og buskapacitans (I²C)' +
+    #10 +
+    'Forsyning | ±5 % | V_in, V_DD og V_CC' +
+    #10 +
+    'Reference/tærskel: tolerance og TK | ±1 %, ±50 ppm/K | TK for V_ref (UVLO)' +
+    #10 +
+    'Omgivelsestemperatur | −40 … 85 °C | temperaturhjørnerne');
+  M.Sub('Metode');
+  M.Formula('Afvigelse ved T: d(T) = tol/100 + |TK|·10⁻⁶·|T − 25 °C|');
+  M.Para(
+    'Hver variabel får værdierne Nom·(1 ± d(T)). Programmet gennemregner alle 2ⁿ' +
+    ' fortegnskombinationer ved T_min, 25 °C og T_max (25 °C kun når den ligger i området).' +
+    ' Ved mere end 12 variable bruges fortegnet af den partielle afledte i nominelpunktet i' +
+    ' stedet; det er eksakt for monotone funktioner som en spændingsdeler. TK''ens fortegn er' +
+    ' ukendt for en tilfældig komponent, så den lægges til tolerancen som et symmetrisk bånd.' +
+    ' Afhænger resultatet direkte af temperaturen (zenerens TK eller diodens V_f), indgår det' +
+    ' både i hjørnerne og som et særskilt bidrag med navnet temperatur.');
+  M.Formula('Bidrag: S_i = (F(x_i+) − F(x_i−))/2,   RSS = √(ΣS_i²)');
+  M.Para(
+    'Kolonnen med største bidrag viser den variabel, der har størst andel af RSS-variansen,' +
+    ' med andelen i procent. Det fortæller, hvilken komponent det betaler sig at stramme op.' +
+    ' Hjørnerne er garanteret (for de angivne tolerancer); RSS er kun et statistisk estimat og' +
+    ' vises ikke som grænse.');
+  M.Sub('Hvor det bruges');
+  M.Table(
+    'Fane | Resultat' +
+    #10 +
+    'Værktøjer → Spændingsdeler | V_k min … max og forholdet V_k/V_in med kun R (afsnit 2.5)' +
+    #10 +
+    'Modul 8 → NTC | Målefejl i °C ved T_eval og største fejl i området (afsnit 10.2)' +
+    #10 +
+    'Modul 9 → 555-timer | Frekvens, duty eller pulsbredde (afsnit 11.3)' +
+    #10 +
+    'Modul 9 → Zener-shunt | I_Z,min, P_Z,max og V_out med R_s og zenerens TK (afsnit 11.3)' +
+    #10 +
+    'Modul 10 → I²C | Stigetid og strøm i lav tilstand (afsnit 12.1)' +
+    #10 +
+    'Modul 11 → UVLO | V_start og V_stop med TK (afsnit 13.3)');
+  M.Para(
+    'Felter med egen tolerance i et modul (zenerens V_Z-tolerance, UVLO''s R- og' +
+    ' V_ref-tolerance, NTC''ens R- og β-tolerance og feedback-delerens felter i [[2.10|afsnit' +
+    ' 2.10]]) har forrang for tolerancen. TK og temperaturområde kommer altid fra de fælles' +
+    ' indstillinger. Feedback-deleren har sit eget komplette sæt felter og bruger ikke de' +
+    ' fælles indstillinger.');
+  M.Note(
+    'Worst-case dækker kun de nævnte komponenter. Andre fejl, for eksempel op-ampens offset,' +
+    ' ADC''ens INL eller ældning, skal lægges til. Kontrollér altid de tolerancer, du' +
+    ' indtaster, mod databladet for de faktiske komponenter.');
+  M.Para(
+    'Verifikation: alle seks beregninger er sammenlignet med en uafhængig' +
+    ' Python-implementering, der gennemregner alle hjørner direkte. Afvigelsen er under 10⁻¹³' +
+    ' relativt. En fuzz-test med 43.500 tilfældige tilfælde gav ingen undtagelser og altid min' +
+    ' ≤ nominel ≤ max.');
 end;
 
 procedure AddHelpChapter2(M: THelpManual);
@@ -2220,6 +2286,13 @@ begin
   M.Note(
     'Hold lasten mindst 10 gange større end den nederste modstand, hvis delerforholdet skal' +
     ' holde inden for 1 %. Brug den belastede kolonne til at se den faktiske fejl.');
+  M.Sub('Worst-case');
+  M.Para(
+    'Tabellen viser for hver knude V_k min … max med forsyningstolerancen og alle modstande' +
+    ' (tolerance + TK over temperaturområdet) og derunder forholdet V_k/V_in med kun' +
+    ' modstandene. Se [[1.4|afsnit 1.4]]. Eksempel: 12 V og tre gange 10 kΩ med' +
+    ' standardindstillingerne giver V1 = 7,516 … 8,492 V (V_in står for 98 %) og forholdet' +
+    ' 0,65929 … 0,67396 (R1 står for 67 %).');
   M.Section('2.6', 'Frekvenskompenseret RC-attenuator', 'rc attenuator probe oscilloskop kompensering trimmer underkompenseret overkompenseret');
   M.Para(
     'En resistiv deler med parasitkapacitet ændrer delingsforholdet med frekvensen. Hvis hver' +
@@ -2380,7 +2453,7 @@ begin
     ' op-amp-koblinger.');
   M.Para(
     'Resultatfanerne for filtret er Bode, Group delay, Step-respons, Pol/nul, Trin &' +
-    ' komponenter og Rapport.');
+    ' komponenter, Støj & sving og Rapport.');
   M.Section('3.1', 'Filtertyper og approksimationer', 'lavpas højpas båndpas båndstop notch butterworth chebyshev bessel invers elliptisk cauer' + ' orden ripple');
   M.Para(
     'Filtret designes først som en normaliseret lavpas-prototype med knækfrekvens 1 rad/s.' +
@@ -2603,6 +2676,77 @@ begin
     ' opløsning, samplefrekvens og f_max og sender det hertil med ét tryk. Elliptiske filtre' +
     ' er kontrolleret op til 160 dB stopbåndsdæmpning (480 ekstra tilfælde mod scipy inklusive' +
     ' fuldt design).');
+  M.Section('3.7', 'Forsyning, udgangssving, single supply-bias og udgangsstøj', 'forsyning enkelt forsyning single supply dobbelt forsyning vref v_ref bias udgangssving' + ' klipning headroom common mode cm rail-to-rail rri rro støj udgangsstøj e_n i_n 1/f' + ' dynamisk område snr afkobling koblingskondensator');
+  M.Para(
+    'Et filter, der er korrekt på papiret, kan stadig klippe eller være for støjende på et 3,3' +
+    ' V- eller 5 V-print. Gruppen Forsyning og udgangssving og fanen Støj & sving regner på' +
+    ' det færdige kredsløb med E-serie-værdierne.');
+  M.Sub('Forsyning og signalreference');
+  M.Para(
+    'Vælg dobbelt forsyning (V+ og V−, signalet ligger omkring 0 V) eller enkelt forsyning (V+' +
+    ' og GND). Ved enkelt forsyning ligger signalet omkring V_ref, som kan være V+/2, midt i' +
+    ' udgangssvinget eller en egen værdi. Alle steder, hvor diagrammet viser GND, skal så' +
+    ' forbindes til V_ref.');
+  M.Para(
+    'Udgangens afstand til skinnerne (V_OH/V_OL ved den aktuelle last) og indgangens common' +
+    ' mode-område læses i databladet. En negativ CM-afstand betyder, at indgangen kan gå ud' +
+    ' over skinnen (rail-to-rail input).');
+  M.Sub('Udgangssving og klipning');
+  M.Para(
+    'Programmet beregner forstærkningen fra filterets indgang til hver op-amp-udgang og til' +
+    ' hver ikke-inverterende indgang over hele plotområdet med en fysisk op-amp-model (GBW og' +
+    ' A_OL). Højeste top forfines mellem gitterpunkterne. Den største tilladte' +
+    ' indgangsamplitude er det mindste af:');
+  M.Formula(
+    'A_ind,max = min( (V_ud,max − V_ref) , (V_ref − V_ud,min) ) / max|H_node(f)|   for alle udgange' +
+    #10 +
+    'A_ind,max = min( (V_CM,max − V_ref) , (V_ref − V_CM,min) ) / max|H_+ind(f)|   for alle +indgange');
+  M.Para(
+    'Tabellen viser hver node med maks. forstærkning, frekvens, DC-forstærkning og den' +
+    ' amplitude, der får netop den node til at klippe. Interne knuder i KHN- og' +
+    ' Tow-Thomas-trin og høj-Q-trin har ofte en top over pasbåndsforstærkningen. Den er tit' +
+    ' den egentlige begrænsning og ses ikke på udgangen. Indgangsamplituden i op-amp-gruppen' +
+    ' bruges både til slew rate-kontrollen og til klipningskontrollen.');
+  M.Sub('Bias ved enkelt forsyning');
+  M.Para(
+    'Er der en DC-vej fra indgangen til en op-amp-udgang (lavpas, båndstop, KHN), skal' +
+    ' indgangens DC-niveau være V_ref, ellers AC-kobles indgangen. V_ref laves med en deler på' +
+    ' 2 × R_bias og afkobles. Programmet foreslår kondensatorer, der lægger hjørnefrekvensen' +
+    ' en dekade under den laveste signalfrekvens f_L, rundet op til E6:');
+  M.Formula('C_afk ≥ 1/(2π·(R_bias/2)·f_L/10)        C_ind ≥ 1/(2π·R_bias·f_L/10)');
+  M.Note(
+    'V_ref skal være et lavimpedant AC-stel: brug en spændingsfølger efter deleren. Alle R og' +
+    ' C, der i diagrammet går til GND, returnerer signalstrøm til V_ref.');
+  M.Sub('Udgangsstøj');
+  M.Para(
+    'Støjen regnes med samme MNA-netliste som frekvensresponsen. For hvert trin løses det' +
+    ' adjungerede system Aᵀ·y = e_ud én gang pr. frekvens. Det giver overføringen fra alle' +
+    ' støjkilder til trinets udgang på én gang, og bidraget føres videre gennem de' +
+    ' efterfølgende trin. Kilderne er:');
+  M.Table(
+    'Kilde | Spektraltæthed | Indgår som' +
+    #10 +
+    'Modstand R | 4kT/R  [A²/Hz] | Strømkilde over modstanden' +
+    #10 +
+    'Op-amp e_n | e_n²·(1 + f_ce/f)  [V²/Hz] | I serie med +indgangen' +
+    #10 +
+    'Op-amp i_n | i_n²·(1 + f_ci/f)  [A²/Hz] | Fra hver indgang til stel (ukorreleret)');
+  M.Para(
+    'Kilderne er indbyrdes ukorrelerede og lægges sammen som effekt. RMS-værdien integreres' +
+    ' over støjbåndet (som standard plotområdet) på et logaritmisk gitter med 600 punkter.' +
+    ' Plottet viser den samlede spektraltæthed og bidragene fra modstande, e_n og i_n, og' +
+    ' tabellen viser de fem største enkeltbidrag. Kilden ved filterets indgang regnes kortsluttet.');
+  M.Formula(
+    'SNR = 20·log10( (A_sig·G/√2) / e_ud,rms )        DR = 20·log10( (A_ind,max·G/√2) /' +
+    ' e_ud,rms )');
+  M.Para(
+    'G er pasbåndsforstærkningen. Dynamisk område (DR) er forholdet mellem det største' +
+    ' uforvrængede sinussignal og støjen.');
+  M.Note(
+    'Kontrol: Udgangsstøjen er sammenlignet med ngspice .noise for 32 filtre (LP, HP, BP og' +
+    ' BS, alle fire topologier, Butterworth og Elliptic, 5. eller 4. orden, op-amp med GBW 5' +
+    ' MHz, e_n 7 nV/√Hz og i_n 2 pA/√Hz). Største afvigelse i RMS-støj er 0,002 %, i' +
+    ' spektraltæthed 0,5 % og i maks. knudeforstærkning 0,004 %.');
 end;
 
 procedure AddHelpChapter4(M: THelpManual);
@@ -3304,6 +3448,15 @@ begin
   M.Para(
     'Programmet viser ADC-opløsningen i °C og laver en opslagstabel (LUT), der kan kopieres' +
     ' direkte ind i firmware via C-headeren. Kontrol i ngspice: 1,31802 V ved 25 °C i begge.');
+  M.Sub('Worst-case målefejl');
+  M.Para(
+    'Felterne R-tolerance og β-tolerance i gruppen NTC-model bruges sammen med R_serie og' +
+    ' R_par (fælles R-tolerance og TK, se [[1.4|afsnit 1.4]]). Programmet regner ratiometrisk' +
+    ' (ADC''en bruger samme V_ref som deleren) og aflæser temperaturen med den nominelle model.' +
+    ' Tabellen viser fejlen ved T_eval og den største fejl i området, og grafen Linearitet' +
+    ' viser fejlbåndet som stiplede kurver. Eksempel med standardværdierne: ±0,69 °C ved 25 °C' +
+    ' (R_serie 73 %, R_NTC 27 %) og ±1,62 °C ved 80 °C. Selvopvarmning og ADC-kvantisering er' +
+    ' ikke med.');
   M.Sub('Pt100 og Pt1000 (IEC 60751)');
   M.Formula(
     'T ≥ 0 °C: R = R0·(1 + A·T + B·T²)' +
@@ -3367,10 +3520,10 @@ procedure AddHelpChapter11(M: THelpManual);
 begin
   M.Chapter('11', 'Modul 9: Diskrete halvledere, magnetik og tidskredsløb', 'diskret mosfet bjt magnetik spole tidskredsløb modul 9');
   M.Para(
-    'Modul 9 har fire under-faner: MOSFET & BJT, Spoler & magnetik, Pierce & 555 og Zener &' +
-    ' LDO. SPICE-eksporten følger den aktive fane (MOSFET-switchtrin, spole, Pierce som .ac,' +
-    ' 555 med hysterese-kontakt eller Zener som .dc-sweep). Styklisten bruger R9xx, C9xx,' +
-    ' L9xx, Q9xx, D9xx, Y9xx og U9xx, og C-headeren EE_DISC_*.');
+    'Modul 9 har fire under-faner: MOSFET & BJT (med MOSFET, BJT og SOA & inrush), Spoler &' +
+    ' magnetik, Pierce & 555 og Zener & LDO. SPICE-eksporten følger den aktive fane' +
+    ' (MOSFET-switchtrin, spole, Pierce som .ac, 555 med hysterese-kontakt eller Zener som' +
+    ' .dc-sweep). Styklisten bruger R9xx, C9xx, L9xx, Q9xx, D9xx, Y9xx og U9xx, og C-headeren EE_DISC_*.');
   M.Section('11.1', 'MOSFET gate-charge, switchtab og BJT-mætning', 'mosfet gate charge qg qgd miller plateau switchtab koblingstid gate driver rg termisk' + ' løbskhed bjt mætning forced beta rb');
   M.Sub('MOSFET');
   M.Para(
@@ -3458,6 +3611,82 @@ begin
     'Zener-shunten kontrolleres i begge yderpunkter: mindste Zener-strøm ved V_in,min og' +
     ' I_L,max, og største effekt i Zener og R_s ved V_in,max og I_L,min. For LDO''en vises' +
     ' dropout-margin, virkningsgrad og en valgfri formodstand, der flytter effekt væk fra regulatoren.');
+  M.Sub('Worst-case for 555 og zener');
+  M.Para(
+    '555-timeren viser frekvens og duty (astabil) eller pulsbredde (monostabil) som min … max.' +
+    ' Variablerne er R_A, R_B og C (fælles tolerance og TK), 555''ens egen tidsfejl og med' +
+    ' diode også V_CC og V_f (±10 %, −2 mV/K). 555''ens tidsfejl er typiske databladsværdier:' +
+    ' NE555 2,25 % og 150 ppm/K astabilt, 1 % og 50 ppm/K monostabilt; CMOS-typen 1 % og 100' +
+    ' ppm/K astabilt, 1 % og 75 ppm/K monostabilt. Standardeksemplet (1 kHz, 60 %) giver 910,9' +
+    ' Hz … 1,139 kHz, og C står for 77 %.');
+  M.Para(
+    'Zener-shunten har feltet TK for V_Z (mV/K, standard 2 mV/K for 5,1 V-klassen). Worst-case' +
+    ' tager V_in og I_L over deres intervaller, V_Z med modulets tolerance og TK, og R_s med' +
+    ' fælles tolerance og TK. Standardeksemplet giver I_Z,min = 748 µA, altså under kravet på' +
+    ' 1 mA, selv om den nominelle beregning er OK. R_s er valgt som næste E-værdi under' +
+    ' R_s,max, og det er ikke nok, når R_s selv har tolerance. Vælg en lavere R_s eller en' +
+    ' E-serie med strammere tolerance. Se [[1.4|afsnit 1.4]].');
+  M.Section('11.4', 'MOSFET-SOA og inrush ved kapacitiv last', 'soa safe operating area inrush indkobling kapacitiv last hot-swap soft-start dv/dt gate' + ' kondensator strømbegrænsning lineær drift zth transient termisk impedans superposition' + ' konstant effekt uvlo fejltimer i2t load switch');
+  M.Para(
+    'En load switch eller et hot-swap-kredsløb, der lader en stor kondensator op, arbejder i' +
+    ' lineær drift. MOSFET''en får både høj V_DS og høj strøm på samme tid. Det er en klassisk' +
+    ' årsag til fejl i felten, selv om den samlede energi er lille. Fanen SOA & inrush' +
+    ' simulerer indkoblingen og regner junction-temperaturen.');
+  M.Sub('Styring og last');
+  M.Table(
+    'Styring | Strøm under opladning | Typisk kredsløb' +
+    #10 +
+    'dV/dt-styring | I_D = C·V_in/t_ramp + I_last(V_ud) | Gate-kondensator, load switch med soft-start' +
+    #10 +
+    'Strømbegrænsning | I_D = I_lim | Hot-swap-controller med sense-modstand' +
+    #10 +
+    'Hård indkobling | I_D = (V_in − V_ud)/(R_DS(on) + R_path) | Ingen styring (sammenligning)');
+  M.Para(
+    'Lasten kan være ingen, en modstand, en konstant strøm eller en konstant effekt. De to' +
+    ' sidste starter først over V_UVLO, som for en DC/DC-konverter. En konstant effekt-last er' +
+    ' den farlige: under opstart trækker den P/V, og er strømgrænsen for lav, når V_ud aldrig' +
+    ' op. Programmet melder det som stop.');
+  M.Formula(
+    'V_DS = V_in − V_ud − I_D·R_path        P_D = I_D·V_DS        C·dV_ud/dt = I_D −' +
+    ' I_last(V_ud)');
+  M.Para(
+    'Strømbegrænsning og hård indkobling integreres med Runge-Kutta (4. orden) med 4000' +
+    ' tidsskridt. Ved dV/dt-styring følger V_ud gate-rampen.');
+  M.Sub('Z_th afledt af SOA-kurverne');
+  M.Para(
+    'Databladets SOA-kurver er angivet ved T_C = 25 °C, og hver kurve svarer til en enkelt' +
+    ' rektangulær puls. Linjen for pulsbredden t ved V_DS giver derfor transient termisk impedans:');
+  M.Formula('Z_th(t) = (T_j,max − 25 °C) / (V_DS·I_SOA(t))');
+  M.Para(
+    'Mellem punkterne interpoleres log-log. Under korteste punkt bruges Z_th ∝ √t' +
+    ' (halvuendeligt legeme). DC-punktet er R_th,JC og lægges ved t = max(10 s, 10 × sidste' +
+    ' punkt). Z_th gøres monoton.');
+  M.Sub('Junction-temperatur ved superposition');
+  M.Para(
+    'Det faktiske effektforløb er ikke rektangulært (ved konstant strøm falder P_D lineært med' +
+    ' V_DS). Programmet bruger derfor superposition af effekttrin med Z_th:');
+  M.Formula('T_j(t) = T_C + Σ_k (P_k − P_(k−1))·Z_th(t − t_k)');
+  M.Para(
+    'Resultatet sammenlignes med T_j,max. Tabellen viser også den simple metode:' +
+    ' middeleffekten over opladningstiden mod den tilladte effekt for en rektangulær puls af' +
+    ' samme længde. Den simple metode er normalt for optimistisk ved konstant strøm og for' +
+    ' pessimistisk ved dV/dt-styring.');
+  M.Sub('Sikre valg og fejltimer');
+  M.Para(
+    'Ved dV/dt-styring finder programmet den korteste rampe, hvorfra alle langsommere ramper' +
+    ' giver T_j ≤ T_j,max − 10 °C. Ved strømbegrænsning finder det det sikre I_lim-vindue: for' +
+    ' lav I_lim giver stop eller timeout, og for høj I_lim overopheder MOSFET''en. Meget korte' +
+    ' ramper og meget høje strømgrænser kan se sikre ud, fordi strømmen så kun begrænses af' +
+    ' R_DS(on) + R_path. De tælles ikke med. Gate-kondensatoren for den valgte rampe er C_gate' +
+    ' = I_G·t_ramp/V_in. I²t under opladningen bruges til at kontrollere stik og sikring.');
+  M.Note(
+    'Kontrol: Uden last giver strømbegrænsning t = C·V/I og en energi i MOSFET''en lig ½·C·V²' +
+    ' minus tabet i R_path. Hård indkobling giver I_peak = V/(R_DS(on) + R_path), E =' +
+    ' ½CV²·R_DS(on)/R_tot og I²t = V²C/(2R_tot). T_j-forløbet er kontrolleret mod en uafhængig' +
+    ' Python-beregning med 40.000 tidsskridt. Største afvigelse er 0,01 °C.');
+  M.Note(
+    'SOA-kurver ved høj V_DS er ofte svagere end den rene termiske grænse (Spirito-effekten).' +
+    ' Aflæs derfor kurverne ved den faktiske V_in og ikke ved en lav spænding.');
 end;
 
 procedure AddHelpChapter12(M: THelpManual);
@@ -3491,6 +3720,12 @@ begin
   M.Note(
     'Buskapacitansen er summen af sporene, kablerne og alle tilsluttede pins (typisk 5–10 pF' +
     ' pr. enhed). Mål eller estimér den hellere for højt end for lavt.');
+  M.Sub('Worst-case');
+  M.Para(
+    'To rækker viser stigetiden og strømmen i lav tilstand som min … max med V_DD (forsyning),' +
+    ' R_p (tolerance + TK) og C_b (kondensator-tolerancen, her brugt som usikkerhed på' +
+    ' skønnet). Hver række siger OK, hvis max holder sig under t_r,max eller I_OL. Se' +
+    ' [[1.4|afsnit 1.4]].');
   M.Section('12.2', 'RS-485 og CAN: terminering, fail-safe og kabellængde', 'rs-485 can terminering fail-safe bias unit load kabellængde stub split termination iso 11898');
   M.Sub('RS-485');
   M.Para(
@@ -3629,7 +3864,11 @@ begin
   M.Para(
     'Underspændingsbeskyttelsen kan laves med en komparator med feedback-modstand eller med et' +
     ' EN-ben, der har en hysterese-strømkilde eller -dræn. Programmet regner værste tilfælde' +
-    ' over modstandenes og referencens tolerance.');
+    ' over modstandenes og referencens tolerance, over I_hys-tolerancen (EN-metoderne,' +
+    ' standard 10 %) og fra Etape 14 også over den fælles TK for R og V_ref i hele' +
+    ' temperaturområdet (se [[1.4|afsnit 1.4]]). Rækkerne viser desuden afvigelsen i procent' +
+    ' og det største bidrag. Standardeksemplet (komparator) giver V_start = 3,195 … 3,422 V og' +
+    ' V_stop = 2,899 … 3,118 V, og V_ref står for knap halvdelen.');
   M.Formula(
     'EN-ben: R1 = (V_start − V_stop)/I_hys' +
     #10 +
@@ -3857,6 +4096,9 @@ begin
     'Modul 1 | 3600 kombinationer af type, orden, respons og topologi; netlister i ngspice |' +
     ' Største afvigelse 0,00055 dB; ngspice inden for 0,005 dB' +
     #10 +
+    'Modul 1 støj og sving | 32 filtre mod ngspice .noise og .ac (alle topologier) | RMS-støj' +
+    ' 0,002 %; knudeforstærkning 0,004 %' +
+    #10 +
     'Modul 2 | Lukkede formler mod 2D-feltløser; netliste i ngspice ved 1 GHz | 1,1–2,9 %' +
     ' (typisk); −6,504 dB i begge' +
     #10 +
@@ -3875,7 +4117,14 @@ begin
     'Modul 9–10 | MOSFET, spole, Pierce, 555, Zener, I²C, RS-485, niveauskifter og debounce i' +
     ' ngspice | 0,0–2 %, niveauskifteren konservativ' +
     #10 +
+    'Modul 9 SOA | Inrush mod lukkede formler; T_j-superposition mod uafhængig' +
+    ' Python-beregning | Formler eksakt; T_j inden for 0,01 °C' +
+    #10 +
     'Modul 11–12 | Pulslast, NTC-deler, UVLO, PID og PLL i ngspice | 0,004–0,1 %' +
+    #10 +
+    'Fælles worst-case | Spændingsdeler, I²C, 555, zener, NTC og UVLO mod uafhængig' +
+    ' Python-hjørneberegning (47 tilfælde, også > 12 variable); fuzz 43 500 tilfælde | Under' +
+    ' 10⁻¹³ relativt; 0 undtagelser' +
     #10 +
     'Værktøjer | Håndregning og lærebogsformler; feedback-deler mod uafhængig hjørneberegning' +
     ' (1800 par) | Alle viste cifre; 0 afvigelser');
@@ -3887,6 +4136,8 @@ begin
   M.Sub('Kendte begrænsninger');
   M.Bullets(
     'Modul 1: Fliege-notch er ikke implementeret; brug Twin-T eller KHN/Tow-Thomas.' +
+    ' Udgangssvinget kontrolleres kun inden for plotområdet, og op-amp-modellen er enkeltpolet' +
+    ' (ingen 1/f-hjørne i A_OL, ingen forvrængning før klipning).' +
     #10 +
     'Modul 2: SPICE-linjemodellen fastfryser R, L, G og C ved referencefrekvensen.' +
     #10 +
@@ -3905,6 +4156,8 @@ begin
     'Modul 8: NTC-selvopvarmningen regnes stationært.' +
     #10 +
     'Modul 9: MOSFET-netlisten bruger konstante kapaciteter; magnetikken har kun skin-effekt.' +
+    ' SOA-beregningen afleder Z_th af SOA-kurverne ved én V_DS og regner med konstant T_C' +
+    ' under indkoblingen; R_DS(on) er konstant.' +
     #10 +
     'Modul 10: kabellængder for RS-485 og CAN er tommelfingerregler.' +
     #10 +
@@ -3912,6 +4165,10 @@ begin
     #10 +
     'Modul 12: aktuatormætning og anti-windup simuleres kun for den digitale regulator;' +
     ' PLL-modellen er lineær uden cycle slips.' +
+    #10 +
+    'Fælles worst-case: hjørnemetoden antager, at tolerancen og TK''en er symmetriske bånd;' +
+    ' ældning, lodning og fugt er ikke med. 555''ens egen tidsfejl er typiske, ikke garanterede' +
+    ' databladsværdier.' +
     #10 +
     'Værktøjer: L-pad er kun tilpasset på indgangssiden; passive filtre er ubelastede;' +
     ' kabelfaldet er resistivt; batteriværktøjet er et hurtigestimat.');

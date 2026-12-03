@@ -87,6 +87,9 @@ type
   end;
   TFilterSectionArray = array of TFilterSection;
 
+  TSupplyMode = (smDual, smSingle);
+  TVRefMode = (vrHalf, vrMidSwing, vrOwn);
+
   TFilterSpec = record
     Response: TFilterResponse;
     Approx: TFilterApprox;
@@ -117,6 +120,21 @@ type
     FStart, FStop: Double;
     NPoints: Integer;
     SampleRate: Double;      { til digitale biquad-koefficienter i C-header }
+    { --- forsyning, udgangssving og støj (Etape 13) --- }
+    SupplyMode: TSupplyMode;
+    VPos, VNeg: Double;      { forsyningsskinner [V]; enkelt forsyning: VNeg = 0 }
+    VRefMode: TVRefMode;     { signalreference ved enkelt forsyning }
+    VRefOwn: Double;
+    OutHeadLo, OutHeadHi: Double; { udgangssving: afstand til nedre/øvre skinne [V] }
+    CMHeadLo, CMHeadHi: Double;   { indgangs-CM: afstand til skinne [V], negativ = ud over }
+    EnV: Double;             { op-amp spændingsstøj [V/rtHz] (hvid) }
+    InA: Double;             { op-amp strømstøj [A/rtHz] (hvid) }
+    FcEn, FcIn: Double;      { 1/f-hjørnefrekvenser [Hz] }
+    TempC: Double;           { modstandstemperatur [°C] }
+    NoiseAuto: Boolean;      { støjbånd = plotområdet }
+    NoiseF1, NoiseF2: Double;
+    RBias: Double;           { deler-/bias-modstand ved enkelt forsyning [ohm] }
+    FLow: Double;            { laveste signalfrekvens (koblings-/afkoblings-C) [Hz] }
   end;
 
   TMCStats = record
@@ -190,6 +208,52 @@ procedure FilterBuildBOM(const D: TFilterDesign; var L: TBOMList);
 procedure FilterBuildSpice(const D: TFilterDesign; N: TSpiceNetlist);
 procedure FilterBuildCHeader(const D: TFilterDesign; H: TCHeaderWriter);
 function FilterSummaryText(const D: TFilterDesign): string;
+
+{ ---- Forsyning, udgangssving og støj (Etape 13) ---- }
+type
+  TFRNode = record
+    Sec: Integer;
+    Ref: string;        { fx 'U101' }
+    What: string;       { 'udgang' eller '+indgang' }
+    IsCM: Boolean;
+    MaxGain: Double;    { maks. |V_node / V_in| over plotområdet }
+    FMax: Double;       { frekvens for maks. }
+    DCGain: Double;     { |V_node / V_in| ved DC }
+    LimitVpk: Double;   { maks. indgangsamplitude før klipning i noden }
+  end;
+  TFRContrib = record
+    Ref: string;
+    Kind: string;
+    Rms: Double;        { bidrag til udgangsstøj i støjbåndet [Vrms] }
+  end;
+  TFilterRobust = record
+    Valid: Boolean;
+    Msg: string;
+    VRef, OutLo, OutHi, CMLo, CMHi: Double;
+    Nodes: array of TFRNode;
+    MaxInVpk: Double;   { maks. indgangsamplitude uden klipning }
+    LimitIdx: Integer;  { begrænsende node }
+    GRef: Double;       { pasbåndsgain (lineær) }
+    MaxOutVpk: Double;  { tilsvarende udgangsamplitude i pasbåndet }
+    InputDCCoupled: Boolean;
+    PSDFreq, PSDTot, PSDR, PSDEn, PSDIn: TDoubleDynArray; { udgang [V/rtHz] }
+    F1, F2: Double;
+    NoiseRms, NoiseRmsR, NoiseRmsEn, NoiseRmsIn: Double;
+    Contribs: array of TFRContrib;
+    SigOutVpk, SNRdB, DRdB: Double;
+    CDec, CIn, CDecE, CInE: Double;
+    Warnings: TStringDynArray;
+  end;
+
+const
+  SupplyModeNames: array[TSupplyMode] of string = ('Dobbelt (±)', 'Enkelt (V+ og GND)');
+  VRefModeNames: array[TVRefMode] of string =
+    ('V+/2', 'Midt i udgangssvinget', 'Egen værdi');
+
+function ValidateRobustSpec(const S: TFilterSpec; out Msg: string): Boolean;
+function FilterVRef(const S: TFilterSpec): Double;
+function AnalyzeFilterRobust(const D: TFilterDesign): TFilterRobust;
+function FilterRobustText(const D: TFilterDesign; const R: TFilterRobust): string;
 
 { ---- JSON ---- }
 procedure SpecToJSON(const S: TFilterSpec; Obj: TJSONObject);
@@ -1628,6 +1692,25 @@ begin
   Result.FStop := 100e3;
   Result.NPoints := 400;
   Result.SampleRate := 48000;
+  Result.SupplyMode := smSingle;
+  Result.VPos := 5.0;
+  Result.VNeg := 0.0;
+  Result.VRefMode := vrHalf;
+  Result.VRefOwn := 2.5;
+  Result.OutHeadLo := 0.1;
+  Result.OutHeadHi := 0.1;
+  Result.CMHeadLo := 0.0;
+  Result.CMHeadHi := 1.2;
+  Result.EnV := 10e-9;
+  Result.InA := 1e-12;
+  Result.FcEn := 100;
+  Result.FcIn := 100;
+  Result.TempC := 25;
+  Result.NoiseAuto := True;
+  Result.NoiseF1 := 10;
+  Result.NoiseF2 := 100e3;
+  Result.RBias := 100e3;
+  Result.FLow := 10;
 end;
 
 function ValidateSpec(const S: TFilterSpec; out Msg: string): Boolean;
@@ -3011,6 +3094,25 @@ begin
   Obj.Add('fStop', S.FStop);
   Obj.Add('nPoints', S.NPoints);
   Obj.Add('sampleRate', S.SampleRate);
+  Obj.Add('supplyMode', Ord(S.SupplyMode));
+  Obj.Add('vPos', S.VPos);
+  Obj.Add('vNeg', S.VNeg);
+  Obj.Add('vRefMode', Ord(S.VRefMode));
+  Obj.Add('vRefOwn', S.VRefOwn);
+  Obj.Add('outHeadLo', S.OutHeadLo);
+  Obj.Add('outHeadHi', S.OutHeadHi);
+  Obj.Add('cmHeadLo', S.CMHeadLo);
+  Obj.Add('cmHeadHi', S.CMHeadHi);
+  Obj.Add('en', S.EnV);
+  Obj.Add('in', S.InA);
+  Obj.Add('fcEn', S.FcEn);
+  Obj.Add('fcIn', S.FcIn);
+  Obj.Add('tempC', S.TempC);
+  Obj.Add('noiseAuto', S.NoiseAuto);
+  Obj.Add('noiseF1', S.NoiseF1);
+  Obj.Add('noiseF2', S.NoiseF2);
+  Obj.Add('rBias', S.RBias);
+  Obj.Add('fLow', S.FLow);
 end;
 
 function SpecFromJSON(Obj: TJSONObject): TFilterSpec;
@@ -3050,6 +3152,25 @@ begin
   Result.FStop := JSONGetFloat(Obj, 'fStop', D.FStop);
   Result.NPoints := JSONGetInt(Obj, 'nPoints', D.NPoints);
   Result.SampleRate := JSONGetFloat(Obj, 'sampleRate', D.SampleRate);
+  Result.SupplyMode := TSupplyMode(EnsureRange(JSONGetInt(Obj, 'supplyMode', Ord(D.SupplyMode)), 0, Ord(High(TSupplyMode))));
+  Result.VPos := JSONGetFloat(Obj, 'vPos', D.VPos);
+  Result.VNeg := JSONGetFloat(Obj, 'vNeg', D.VNeg);
+  Result.VRefMode := TVRefMode(EnsureRange(JSONGetInt(Obj, 'vRefMode', Ord(D.VRefMode)), 0, Ord(High(TVRefMode))));
+  Result.VRefOwn := JSONGetFloat(Obj, 'vRefOwn', D.VRefOwn);
+  Result.OutHeadLo := JSONGetFloat(Obj, 'outHeadLo', D.OutHeadLo);
+  Result.OutHeadHi := JSONGetFloat(Obj, 'outHeadHi', D.OutHeadHi);
+  Result.CMHeadLo := JSONGetFloat(Obj, 'cmHeadLo', D.CMHeadLo);
+  Result.CMHeadHi := JSONGetFloat(Obj, 'cmHeadHi', D.CMHeadHi);
+  Result.EnV := JSONGetFloat(Obj, 'en', D.EnV);
+  Result.InA := JSONGetFloat(Obj, 'in', D.InA);
+  Result.FcEn := JSONGetFloat(Obj, 'fcEn', D.FcEn);
+  Result.FcIn := JSONGetFloat(Obj, 'fcIn', D.FcIn);
+  Result.TempC := JSONGetFloat(Obj, 'tempC', D.TempC);
+  Result.NoiseAuto := JSONGetBool(Obj, 'noiseAuto', D.NoiseAuto);
+  Result.NoiseF1 := JSONGetFloat(Obj, 'noiseF1', D.NoiseF1);
+  Result.NoiseF2 := JSONGetFloat(Obj, 'noiseF2', D.NoiseF2);
+  Result.RBias := JSONGetFloat(Obj, 'rBias', D.RBias);
+  Result.FLow := JSONGetFloat(Obj, 'fLow', D.FLow);
 end;
 
 { ======================================================================== }
@@ -3911,6 +4032,629 @@ begin
       Result.Notes := 'Beregningsfejl: ' + E.Message + ' (kontrollér at værdier er > 0)';
   end;
   if RSeries = esExact then ;
+end;
+
+{ ======================================================================== }
+{          FORSYNING, UDGANGSSVING OG STØJ I AKTIVE FILTRE (Etape 13)       }
+{ ======================================================================== }
+
+function FilterVRef(const S: TFilterSpec): Double;
+begin
+  if S.SupplyMode = smDual then Exit(0.0);
+  case S.VRefMode of
+    vrHalf: Result := S.VPos / 2;
+    vrMidSwing: Result := ((S.VPos - S.OutHeadHi) + (0.0 + S.OutHeadLo)) / 2;
+  else
+    Result := S.VRefOwn;
+  end;
+end;
+
+function ValidateRobustSpec(const S: TFilterSpec; out Msg: string): Boolean;
+var
+  VN, VR: Double;
+begin
+  Result := False;
+  if S.SupplyMode = smSingle then VN := 0 else VN := S.VNeg;
+  if S.VPos <= VN then
+  begin
+    Msg := 'V+ skal være større end V-';
+    Exit;
+  end;
+  if (S.SupplyMode = smDual) and (S.VNeg >= 0) then
+  begin
+    Msg := 'Dobbelt forsyning: V- skal være negativ';
+    Exit;
+  end;
+  if (S.OutHeadLo < 0) or (S.OutHeadHi < 0) then
+  begin
+    Msg := 'Udgangens afstand til skinnerne kan ikke være negativ';
+    Exit;
+  end;
+  if S.VPos - S.OutHeadHi <= VN + S.OutHeadLo then
+  begin
+    Msg := 'Intet udgangssving tilbage (skinner minus afstande)';
+    Exit;
+  end;
+  VR := FilterVRef(S);
+  if (VR <= VN + S.OutHeadLo) or (VR >= S.VPos - S.OutHeadHi) then
+  begin
+    Msg := 'V_ref ligger uden for udgangssvinget';
+    Exit;
+  end;
+  if (S.EnV < 0) or (S.InA < 0) or (S.FcEn < 0) or (S.FcIn < 0) then
+  begin
+    Msg := 'Støjdata kan ikke være negative';
+    Exit;
+  end;
+  if S.TempC < -273 then
+  begin
+    Msg := 'Ugyldig temperatur';
+    Exit;
+  end;
+  if (not S.NoiseAuto) and ((S.NoiseF1 <= 0) or (S.NoiseF2 <= S.NoiseF1)) then
+  begin
+    Msg := 'Støjbånd: 0 < f_min < f_max';
+    Exit;
+  end;
+  if (S.SupplyMode = smSingle) and ((S.RBias <= 0) or (S.FLow <= 0)) then
+  begin
+    Msg := 'Bias-R og laveste signalfrekvens skal være > 0';
+    Exit;
+  end;
+  Msg := '';
+  Result := True;
+end;
+
+{ Stempler et trins MNA-matrix (samme konvention som SectionEvalMNA):
+  ukendte = nodespændinger 1..NN, indgangskildens strøm (række NN) og én
+  udgangsstrøm pr. op-amp (række NN+1+k). }
+procedure StampSectionMNA(const Sec: TFilterSection; const Values: TDoubleDynArray;
+  const SV, OAG: Complex; out A: TCMatrix; out N: Integer);
+var
+  NN, i, j, OAIdx, a1, a2, a3: Integer;
+
+  procedure StampY(n1, n2: Integer; const Yv: Complex);
+  begin
+    if n1 > 0 then A[n1 - 1][n1 - 1] := A[n1 - 1][n1 - 1] + Yv;
+    if n2 > 0 then A[n2 - 1][n2 - 1] := A[n2 - 1][n2 - 1] + Yv;
+    if (n1 > 0) and (n2 > 0) then
+    begin
+      A[n1 - 1][n2 - 1] := A[n1 - 1][n2 - 1] - Yv;
+      A[n2 - 1][n1 - 1] := A[n2 - 1][n1 - 1] - Yv;
+    end;
+  end;
+
+begin
+  NN := Sec.NodeCount - 1;
+  N := NN + 1 + Sec.OpAmps;
+  A := nil;
+  SetLength(A, N);
+  for i := 0 to N - 1 do
+  begin
+    SetLength(A[i], N);
+    for j := 0 to N - 1 do A[i][j] := 0.0;
+  end;
+  for i := 0 to High(Sec.Parts) do
+    case Sec.Parts[i].Kind of
+      pkR:
+        if Values[i] > 0 then
+          StampY(Sec.Parts[i].N1, Sec.Parts[i].N2, cinit(1.0 / Values[i], 0));
+      pkC:
+        StampY(Sec.Parts[i].N1, Sec.Parts[i].N2, SV * Values[i]);
+    end;
+  A[0][NN] := A[0][NN] + 1.0;
+  A[NN][0] := 1.0;
+  OAIdx := NN + 1;
+  for i := 0 to High(Sec.Parts) do
+    if Sec.Parts[i].Kind = pkOpAmp then
+    begin
+      a1 := Sec.Parts[i].N1; a2 := Sec.Parts[i].N2; a3 := Sec.Parts[i].N3;
+      if a3 > 0 then A[a3 - 1][OAIdx] := A[a3 - 1][OAIdx] - 1.0;
+      if a3 > 0 then A[OAIdx][a3 - 1] := A[OAIdx][a3 - 1] + 1.0;
+      if a1 > 0 then A[OAIdx][a1 - 1] := A[OAIdx][a1 - 1] - OAG;
+      if a2 > 0 then A[OAIdx][a2 - 1] := A[OAIdx][a2 - 1] + OAG;
+      Inc(OAIdx);
+    end;
+end;
+
+function CopyCMatrix(const A: TCMatrix; N: Integer; Transpose: Boolean): TCMatrix;
+var
+  i, j: Integer;
+begin
+  Result := nil;
+  SetLength(Result, N);
+  for i := 0 to N - 1 do
+  begin
+    SetLength(Result[i], N);
+    for j := 0 to N - 1 do
+      if Transpose then Result[i][j] := A[j][i] else Result[i][j] := A[i][j];
+  end;
+end;
+
+type
+  { Én støjkilde: komponent + type + overføringsindeks }
+  TNoiseSrc = record
+    Sec, Part: Integer;
+    Kind: Integer;     { 0 = R (strøm 4kT/R), 1 = e_n, 2 = i_n+, 3 = i_n- }
+    Ref, KindName: string;
+    PSD: TDoubleDynArray; { på integrationsgitteret [V²/Hz] ved udgangen }
+  end;
+
+{ Evaluerer i én frekvens: knudeforstærkninger (forward) og udgangsstøj pr.
+  kilde (adjungeret system, A^T y = e_out). Op-amp-modellen har altid
+  endelig GBW og A_OL (fysisk op-amp). }
+procedure RobustEvalAt(const D: TFilterDesign; const F: Double;
+  const NodeSec, NodeNum: array of Integer; out Gains: TDoubleDynArray;
+  const Srcs: array of TNoiseSrc; out PSD: TDoubleDynArray);
+var
+  NS, k, i, n, NN, ni, si, ri, OAk: Integer;
+  SV, OAG: Complex;
+  A, M: TCMatrix;
+  X, Y: array of TCVector;
+  H: array of Complex;
+  Up, Dn: array of Complex;
+  B: TCVector;
+  V: TDoubleDynArray;
+  TK, En2, In2, RVal, G2: Double;
+  T: Complex;
+begin
+  NS := Length(D.Sections);
+  SV := cinit(0, TwoPi * F);
+  OAG := OpAmpGainAt(SV, D.Spec.GBW, D.Spec.AolDB, True);
+  X := nil; Y := nil; H := nil; Up := nil; Dn := nil;
+  SetLength(X, NS); SetLength(Y, NS); SetLength(H, NS);
+  SetLength(Up, NS); SetLength(Dn, NS);
+  for k := 0 to NS - 1 do
+  begin
+    V := SectionPartValues(D.Sections[k], False);
+    StampSectionMNA(D.Sections[k], V, SV, OAG, A, n);
+    NN := D.Sections[k].NodeCount - 1;
+    { forward: V_in = 1 }
+    M := CopyCMatrix(A, n, False);
+    B := nil;
+    SetLength(B, n);
+    for i := 0 to n - 1 do B[i] := 0.0;
+    B[NN] := 1.0;
+    if not SolveComplex(M, B, n) then for i := 0 to n - 1 do B[i] := 0.0;
+    X[k] := B;
+    H[k] := B[1];
+    { adjungeret: A^T y = e_out (udgang = node 2 -> indeks 1) }
+    M := CopyCMatrix(A, n, True);
+    B := nil;
+    SetLength(B, n);
+    for i := 0 to n - 1 do B[i] := 0.0;
+    B[1] := 1.0;
+    if not SolveComplex(M, B, n) then for i := 0 to n - 1 do B[i] := 0.0;
+    Y[k] := B;
+  end;
+  T := 1.0;
+  for k := 0 to NS - 1 do
+  begin
+    Up[k] := T;
+    T := T * H[k];
+  end;
+  T := 1.0;
+  for k := NS - 1 downto 0 do
+  begin
+    Dn[k] := T;
+    T := T * H[k];
+  end;
+
+  { støj }
+  TK := D.Spec.TempC + 273.15;
+  En2 := Sqr(D.Spec.EnV) * (1 + D.Spec.FcEn / F);
+  In2 := Sqr(D.Spec.InA) * (1 + D.Spec.FcIn / F);
+  PSD := nil;
+  SetLength(PSD, Length(Srcs));
+  for si := 0 to High(Srcs) do
+  begin
+    k := Srcs[si].Sec;
+    i := Srcs[si].Part;
+    NN := D.Sections[k].NodeCount - 1;
+    case Srcs[si].Kind of
+      0:
+        begin
+          RVal := D.Sections[k].Parts[i].Value;
+          T := 0.0;
+          if D.Sections[k].Parts[i].N1 > 0 then T := T + Y[k][D.Sections[k].Parts[i].N1 - 1];
+          if D.Sections[k].Parts[i].N2 > 0 then T := T - Y[k][D.Sections[k].Parts[i].N2 - 1];
+          G2 := Sqr(cmod(T * Dn[k]));
+          PSD[si] := G2 * 4 * BoltzmannK * TK / RVal;
+        end;
+      1:
+        begin
+          { op-amp nr. OAk i trinnet -> række NN+1+OAk }
+          OAk := 0;
+          for ri := 0 to i - 1 do
+            if D.Sections[k].Parts[ri].Kind = pkOpAmp then Inc(OAk);
+          T := Y[k][NN + 1 + OAk] * OAG * Dn[k];
+          PSD[si] := Sqr(cmod(T)) * En2;
+        end;
+      2, 3:
+        begin
+          if Srcs[si].Kind = 2 then n := D.Sections[k].Parts[i].N1
+          else n := D.Sections[k].Parts[i].N2;
+          if n > 0 then
+            PSD[si] := Sqr(cmod(Y[k][n - 1] * Dn[k])) * In2
+          else
+            PSD[si] := 0;
+        end;
+    end;
+  end;
+
+  Gains := nil;
+  SetLength(Gains, Length(NodeNum));
+  for ni := 0 to High(NodeNum) do
+  begin
+    k := NodeSec[ni];
+    n := NodeNum[ni];
+    if n > 0 then Gains[ni] := cmod(Up[k] * X[k][n - 1]) else Gains[ni] := 0;
+  end;
+end;
+
+function AnalyzeFilterRobust(const D: TFilterDesign): TFilterRobust;
+var
+  S: TFilterSpec;
+  Msg: string;
+  Srcs: array of TNoiseSrc;
+  NodeNo, NodeSecs, NoInt: array of Integer;
+  k, i, j, ns, nn, best: Integer;
+  VN, Aout, Acm, G, F, PT, PR, PE, PI, dF, Sum, CDecCalc, CInCalc: Double;
+  FG, PSD: TDoubleDynArray;
+  Tot: array of Double;
+  Ref: string;
+  Tmp: TFRContrib;
+
+  procedure AddSrc(Sec, Part, Kind: Integer; const R, KN: string);
+  begin
+    SetLength(Srcs, Length(Srcs) + 1);
+    Srcs[High(Srcs)].Sec := Sec;
+    Srcs[High(Srcs)].Part := Part;
+    Srcs[High(Srcs)].Kind := Kind;
+    Srcs[High(Srcs)].Ref := R;
+    Srcs[High(Srcs)].KindName := KN;
+  end;
+
+  procedure AddNode(Sec, NodeNum: Integer; const R, W: string; CM: Boolean);
+  begin
+    SetLength(Result.Nodes, Length(Result.Nodes) + 1);
+    Result.Nodes[High(Result.Nodes)].Sec := Sec;
+    Result.Nodes[High(Result.Nodes)].Ref := R;
+    Result.Nodes[High(Result.Nodes)].What := W;
+    Result.Nodes[High(Result.Nodes)].IsCM := CM;
+    Result.Nodes[High(Result.Nodes)].MaxGain := 0;
+    Result.Nodes[High(Result.Nodes)].FMax := 0;
+    SetLength(NodeNo, Length(NodeNo) + 1);
+    NodeNo[High(NodeNo)] := NodeNum;
+  end;
+
+  procedure Warn(const W: string);
+  begin
+    SetLength(Result.Warnings, Length(Result.Warnings) + 1);
+    Result.Warnings[High(Result.Warnings)] := W;
+  end;
+
+  procedure EvalNodes(const Fr: Double; out Gains: TDoubleDynArray);
+  var
+    q: Integer;
+    Dummy: TDoubleDynArray;
+    NoSrc: array of TNoiseSrc;
+  begin
+    SetLength(NodeSecs, Length(Result.Nodes));
+    for q := 0 to High(Result.Nodes) do NodeSecs[q] := Result.Nodes[q].Sec;
+    NoSrc := nil;
+    RobustEvalAt(D, Fr, NodeSecs, NodeNo, Gains, NoSrc, Dummy);
+  end;
+
+var
+  Gains: TDoubleDynArray;
+begin
+  Result := Default(TFilterRobust);
+  Result.Valid := False;
+  Result.LimitIdx := -1;
+  S := D.Spec;
+  if not D.Valid then
+  begin
+    Result.Msg := 'Intet gyldigt design';
+    Exit;
+  end;
+  if not ValidateRobustSpec(S, Msg) then
+  begin
+    Result.Msg := Msg;
+    Exit;
+  end;
+  if S.SupplyMode = smSingle then VN := 0 else VN := S.VNeg;
+  Result.VRef := FilterVRef(S);
+  Result.OutLo := VN + S.OutHeadLo;
+  Result.OutHi := S.VPos - S.OutHeadHi;
+  Result.CMLo := VN + S.CMHeadLo;
+  Result.CMHi := S.VPos - S.CMHeadHi;
+  Aout := Min(Result.OutHi - Result.VRef, Result.VRef - Result.OutLo);
+  Acm := Min(Result.CMHi - Result.VRef, Result.VRef - Result.CMLo);
+  Result.GRef := Power(10, S.GainDB / 20);
+
+  { noder og støjkilder }
+  Srcs := nil;
+  NodeNo := nil;
+  NodeSecs := nil;
+  for k := 0 to High(D.Sections) do
+    for i := 0 to High(D.Sections[k].Parts) do
+    begin
+      Ref := GlobalRef(D, k, i);
+      case D.Sections[k].Parts[i].Kind of
+        pkR:
+          if D.Sections[k].Parts[i].Value > 0 then AddSrc(k, i, 0, Ref, 'termisk 4kTR');
+        pkOpAmp:
+          begin
+            AddNode(k, D.Sections[k].Parts[i].N3, Ref, 'udgang', False);
+            if D.Sections[k].Parts[i].N1 > 0 then
+              AddNode(k, D.Sections[k].Parts[i].N1, Ref, '+indgang (CM)', True);
+            AddSrc(k, i, 1, Ref, 'e_n');
+            if D.Sections[k].Parts[i].N1 > 0 then AddSrc(k, i, 2, Ref, 'i_n+');
+            if D.Sections[k].Parts[i].N2 > 0 then AddSrc(k, i, 3, Ref, 'i_n-');
+          end;
+      end;
+    end;
+
+  { --- sving: maks. knudeforstærkning over plotgitteret --- }
+  for j := 0 to High(D.Freq) do
+  begin
+    EvalNodes(D.Freq[j], Gains);
+    for i := 0 to High(Result.Nodes) do
+      if Gains[i] > Result.Nodes[i].MaxGain then
+      begin
+        Result.Nodes[i].MaxGain := Gains[i];
+        Result.Nodes[i].FMax := D.Freq[j];
+      end;
+  end;
+  { forfin maksimum mellem nabopunkterne (høj-Q toppe ligger mellem gitterpunkter) }
+  for i := 0 to High(Result.Nodes) do
+  begin
+    j := 0;
+    while (j < High(D.Freq)) and (D.Freq[j] < Result.Nodes[i].FMax) do Inc(j);
+    F := D.Freq[Max(0, j - 1)];
+    G := D.Freq[Min(High(D.Freq), j + 1)];
+    for k := 0 to 60 do
+    begin
+      EvalNodes(F * Power(G / F, k / 60), Gains);
+      if Gains[i] > Result.Nodes[i].MaxGain then
+      begin
+        Result.Nodes[i].MaxGain := Gains[i];
+        Result.Nodes[i].FMax := F * Power(G / F, k / 60);
+      end;
+    end;
+  end;
+  EvalNodes(1e-6, Gains);
+  Result.InputDCCoupled := False;
+  for i := 0 to High(Result.Nodes) do
+  begin
+    Result.Nodes[i].DCGain := Gains[i];
+    if (not Result.Nodes[i].IsCM) and (Gains[i] > 1e-3) then Result.InputDCCoupled := True;
+  end;
+  Result.MaxInVpk := Infinity;
+  for i := 0 to High(Result.Nodes) do
+  begin
+    if Result.Nodes[i].IsCM then G := Acm else G := Aout;
+    if Result.Nodes[i].MaxGain > 1e-12 then
+      Result.Nodes[i].LimitVpk := G / Result.Nodes[i].MaxGain
+    else
+      Result.Nodes[i].LimitVpk := Infinity;
+    if Result.Nodes[i].LimitVpk < Result.MaxInVpk then
+    begin
+      Result.MaxInVpk := Result.Nodes[i].LimitVpk;
+      Result.LimitIdx := i;
+    end;
+  end;
+  if Acm <= 0 then
+  begin
+    Result.MaxInVpk := 0;
+    Warn(Format('V_ref = %s V ligger uden for indgangens CM-område (%s ... %s V). ' +
+      'Vælg en rail-to-rail-indgang eller flyt V_ref.',
+      [FloatToFixDot(Result.VRef, 3), FloatToFixDot(Result.CMLo, 3), FloatToFixDot(Result.CMHi, 3)]));
+  end;
+  Result.MaxOutVpk := Result.MaxInVpk * Result.GRef;
+
+  { --- støj: integrationsgitter og plotgitter --- }
+  if S.NoiseAuto then
+  begin
+    Result.F1 := S.FStart;
+    Result.F2 := S.FStop;
+  end
+  else
+  begin
+    Result.F1 := S.NoiseF1;
+    Result.F2 := S.NoiseF2;
+  end;
+  FG := LogSpace(Result.F1, Result.F2, 600);
+  ns := Length(Srcs);
+  Tot := nil;
+  SetLength(Tot, ns);
+  for i := 0 to ns - 1 do SetLength(Srcs[i].PSD, Length(FG));
+  NoInt := nil;
+  for j := 0 to High(FG) do
+  begin
+    RobustEvalAt(D, FG[j], NoInt, NoInt, Gains, Srcs, PSD);
+    for i := 0 to ns - 1 do Srcs[i].PSD[j] := PSD[i];
+  end;
+  Result.NoiseRmsR := 0; Result.NoiseRmsEn := 0; Result.NoiseRmsIn := 0;
+  SetLength(Result.Contribs, ns);
+  for i := 0 to ns - 1 do
+  begin
+    Sum := 0;
+    for j := 0 to High(FG) - 1 do
+    begin
+      dF := FG[j + 1] - FG[j];
+      Sum := Sum + dF * (Srcs[i].PSD[j] + Srcs[i].PSD[j + 1]) / 2;
+    end;
+    Tot[i] := Sum;
+    Result.Contribs[i].Ref := Srcs[i].Ref;
+    Result.Contribs[i].Kind := Srcs[i].KindName;
+    Result.Contribs[i].Rms := Sqrt(Sum);
+    case Srcs[i].Kind of
+      0: Result.NoiseRmsR := Result.NoiseRmsR + Sum;
+      1: Result.NoiseRmsEn := Result.NoiseRmsEn + Sum;
+    else
+      Result.NoiseRmsIn := Result.NoiseRmsIn + Sum;
+    end;
+  end;
+  Result.NoiseRms := Sqrt(Result.NoiseRmsR + Result.NoiseRmsEn + Result.NoiseRmsIn);
+  Result.NoiseRmsR := Sqrt(Result.NoiseRmsR);
+  Result.NoiseRmsEn := Sqrt(Result.NoiseRmsEn);
+  Result.NoiseRmsIn := Sqrt(Result.NoiseRmsIn);
+  { sortér bidrag faldende }
+  for i := 1 to High(Result.Contribs) do
+  begin
+    Tmp := Result.Contribs[i];
+    j := i - 1;
+    while (j >= 0) and (Result.Contribs[j].Rms < Tmp.Rms) do
+    begin
+      Result.Contribs[j + 1] := Result.Contribs[j];
+      Dec(j);
+    end;
+    Result.Contribs[j + 1] := Tmp;
+  end;
+
+  { spektraltæthed til plot over plotgitteret }
+  nn := Length(D.Freq);
+  SetLength(Result.PSDFreq, nn);
+  SetLength(Result.PSDTot, nn);
+  SetLength(Result.PSDR, nn);
+  SetLength(Result.PSDEn, nn);
+  SetLength(Result.PSDIn, nn);
+  for j := 0 to nn - 1 do
+  begin
+    F := D.Freq[j];
+    RobustEvalAt(D, F, NoInt, NoInt, Gains, Srcs, PSD);
+    PR := 0; PE := 0; PI := 0;
+    for i := 0 to ns - 1 do
+      case Srcs[i].Kind of
+        0: PR := PR + PSD[i];
+        1: PE := PE + PSD[i];
+      else
+        PI := PI + PSD[i];
+      end;
+    PT := PR + PE + PI;
+    Result.PSDFreq[j] := F;
+    Result.PSDTot[j] := Sqrt(PT);
+    Result.PSDR[j] := Sqrt(PR);
+    Result.PSDEn[j] := Sqrt(PE);
+    Result.PSDIn[j] := Sqrt(PI);
+  end;
+
+  Result.SigOutVpk := S.SignalVpk * Result.GRef;
+  if Result.NoiseRms > 0 then
+  begin
+    Result.SNRdB := 20 * Log10((Result.SigOutVpk / Sqrt(2)) / Result.NoiseRms);
+    if Result.MaxOutVpk > 0 then
+      Result.DRdB := 20 * Log10((Result.MaxOutVpk / Sqrt(2)) / Result.NoiseRms)
+    else
+      Result.DRdB := NaN;
+  end
+  else
+  begin
+    Result.SNRdB := NaN;
+    Result.DRdB := NaN;
+  end;
+
+  { --- bias ved enkelt forsyning --- }
+  if S.SupplyMode = smSingle then
+  begin
+    CDecCalc := 1 / (TwoPi * (S.RBias / 2) * (S.FLow / 10));
+    CInCalc := 1 / (TwoPi * S.RBias * (S.FLow / 10));
+    Result.CDec := CDecCalc;
+    Result.CIn := CInCalc;
+    Result.CDecE := ENextUp(CDecCalc, esE6);
+    Result.CInE := ENextUp(CInCalc, esE6);
+  end;
+
+  { --- advarsler --- }
+  if (Result.LimitIdx >= 0) and (S.SignalVpk > Result.MaxInVpk) then
+    Warn(Format('Signalamplituden %s Vpk klipper: maks. %s Vpk (begrænset af %s %s i trin %d).',
+      [FloatToStrDot(S.SignalVpk, 3), FloatToStrDot(Result.MaxInVpk, 3),
+       Result.Nodes[Result.LimitIdx].Ref, Result.Nodes[Result.LimitIdx].What,
+       Result.Nodes[Result.LimitIdx].Sec + 1]));
+  best := -1;
+  for i := 0 to High(Result.Nodes) do
+    if (not Result.Nodes[i].IsCM) and (Result.Nodes[i].MaxGain > Result.GRef * 1.41) then
+      if (best < 0) or (Result.Nodes[i].MaxGain > Result.Nodes[best].MaxGain) then best := i;
+  if best >= 0 then
+    Warn(Format('%s (trin %d) har en intern top på %s dB over pasbåndsgain ved %s. ' +
+      'Den begrænser svinget – Q-sortering eller lavere trin-gain hjælper.',
+      [Result.Nodes[best].Ref, Result.Nodes[best].Sec + 1,
+       FloatToFixDot(20 * Log10(Result.Nodes[best].MaxGain / Result.GRef), 1),
+       FormatEng(Result.Nodes[best].FMax, 'Hz', 3)]));
+  if (S.SupplyMode = smSingle) and Result.InputDCCoupled then
+    Warn('Filteret er DC-koblet fra indgangen: indgangens DC-niveau skal være V_ref, ' +
+      'ellers AC-kobles med C_in og bias-R til V_ref.');
+  if S.SupplyMode = smSingle then
+    Warn('V_ref skal være en lavimpedant AC-stel: brug en spændingsfølger efter deleren, ' +
+      'da alle "GND"-forbundne R og C i filteret returnerer signalstrøm til V_ref.');
+  Result.Valid := True;
+end;
+
+function FilterRobustText(const D: TFilterDesign; const R: TFilterRobust): string;
+var
+  SL: TStringList;
+  i: Integer;
+  S: TFilterSpec;
+begin
+  S := D.Spec;
+  SL := TStringList.Create;
+  try
+    SL.Add('FORSYNING, UDGANGSSVING OG STØJ');
+    SL.Add('===============================');
+    if not R.Valid then
+    begin
+      SL.Add('Ingen analyse: ' + R.Msg);
+      Exit(SL.Text);
+    end;
+    SL.Add('Forsyning: ' + SupplyModeNames[S.SupplyMode] + Format(', V+ = %s V',
+      [FloatToStrDot(S.VPos, 4)]));
+    if S.SupplyMode = smDual then SL.Add('           V- = ' + FloatToStrDot(S.VNeg, 4) + ' V');
+    SL.Add(Format('V_ref = %s V, udgangssving %s ... %s V, indgangs-CM %s ... %s V',
+      [FloatToFixDot(R.VRef, 3), FloatToFixDot(R.OutLo, 3), FloatToFixDot(R.OutHi, 3),
+       FloatToFixDot(R.CMLo, 3), FloatToFixDot(R.CMHi, 3)]));
+    SL.Add(Format('Maks. indgangsamplitude uden klipning: %s Vpk  (udgang %s Vpk i pasbåndet)',
+      [FloatToStrDot(R.MaxInVpk, 4), FloatToStrDot(R.MaxOutVpk, 4)]));
+    SL.Add('');
+    SL.Add('Op-amp-noder (forstærkning fra filterets indgang, plotområdet):');
+    for i := 0 to High(R.Nodes) do
+      SL.Add(Format('  Trin %d %-5s %-14s maks %8s dB ved %-10s DC %8s  -> maks. ind %s Vpk',
+        [R.Nodes[i].Sec + 1, R.Nodes[i].Ref, R.Nodes[i].What,
+         FloatToFixDot(20 * Log10(Max(R.Nodes[i].MaxGain, 1e-12)), 2),
+         FormatEng(R.Nodes[i].FMax, 'Hz', 3), FloatToStrDot(R.Nodes[i].DCGain, 4),
+         FloatToStrDot(R.Nodes[i].LimitVpk, 4)]));
+    SL.Add('');
+    SL.Add(Format('Udgangsstøj %s ... %s (T = %s °C, e_n = %s, i_n = %s):',
+      [FormatEng(R.F1, 'Hz', 3), FormatEng(R.F2, 'Hz', 3), FloatToStrDot(S.TempC, 4),
+       FormatEng(S.EnV, 'V/rtHz', 3), FormatEng(S.InA, 'A/rtHz', 3)]));
+    SL.Add('  I alt          ' + FormatEng(R.NoiseRms, 'Vrms', 4));
+    SL.Add('  Modstande      ' + FormatEng(R.NoiseRmsR, 'Vrms', 4));
+    SL.Add('  Op-amp e_n     ' + FormatEng(R.NoiseRmsEn, 'Vrms', 4));
+    SL.Add('  Op-amp i_n     ' + FormatEng(R.NoiseRmsIn, 'Vrms', 4));
+    SL.Add(Format('  SNR ved %s Vpk ind: %s dB.  Dynamisk område: %s dB',
+      [FloatToStrDot(S.SignalVpk, 3), FloatToFixDot(R.SNRdB, 1), FloatToFixDot(R.DRdB, 1)]));
+    SL.Add('  Største bidrag:');
+    for i := 0 to Min(7, High(R.Contribs)) do
+      SL.Add(Format('    %-6s %-13s %s', [R.Contribs[i].Ref, R.Contribs[i].Kind,
+        FormatEng(R.Contribs[i].Rms, 'Vrms', 3)]));
+    if S.SupplyMode = smSingle then
+    begin
+      SL.Add('');
+      SL.Add(Format('Bias: deler 2 x %s til V_ref, afkobling %s (beregnet %s), ' +
+        'C_in %s (beregnet %s) med %s til V_ref.',
+        [FormatEng(S.RBias, 'Ohm', 3), FormatEng(R.CDecE, 'F', 3), FormatEng(R.CDec, 'F', 3),
+         FormatEng(R.CInE, 'F', 3), FormatEng(R.CIn, 'F', 3), FormatEng(S.RBias, 'Ohm', 3)]));
+    end;
+    if Length(R.Warnings) > 0 then
+    begin
+      SL.Add('');
+      for i := 0 to High(R.Warnings) do SL.Add('! ' + R.Warnings[i]);
+    end;
+    Result := SL.Text;
+  finally
+    SL.Free;
+  end;
 end;
 
 end.

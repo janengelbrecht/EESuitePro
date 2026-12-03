@@ -21,7 +21,7 @@ uses
   Classes, SysUtils, Math, Controls, StdCtrls, ExtCtrls, ComCtrls, Graphics,
   Forms, Grids, Spin, fpjson,
   TAGraph, TASeries, TATypes, TASources, TAChartUtils,
-  uCore_UnitParser, uCore_ESeries, uCore_Export, uUI_ModuleBase,
+  uCore_UnitParser, uCore_ESeries, uCore_Export, uCore_WorstCase, uUI_ModuleBase,
   uEngine_Mod11_Battery;
 
 type
@@ -58,7 +58,7 @@ type
     { ladning }
     cbCChg, cbCMeth, cbCSer: TComboBox;
     edCK, edCI, edCVin, edCVbat, edCRth, edCTa, edCR25, edCBeta, edCVst, edCVsp, edCVref, edCVoh,
-      edCIh, edCR1, edCRtol, edCVtol: TEngEdit;
+      edCIh, edCR1, edCRtol, edCVtol, edCItol: TEngEdit;
     edCT, edCKj: array[0..3] of TEngEdit;
     gridC: TStringGrid;
     chC, chCU: TChart;
@@ -103,6 +103,7 @@ type
     procedure SaveState(Obj: TJSONObject); override;
     procedure LoadState(Obj: TJSONObject); override;
     procedure ResetToDefaults; override;
+    procedure SetGlobalWorstCase(const S: TWCSettings); override;
     procedure BuildSpice(N: TSpiceNetlist); override;
     procedure BuildBOM(var L: TBOMList); override;
     procedure BuildCHeader(H: TCHeaderWriter); override;
@@ -267,7 +268,7 @@ begin
   BuildProfileTab(T[0]);
   BuildPulseTab(T[1]);
   BuildChargeTab(T[2]);
-  MakePlain([edPTemp, edPSelf, edPRes, edPEff, edUTol, edCTa, edCBeta, edCRtol, edCVtol,
+  MakePlain([edPTemp, edPSelf, edPRes, edPEff, edUTol, edCTa, edCBeta, edCRtol, edCVtol, edCItol,
     edCT[0], edCT[1], edCT[2], edCT[3], edCKj[0], edCKj[1], edCKj[2], edCKj[3]]);
   FPages.ActivePageIndex := 0;
   FUpdating := False;
@@ -635,10 +636,13 @@ begin
   edCIh := MakeEngEdit(G, 'Hysterese-strøm I_hys', 'A', D.IHyst, @InputChanged);
   edCRtol := MakeEngEdit(G, 'Modstandstolerance', '%', D.RTolPct, @InputChanged);
   edCVtol := MakeEngEdit(G, 'V_ref-tolerance', '%', D.VRefTolPct, @InputChanged);
+  edCItol := MakeEngEdit(G, 'I_hys-tolerance', '%', D.IHystTolPct, @InputChanged);
   cbCSer := MakeCombo(G, 'E-serie (alle R)', ESeriesItems(False), Ord(D.RSeries), @InputChanged);
   Reg('c_meth', cbCMeth); Reg('c_vst', edCVst); Reg('c_vsp', edCVsp); Reg('c_vref', edCVref);
   Reg('c_voh', edCVoh); Reg('c_r1', edCR1); Reg('c_ih', edCIh); Reg('c_rtol', edCRtol);
-  Reg('c_vtol', edCVtol); Reg('c_ser', cbCSer);
+  Reg('c_vtol', edCVtol); Reg('c_itol', edCItol); Reg('c_ser', cbCSer);
+  MakeInfoLabel(G, 'Worst-case: tolerancerne her + fælles TK for R og V_ref over ' +
+    'omgivelsestemperaturen (værktøjslinjen "Worst-case...").');
   MakeButton(SB, 'Nulstil modul', @ResetClick);
 
   Right := RightPanel(Tab);
@@ -680,6 +684,7 @@ begin
   edCVoh.Enabled := Comp;
   edCR1.Enabled := Comp;
   edCIh.Enabled := not Comp;
+  edCItol.Enabled := not Comp;
   edCK.Enabled := cbCChg.ItemIndex = Ord(ckCustom);
   Sw := cbPReg.ItemIndex = Ord(rkSwitch);
   edPEff.Enabled := Sw;
@@ -910,6 +915,8 @@ begin
   I.VStart := edCVst.Value; I.VStop := edCVsp.Value; I.VRef := edCVref.Value;
   I.VOH := edCVoh.Value; I.IHyst := edCIh.Value; I.R1Target := edCR1.Value;
   I.RTolPct := edCRtol.Value; I.VRefTolPct := edCVtol.Value;
+  I.IHystTolPct := edCItol.Value;
+  I.WC := FGlobalWC;
   FCIn := I;
   R := AnalyzeCharge(I);
   FC := R;
@@ -964,9 +971,12 @@ begin
         '  (beregnet ' + Eng(R.R1Ideal, 'Ω') + ' / ' + Eng(R.R2Ideal, 'Ω') + ')']);
     GridRow(gridC, ['V_start / V_stop (nominelt)', Eng(R.VStartAct, 'V') + ' / ' +
       Eng(R.VStopAct, 'V') + '  (hysterese ' + Eng(R.VStartAct - R.VStopAct, 'V') + ')']);
-    GridRow(gridC, ['V_start worst case', Eng(R.VStartMin, 'V') + ' - ' + Eng(R.VStartMax, 'V')]);
-    GridRow(gridC, ['V_stop worst case', Eng(R.VStopMin, 'V') + ' - ' + Eng(R.VStopMax, 'V') +
-      OkTxt(R.VStopMax < R.VStartMin, '  OK (ingen overlap)', '  OVERLAPPER V_START')]);
+    GridRow(gridC, ['V_start worst case (tol + TK)', Eng(R.VStartMin, 'V') + ' - ' +
+      Eng(R.VStartMax, 'V') + '  (' + WCSpreadPct(R.UVWStart) + ')  · ' +
+      WCDominantText(R.UVVars, R.UVWStart)]);
+    GridRow(gridC, ['V_stop worst case (tol + TK)', Eng(R.VStopMin, 'V') + ' - ' +
+      Eng(R.VStopMax, 'V') + OkTxt(R.VStopMax < R.VStartMin, '  OK (ingen overlap)',
+      '  OVERLAPPER V_START') + '  · ' + WCDominantText(R.UVVars, R.UVWStop)]);
     GridRow(gridC, ['Delerstrøm ved V_start', Eng(R.IDiv, 'A')]);
     Vs := R.VStartAct;
     Vp := R.VStopAct;
@@ -1290,12 +1300,26 @@ begin
     cbCMeth.ItemIndex := Ord(C.Method); edCVst.SetValue(C.VStart); edCVsp.SetValue(C.VStop);
     edCVref.SetValue(C.VRef); edCVoh.SetValue(C.VOH); edCIh.SetValue(C.IHyst);
     edCR1.SetValue(C.R1Target); edCRtol.SetValue(C.RTolPct); edCVtol.SetValue(C.VRefTolPct);
+    edCItol.SetValue(C.IHystTolPct);
     cbCSer.ItemIndex := Ser(C.RSeries);
   finally
     FUpdating := False;
   end;
   UpdateVisibility;
   Recalculate;
+end;
+
+procedure TMod11Frame.SetGlobalWorstCase(const S: TWCSettings);
+var
+  WCChanged: Boolean;
+begin
+  WCChanged := not CompareMem(@S, @FGlobalWC, SizeOf(TWCSettings));
+  inherited SetGlobalWorstCase(S);
+  if WCChanged and (FTimer <> nil) then
+  begin
+    FTimer.Enabled := False;
+    FTimer.Enabled := True;
+  end;
 end;
 
 end.

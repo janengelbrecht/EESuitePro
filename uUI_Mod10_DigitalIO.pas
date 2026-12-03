@@ -20,7 +20,7 @@ uses
   Classes, SysUtils, Math, Controls, StdCtrls, ExtCtrls, ComCtrls, Graphics,
   Forms, Grids, Spin, fpjson,
   TAGraph, TASeries, TATypes, TASources,
-  uCore_UnitParser, uCore_ESeries, uCore_Export, uUI_ModuleBase,
+  uCore_UnitParser, uCore_ESeries, uCore_Export, uCore_WorstCase, uUI_ModuleBase,
   uEngine_Mod10_DigitalIO;
 
 type
@@ -110,6 +110,7 @@ type
     procedure SaveState(Obj: TJSONObject); override;
     procedure LoadState(Obj: TJSONObject); override;
     procedure ResetToDefaults; override;
+    procedure SetGlobalWorstCase(const S: TWCSettings); override;
     procedure BuildSpice(N: TSpiceNetlist); override;
     procedure BuildBOM(var L: TBOMList); override;
     procedure BuildCHeader(H: TCHeaderWriter); override;
@@ -415,7 +416,7 @@ begin
   MakeButton(SB, 'Nulstil modul', @ResetClick);
 
   Right := RightPanel(Tab);
-  gridI := MakeResGrid(Right, Px(270));
+  gridI := MakeResGrid(Right, Px(310));
   chI := TopChart(Right, gridI, 'Tilladt R_p-vindue vs. buskapacitet', 'C_b', 'R_p', True,
     Px(280));
   SetLogXLabels(chI, 'F', False);
@@ -761,6 +762,8 @@ var
   k, N: Integer;
   Lo, Hi, Tau, TEnd, Fac, t: Double;
   U: string;
+  WV: TWCVarArray;
+  WT, WI: TWCResult;
 begin
   GridClear(gridI);
   sISm.Clear; sIFm.Clear; sIFmp.Clear; sIMin.Clear; sINow.Clear; sIV.Clear; sIHi.Clear;
@@ -794,6 +797,14 @@ begin
   GridRow(gridI, ['Maks. C_b for valgt R_p', Eng(R.CMaxForRp, 'F')]);
   GridRow(gridI, ['C_b / grænse for tilstanden', Eng(I.CBus, 'F') + ' / ' + Eng(R.CMax, 'F') +
     OkTxt(R.CapOK, '  OK', '  OVERSKREDET')]);
+  { fælles worst-case: V_DD, R_p (tol + TK) og C_b (kondensator-tolerancen som usikkerhed) }
+  I2CWorstCase(I, R, FGlobalWC, WV, WT, WI);
+  if WT.OK then
+    GridRow(gridI, ['Worst-case t_r (min … max)', WCMinMaxText(WT, 's') +
+      OkTxt(WT.Max <= R.TRise, '  OK', '  OVER t_r,max') + '  · ' + WCDominantText(WV, WT)]);
+  if WI.OK then
+    GridRow(gridI, ['Worst-case strøm i lav (min … max)', WCMinMaxText(WI, 'A') +
+      OkTxt(WI.Max <= R.IOL, '  OK', '  OVER I_OL') + '  · ' + WCDominantText(WV, WI)]);
   SetSeriesData(sISm, R.CSweep, R.RMaxSm);
   SetSeriesData(sIFm, R.CSweep, R.RMaxFm);
   SetSeriesData(sIFmp, R.CSweep, R.RMaxFmp);
@@ -1425,6 +1436,19 @@ begin
   end;
   UpdateVisibility;
   Recalculate;
+end;
+
+procedure TMod10Frame.SetGlobalWorstCase(const S: TWCSettings);
+var
+  WCChanged: Boolean;
+begin
+  WCChanged := not CompareMem(@S, @FGlobalWC, SizeOf(TWCSettings));
+  inherited SetGlobalWorstCase(S);
+  if WCChanged and (FTimer <> nil) then
+  begin
+    FTimer.Enabled := False;
+    FTimer.Enabled := True;
+  end;
 end;
 
 end.

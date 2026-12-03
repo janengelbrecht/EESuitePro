@@ -20,7 +20,7 @@ uses
   Classes, SysUtils, Math, Types, Controls, StdCtrls, ExtCtrls, ComCtrls, Graphics,
   Forms, Grids, Spin, fpjson,
   TAGraph, TASeries, TATypes, TACustomSource, TASources,
-  uCore_UnitParser, uCore_ESeries, uCore_Export, uUI_ModuleBase,
+  uCore_UnitParser, uCore_ESeries, uCore_Export, uCore_WorstCase, uUI_ModuleBase,
   uEngine_Mod8_Sensors;
 
 type
@@ -46,13 +46,14 @@ type
     { NTC }
     cbNModel: TComboBox;
     edNR0, edNT0, edNBeta, edNA, edNB, edNC, edNT1, edNR1, edNT2, edNR2, edNT3, edNR3,
-      edNTMin, edNTMax, edNTE, edNRE, edNVref, edNRSer, edNDelta, edNParT0, edNParOwn: TEngEdit;
+      edNTMin, edNTMax, edNTE, edNRE, edNVref, edNRSer, edNDelta, edNParT0, edNParOwn,
+      edNTol, edNBTol: TEngEdit;
     chkNPar: TCheckBox;
     cbNParSrc: TComboBox;
     spNBits, spNLUT: TSpinEdit;
     gridN: TStringGrid;
     chN, chNLin: TChart;
-    sNR, sNRBeta, sNNow, sNLin: TLineSeries;
+    sNR, sNRBeta, sNNow, sNLin, sNWLo, sNWHi: TLineSeries;
     srcNY, srcSY: TListChartSource;
     FNIn: TNTCInput;
     FN: TNTCResult;
@@ -122,6 +123,7 @@ type
     procedure SaveState(Obj: TJSONObject); override;
     procedure LoadState(Obj: TJSONObject); override;
     procedure ResetToDefaults; override;
+    procedure SetGlobalWorstCase(const S: TWCSettings); override;
     procedure BuildSpice(N: TSpiceNetlist); override;
     procedure BuildBOM(var L: TBOMList); override;
     procedure BuildCHeader(H: TCHeaderWriter); override;
@@ -470,6 +472,15 @@ begin
   Reg('n_model', cbNModel); Reg('n_r0', edNR0); Reg('n_t0', edNT0); Reg('n_beta', edNBeta);
   Reg('n_a', edNA); Reg('n_b', edNB); Reg('n_c', edNC); Reg('n_t1', edNT1); Reg('n_r1', edNR1);
   Reg('n_t2', edNT2); Reg('n_r2', edNR2); Reg('n_t3', edNT3); Reg('n_r3', edNR3);
+  edNTol := MakeEngEdit(G, 'R-tolerance (ved T0)', '%', D.NTCTolPct, @InputChanged);
+  edNBTol := MakeEngEdit(G, 'β-tolerance', '%', D.BetaTolPct, @InputChanged);
+  edNTol.Plain := True;
+  edNBTol.Plain := True;
+  edNTol.SetValue(D.NTCTolPct);
+  edNBTol.SetValue(D.BetaTolPct);
+  MakeInfoLabel(G, 'Bruges i worst-case-målefejlen sammen med R_serie/R_par (fælles ' +
+    'R-tolerance og TK over omgivelsestemperaturen, værktøjslinjen "Worst-case...").');
+  Reg('n_tol', edNTol); Reg('n_btol', edNBTol);
   G := MakeGroup(SB, 'Område og evaluering');
   edNTMin := MakeEngEdit(G, 'T_min', '°C', D.TMinC, @InputChanged);
   edNTMax := MakeEngEdit(G, 'T_max', '°C', D.TMaxC, @InputChanged);
@@ -521,6 +532,8 @@ begin
     'fejl [°C]', False);
   FixLinX(chNLin);
   sNLin := AddLine(chNLin, 'Linearitetsfejl', clB, 2);
+  sNWHi := AddLine(chNLin, 'Worst-case målefejl (max)', clReal, 1, psDash);
+  sNWLo := AddLine(chNLin, 'Worst-case målefejl (min)', clReal, 1, psDash, False);
 end;
 
 { -------------------------------------------------------------------- RTD }
@@ -831,9 +844,10 @@ var
   R: TNTCResult;
   k: Integer;
   Lo, Hi: Double;
+  W: TNTCWorstCase;
 begin
   GridClear(gridN);
-  sNR.Clear; sNRBeta.Clear; sNNow.Clear; sNLin.Clear;
+  sNR.Clear; sNRBeta.Clear; sNNow.Clear; sNLin.Clear; sNWLo.Clear; sNWHi.Clear;
   I := DefaultNTC;
   I.Model := TNTCModel(Max(0, cbNModel.ItemIndex));
   I.R0 := edNR0.Value;
@@ -858,6 +872,8 @@ begin
   I.Delta := edNDelta.Value;
   I.ADCBits := spNBits.Value;
   I.LUTPoints := spNLUT.Value;
+  I.NTCTolPct := edNTol.Value;
+  I.BetaTolPct := edNBTol.Value;
   FNIn := I;
   R := AnalyzeNTC(I);
   FN := R;
@@ -893,6 +909,18 @@ begin
     [F2(R.SensMVperC * 1e-3 / I.VRef * Power(2, I.ADCBits), '0.0')])]);
   GridRow(gridN, ['Effekt i NTC / selvopvarmning', Eng(R.PNTC, 'W') + ' / ' +
     DegC(R.SelfHeatC, '0.0000')]);
+  { fælles worst-case: NTC-tolerance (R, β) + R_serie/R_par (tolerance + TK) }
+  W := NTCWorstCase(I, R, FGlobalWC);
+  if W.OK then
+  begin
+    GridRow(gridN, [Format('Worst-case målefejl ved %s °C', [F2(I.TEvalC, '0.0#')]),
+      DegC(W.AtEval.Min, '0.00') + ' … ' + DegC(W.AtEval.Max, '0.00') + '  (ratiometrisk ADC)']);
+    GridRow(gridN, ['Største worst-case målefejl i området', '±' + DegC(W.ErrMax, '0.00') +
+      Format('  ved %s °C', [F2(W.ErrMaxAt, '0.0')])]);
+    GridRow(gridN, ['Største bidrag (ved T_eval)', WCContribText(W.Vars, W.AtEval)]);
+  end
+  else
+    GridRow(gridN, ['Worst-case målefejl', W.Msg]);
   GridRow(gridN, ['LUT: første kode / kodeskridt', F2(R.LUTCodeMin, '0.00') + ' / ' +
     F2(R.LUTCodeStep, '0.000')]);
   for k := 0 to High(R.LUTTemp) do
@@ -923,6 +951,11 @@ begin
   if (not IsNan(R.RAtT)) and (R.RAtT > 0) and (I.TEvalC >= I.TMinC) and (I.TEvalC <= I.TMaxC) then
     sNNow.AddXY(I.TEvalC, R.RAtT);
   SetSeriesData(sNLin, R.T, R.LinErr);
+  if W.OK then
+  begin
+    SetSeriesData(sNWHi, W.T, W.ErrHi);
+    SetSeriesData(sNWLo, W.T, W.ErrLo);
+  end;
 end;
 
 procedure TMod8Frame.CalcRTD;
@@ -1387,6 +1420,7 @@ begin
     cbNParSrc.ItemIndex := Ord(N.ParSource); edNParT0.SetValue(N.ParT0C);
     edNParOwn.SetValue(N.ParOwn);
     edNDelta.SetValue(N.Delta); spNBits.Value := N.ADCBits; spNLUT.Value := N.LUTPoints;
+    edNTol.SetValue(N.NTCTolPct); edNBTol.SetValue(N.BetaTolPct);
     cbPType.ItemIndex := 0; cbPClass.ItemIndex := Ord(P.Cls); edPTE.SetValue(P.TEvalC);
     SetPrecise(edPRE, P.REval); cbPWire.ItemIndex := Ord(P.Wiring); edPRL.SetValue(P.RLead);
     edPMis.SetValue(P.LeadMismatchPct); edPI.SetValue(P.IExc); edPDelta.SetValue(P.Delta);
@@ -1407,6 +1441,19 @@ begin
   end;
   UpdateVisibility;
   Recalculate;
+end;
+
+procedure TMod8Frame.SetGlobalWorstCase(const S: TWCSettings);
+var
+  WCChanged: Boolean;
+begin
+  WCChanged := not CompareMem(@S, @FGlobalWC, SizeOf(TWCSettings));
+  inherited SetGlobalWorstCase(S);
+  if WCChanged and (FTimer <> nil) then
+  begin
+    FTimer.Enabled := False;
+    FTimer.Enabled := True;
+  end;
 end;
 
 end.

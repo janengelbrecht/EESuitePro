@@ -66,6 +66,10 @@
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
+        <Filename Value="uCore_WorstCase.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
         <Filename Value="uEngine_Mod1_FilterOpAmp.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>

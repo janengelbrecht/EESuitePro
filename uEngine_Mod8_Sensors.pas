@@ -69,11 +69,12 @@
 unit uEngine_Mod8_Sensors;
 
 {$mode objfpc}{$H+}
+{$modeswitch nestedprocvars}
 
 interface
 
 uses
-  SysUtils, Math, Types;
+  SysUtils, Math, Types, uCore_WorstCase;
 
 const
   KBoltzmann = 1.380649e-23;
@@ -142,6 +143,19 @@ type
     Delta: Double;        { dissipationskonstant [W/K] }
     ADCBits: Integer;
     LUTPoints: Integer;
+    NTCTolPct: Double;    { R-tolerance ved T0 [%] }
+    BetaTolPct: Double;   { β-tolerance [%] }
+  end;
+
+  { worst-case for den målte temperatur }
+  TNTCWorstCase = record
+    OK: Boolean;
+    Msg: string;
+    Vars: TWCVarArray;
+    AtEval: TWCResult;          { fejl [°C] ved T_eval (nominel = 0) }
+    ErrMax: Double;             { største |fejl| i T_min..T_max [°C] }
+    ErrMaxAt: Double;           { temperaturen hvor den optræder }
+    T, ErrLo, ErrHi: TDoubleDynArray;   { fejlbånd over området }
   end;
 
   TNTCResult = record
@@ -285,6 +299,10 @@ function AnalyzeBridge(const I: TBridgeInput): TBridgeResult;
 
 function DefaultNTC: TNTCInput;
 function AnalyzeNTC(const I: TNTCInput): TNTCResult;
+{ måleusikkerhed: NTC-tolerance (R og β), R_serie og evt. R_par (tolerance + TK over
+  T_min..T_max fra de fælles indstillinger). Ratiometrisk ADC (V_ref udgår). Den
+  viste temperatur beregnes med den nominelle model. }
+function NTCWorstCase(const I: TNTCInput; const R: TNTCResult; const S: TWCSettings): TNTCWorstCase;
 function NTCBetaR(R0, T0C, Beta, TC: Double): Double;
 function SHTemp(A, B, C, R: Double): Double;        { °C }
 function SHRes(A, B, C, TC: Double): Double;
@@ -660,6 +678,8 @@ begin
   Result.Delta := 1.5e-3;
   Result.ADCBits := 12;
   Result.LUTPoints := 33;
+  Result.NTCTolPct := 1;
+  Result.BetaTolPct := 1;
 end;
 
 function SafeExp(X: Double): Double;
@@ -1492,6 +1512,118 @@ begin
     Result.Dens[k] := Sqrt(W * (1 + I.FCorner / Result.F[k]));
   end;
   Result.OK := True;
+end;
+
+{ --------------------------------------------------------- worst-case: NTC }
+
+function Fin(const X: Double): Boolean; inline;
+begin
+  Result := not (IsNan(X) or IsInfinite(X));
+end;
+
+function NTCWorstCase(const I: TNTCInput; const R: TNTCResult; const S: TWCSettings): TNTCWorstCase;
+var
+  W: TNTCWorstCase;
+  Tm, BetaT, T0K, RParN: Double;
+  HasPar: Boolean;
+  k, n: Integer;
+  WR: TWCResult;
+
+  { X = (R-faktor, β-faktor, R_serie [, R_par]); returnerer vist - sand temperatur }
+  function FErr(const X: TDoubleDynArray; TempC: Double): Double;
+  var
+    Rn, Re, Ratio, Ri, Ti: Double;
+  begin
+    Rn := SHRes(R.A, R.B, R.C, Tm);
+    if IsNan(Rn) or (Rn <= 0) then Exit(NaN);
+    Rn := X[0] * Rn * SafeExp(BetaT * (X[1] - 1) * (1 / (Tm + T0Kelvin) - 1 / T0K));
+    if IsNan(Rn) then Exit(NaN);
+    Re := Rn;
+    if HasPar then Re := Rn * X[3] / (Rn + X[3]);
+    Ratio := X[2] / (X[2] + Re);
+    { aflæsning med nominelle værdier }
+    Ri := R.RSer * (1 - Ratio) / Ratio;
+    if HasPar then
+    begin
+      if Ri >= RParN then Exit(NaN);
+      Ri := Ri * RParN / (RParN - Ri);
+    end;
+    if IsNan(Ri) or (Ri <= 0) then Exit(NaN);
+    Ti := SHTemp(R.A, R.B, R.C, Ri);
+    Result := Ti - Tm;
+  end;
+
+begin
+  W := Default(TNTCWorstCase);
+  W.OK := False;
+  if not R.OK then
+  begin
+    W.Msg := R.Msg;
+    Exit(W);
+  end;
+  if not (Fin(I.NTCTolPct) and Fin(I.BetaTolPct) and (I.NTCTolPct >= 0) and
+    (I.NTCTolPct < 50) and (I.BetaTolPct >= 0) and (I.BetaTolPct < 50)) then
+  begin
+    W.Msg := 'NTC-tolerancerne skal ligge i 0-50 %.';
+    Exit(W);
+  end;
+  if I.Model = nmBeta then
+  begin
+    BetaT := I.Beta;
+    T0K := I.T0C + T0Kelvin;
+  end
+  else
+  begin
+    BetaT := R.BetaEff;
+    T0K := 25 + T0Kelvin;
+  end;
+  if not Fin(BetaT) then
+  begin
+    W.Msg := 'β kan ikke bestemmes.';
+    Exit(W);
+  end;
+  RParN := R.RParUsed;
+  HasPar := RParN > 0;
+  WCAdd(W.Vars, WCVar('R_NTC', 1, I.NTCTolPct, 0));
+  WCAdd(W.Vars, WCVar('β', 1, I.BetaTolPct, 0));
+  WCAdd(W.Vars, WCRes('R_serie', R.RSer, S));
+  if HasPar then WCAdd(W.Vars, WCRes('R_par', RParN, S));
+  Tm := I.TEvalC;
+  W.AtEval := WCAnalyze(W.Vars, S, @FErr);
+  if not W.AtEval.OK then
+  begin
+    W.Msg := W.AtEval.Msg;
+    Exit(W);
+  end;
+  n := 41;
+  SetLength(W.T, n);
+  SetLength(W.ErrLo, n);
+  SetLength(W.ErrHi, n);
+  W.ErrMax := 0;
+  W.ErrMaxAt := I.TEvalC;
+  for k := 0 to n - 1 do
+  begin
+    Tm := I.TMinC + (I.TMaxC - I.TMinC) * k / (n - 1);
+    W.T[k] := Tm;
+    WR := WCAnalyze(W.Vars, S, @FErr);
+    if WR.OK then
+    begin
+      W.ErrLo[k] := WR.Min;
+      W.ErrHi[k] := WR.Max;
+      if Max(Abs(WR.Min), Abs(WR.Max)) > W.ErrMax then
+      begin
+        W.ErrMax := Max(Abs(WR.Min), Abs(WR.Max));
+        W.ErrMaxAt := Tm;
+      end;
+    end
+    else
+    begin
+      W.ErrLo[k] := NaN;
+      W.ErrHi[k] := NaN;
+    end;
+  end;
+  W.OK := True;
+  Result := W;
 end;
 
 end.

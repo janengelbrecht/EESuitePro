@@ -21,7 +21,7 @@ uses
   Spin, fpjson, LCLType, LCLIntf,
   TAGraph, TASeries, TATransformations, TAChartAxis, TAChartAxisUtils, TATypes, TALegend,
   TACustomSource,
-  uCore_UnitParser, uCore_ESeries, uCore_Export;
+  uCore_UnitParser, uCore_ESeries, uCore_Export, uCore_WorstCase;
 
 type
   TStatusEvent = procedure(const Msg: string) of object;
@@ -37,6 +37,7 @@ type
     FOnSend: TModuleSendEvent;
   protected
     FGlobalSeries: TESeries;
+    FGlobalWC: TWCSettings;
     procedure Status(const Msg: string);
     function SendToModule(const TargetID: string; Data: TJSONObject): Boolean;
   public
@@ -54,6 +55,8 @@ type
     procedure BuildBOM(var L: TBOMList); virtual;
     procedure BuildCHeader(H: TCHeaderWriter); virtual;
     procedure SetGlobalESeries(S: TESeries); virtual;
+    { fælles worst-case-indstillinger (tolerancer, TK, temperaturområde) }
+    procedure SetGlobalWorstCase(const S: TWCSettings); virtual;
     { data fra et andet modul; standard: ignoreres (False) }
     function ReceiveData(Data: TJSONObject): Boolean; virtual;
     property OnStatus: TStatusEvent read FOnStatus write FOnStatus;
@@ -153,6 +156,7 @@ begin
   BevelOuter := bvNone;
   Caption := '';
   FGlobalSeries := esE96;
+  FGlobalWC := DefaultWCSettings;
 end;
 
 procedure TEEModuleFrame.Status(const Msg: string);
@@ -231,6 +235,11 @@ end;
 procedure TEEModuleFrame.SetGlobalESeries(S: TESeries);
 begin
   FGlobalSeries := S;
+end;
+
+procedure TEEModuleFrame.SetGlobalWorstCase(const S: TWCSettings);
+begin
+  FGlobalWC := S;
 end;
 
 { ============================================================ TEngEdit == }

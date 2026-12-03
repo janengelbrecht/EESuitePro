@@ -12,7 +12,7 @@ uses
   {$ENDIF}
   Interfaces, // LCL widgetset
   Forms, Math,
-  uCore_UnitParser, uCore_ESeries, uCore_DSP, uCore_Export,
+  uCore_UnitParser, uCore_ESeries, uCore_DSP, uCore_Export, uCore_WorstCase,
   uEngine_Mod1_FilterOpAmp,
   uEngine_Mod2_FieldSolver, uEngine_Mod2_PCBSI, uEngine_Mod2_Thermal,
   uEngine_Mod3_PDN, uEngine_Mod3_SMPS, uEngine_Mod3_Power,

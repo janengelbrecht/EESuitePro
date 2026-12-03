@@ -29,7 +29,8 @@ uses
   Classes, SysUtils, Math, Types, Controls, StdCtrls, ExtCtrls, ComCtrls, Forms, Graphics,
   Grids, Spin, fpjson, uComplex,
   TAGraph, TASeries, TATypes, TAChartUtils,
-  uCore_UnitParser, uCore_ESeries, uCore_Export, uUI_ModuleBase, uEngine_Tools;
+  uCore_UnitParser, uCore_ESeries, uCore_Export, uCore_WorstCase, uUI_ModuleBase,
+  uEngine_Tools;
 
 type
   TToolStateItem = record
@@ -168,6 +169,7 @@ type
     procedure SaveState(Obj: TJSONObject); override;
     procedure LoadState(Obj: TJSONObject); override;
     procedure ResetToDefaults; override;
+    procedure SetGlobalWorstCase(const S: TWCSettings); override;
     procedure SetGlobalESeries(S: TESeries); override;
   end;
 
@@ -970,9 +972,12 @@ procedure TToolsFrame.CalcVDiv;
 var
   I: TVDivInput;
   R: TVDivResult;
-  k, N: Integer;
+  k, N, Node: Integer;
   P: TDivPairArray;
   X, Y, Y0: TDoubleDynArray;
+  WV: TWCVarArray;
+  WR: TWCResult;
+  S0: TWCSettings;
 begin
   GridClear(gridV);
   sVLoad.Clear; sVNoLoad.Clear;
@@ -1007,6 +1012,28 @@ begin
     end;
     GridRow(gridV, ['Strøm fra V_in', '', Eng(R.IIn, 'A'), Eng(R.PIn, 'W')]);
     GridRow(gridV, ['Indgangsmodstand', Eng(R.RIn, 'Ω', 5)]);
+    if N >= 2 then
+    begin
+      { fælles worst-case: V_in-tolerance, R-tolerance + TK over T_min..T_max }
+      GridHead(gridV, 'Worst-case');
+      S0 := FGlobalWC;
+      S0.VTolPct := 0;
+      for Node := 1 to N - 1 do
+      begin
+        WR := VDivWorstCase(I, Node, FGlobalWC, WV);
+        if WR.OK then
+          GridRow(gridV, [Format('V%d worst-case', [Node]), WCMinMaxText(WR, 'V', 5),
+            WCSpreadPct(WR), WCDominantText(WV, WR)])
+        else
+          GridRow(gridV, [Format('V%d worst-case', [Node]), WR.Msg]);
+        { kun modstandene (forholdet V_k/V_in) }
+        WR := VDivWorstCase(I, Node, S0, WV);
+        if WR.OK and (I.Vin <> 0) then
+          GridRow(gridV, [Format('   forhold V%d/V_in (kun R)', [Node]),
+            FloatToStrDot(WR.Min / I.Vin, 5) + ' … ' + FloatToStrDot(WR.Max / I.Vin, 5),
+            WCSpreadPct(WR), WCDominantText(WV, WR)]);
+      end;
+    end;
     SetLength(X, N + 1); SetLength(Y, N + 1); SetLength(Y0, N + 1);
     for k := 0 to N do
     begin
@@ -2095,6 +2122,19 @@ begin
   end;
   UpdateVisibility;
   Recalculate;
+end;
+
+procedure TToolsFrame.SetGlobalWorstCase(const S: TWCSettings);
+var
+  WCChanged: Boolean;
+begin
+  WCChanged := not CompareMem(@S, @FGlobalWC, SizeOf(TWCSettings));
+  inherited SetGlobalWorstCase(S);
+  if WCChanged and (FTimer <> nil) then
+  begin
+    FTimer.Enabled := False;
+    FTimer.Enabled := True;
+  end;
 end;
 
 end.

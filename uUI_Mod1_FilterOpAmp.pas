@@ -43,7 +43,7 @@ type
     gridOrder: TStringGrid;
     lblOrder: TLabel;
     chkMask: TCheckBox;
-    FGrpSpec, FGrpKrav: TGroupBox;
+    FGrpSpec, FGrpKrav, FGrpSupply: TGroupBox;
     FLastRsp: TFilterResponse;
     sMaskP1, sMaskP2, sMaskS1, sMaskS2: TLineSeries;
     FOrderReq: TOrderReq;
@@ -59,6 +59,15 @@ type
     sIdealPh, sRealPh, sIdealGD, sRealGD, sIdealStep, sRealStep: TLineSeries;
     sPoles, sZeros, sRealPoles: TLineSeries;
     FMCSeries: TLineSeriesArray;
+    { --- forsyning, sving og støj (Etape 13) --- }
+    cbSupply, cbVRef: TComboBox;
+    edVPos, edVNeg, edVRefOwn, edOHLo, edOHHi, edCMLo, edCMHi: TEngEdit;
+    edEn, edIn, edFcEn, edFcIn, edTemp, edNF1, edNF2, edRBias, edFLow: TEngEdit;
+    chkNoiseAuto: TCheckBox;
+    gridRobK, gridRobN: TStringGrid;
+    chNoise: TChart;
+    sNTot, sNR, sNEn, sNIn: TLineSeries;
+    FRobust: TFilterRobust;
     gridSections, gridParts: TStringGrid;
     memoReport: TMemo;
     FTimer: TTimer;
@@ -93,6 +102,7 @@ type
     procedure UpdatePlots;
     procedure UpdateMCPlot;
     procedure UpdateGrids;
+    procedure UpdateRobust;
     procedure RunMCClick(Sender: TObject);
     procedure CalcClick(Sender: TObject);
     procedure ResetClick(Sender: TObject);
@@ -352,8 +362,39 @@ begin
   edGBW := MakeEngEdit(G, 'GBW', 'Hz', D.GBW, @InputChanged);
   edAol := MakeEngEdit(G, 'A_OL (DC)', 'dB', D.AolDB, @InputChanged);
   edSR := MakeEngEdit(G, 'Slew rate', 'V/s', D.SlewRate, @InputChanged);
-  edVpk := MakeEngEdit(G, 'Signalamplitude', 'Vpk', D.SignalVpk, @InputChanged);
+  edVpk := MakeEngEdit(G, 'Indgangsamplitude', 'Vpk', D.SignalVpk, @InputChanged);
   chkUseGBW := MakeCheck(G, 'Medtag GBW/A_OL i realiseret kurve', D.UseGBW, @InputChanged);
+  edEn := MakeEngEdit(G, 'Spændingsstøj e_n', 'V/√Hz', D.EnV, @InputChanged);
+  edIn := MakeEngEdit(G, 'Strømstøj i_n', 'A/√Hz', D.InA, @InputChanged);
+  edFcEn := MakeEngEdit(G, '1/f-hjørne for e_n', 'Hz', D.FcEn, @InputChanged);
+  edFcIn := MakeEngEdit(G, '1/f-hjørne for i_n', 'Hz', D.FcIn, @InputChanged);
+
+  G := MakeGroup(FCol, 'Forsyning og udgangssving');
+  FGrpSupply := G;
+  cbSupply := MakeCombo(G, 'Forsyning', [SupplyModeNames[smDual], SupplyModeNames[smSingle]],
+    Ord(D.SupplyMode), @InputChanged);
+  edVPos := MakeEngEdit(G, 'V+', 'V', D.VPos, @InputChanged);
+  edVNeg := MakeEngEdit(G, 'V-', 'V', D.VNeg, @InputChanged);
+  cbVRef := MakeCombo(G, 'Signalreference V_ref', [VRefModeNames[vrHalf], VRefModeNames[vrMidSwing],
+    VRefModeNames[vrOwn]], Ord(D.VRefMode), @InputChanged);
+  edVRefOwn := MakeEngEdit(G, 'Egen V_ref', 'V', D.VRefOwn, @InputChanged);
+  edOHLo := MakeEngEdit(G, 'Ud: afstand til V-', 'V', D.OutHeadLo, @InputChanged);
+  edOHHi := MakeEngEdit(G, 'Ud: afstand til V+', 'V', D.OutHeadHi, @InputChanged);
+  edCMLo := MakeEngEdit(G, 'CM: afstand til V-', 'V', D.CMHeadLo, @InputChanged);
+  edCMHi := MakeEngEdit(G, 'CM: afstand til V+', 'V', D.CMHeadHi, @InputChanged);
+  edRBias := MakeEngEdit(G, 'Bias-/deler-R', #$CE#$A9, D.RBias, @InputChanged);
+  edFLow := MakeEngEdit(G, 'Laveste signalfrekvens', 'Hz', D.FLow, @InputChanged);
+  MakeInfoLabel(G, 'Ud = udgangens afstand til skinnerne ved den aktuelle last (V_OH/V_OL). ' +
+    'CM = indgangens common mode-område. Negativ CM-afstand = indgangen går ud over ' +
+    'skinnen (RRI). Indgangsamplituden står i op-amp-gruppen.');
+
+  G := MakeGroup(FCol, 'Støjberegning');
+  edTemp := MakeEngEdit(G, 'Temperatur', '°C', D.TempC, @InputChanged);
+  chkNoiseAuto := MakeCheck(G, 'Støjbånd = plotområdet', D.NoiseAuto, @InputChanged);
+  edNF1 := MakeEngEdit(G, 'Støjbånd f_min', 'Hz', D.NoiseF1, @InputChanged);
+  edNF2 := MakeEngEdit(G, 'Støjbånd f_max', 'Hz', D.NoiseF2, @InputChanged);
+  MakeInfoLabel(G, 'Støjen beregnes med fysisk op-amp (GBW og A_OL), E-serie-værdier ' +
+    'og kilden ved indgangen kortsluttet. Kontrolleret mod ngspice .noise.');
 
   G := MakeGroup(FCol, 'Monte Carlo toleranceanalyse');
   edRTol := MakeEngEdit(G, 'R-tolerance', '%', D.RTolPct, @InputChanged);
@@ -463,6 +504,34 @@ begin
     [40, 60, 90, 110, 110, 80, 170, 260]);
 
   TS := FPlotPages.AddTabSheet;
+  TS.Caption := 'Støj && sving';
+  P := TPanel.Create(Self);
+  P.Parent := TS;
+  P.Align := alTop;
+  P.Height := Px(250);
+  P.BevelOuter := bvNone;
+  PTop := TPanel.Create(Self);
+  PTop.Parent := P;
+  PTop.Align := alLeft;
+  PTop.Width := Px(540);
+  PTop.BevelOuter := bvNone;
+  gridRobK := MakeGrid(Self, PTop, ['Nøgletal', 'Værdi'], [250, 270]);
+  gridRobN := MakeGrid(Self, P,
+    ['Trin', 'Op-amp', 'Node', 'Maks. gain', 'ved', 'DC-gain', 'Maks. ind'],
+    [40, 60, 110, 80, 80, 70, 90]);
+  Spl2 := TSplitter.Create(Self);
+  Spl2.Parent := TS;
+  Spl2.Align := alTop;
+  Spl2.Top := P.Top + P.Height + 1;
+  Spl2.Height := Px(5);
+  chNoise := MakeChart(Self, TS, 'Udgangsstøj (spektraltæthed)', 'Frekvens', 'e_n,ud', True);
+  MakeLogY(chNoise, 'V/√Hz');
+  sNTot := AddLine(chNoise, 'I alt', clIdeal, 2);
+  sNR := AddLine(chNoise, 'Modstande', TColor($00A000), 1, psDash);
+  sNEn := AddLine(chNoise, 'Op-amp e_n', TColor($0080FF), 1, psDash);
+  sNIn := AddLine(chNoise, 'Op-amp i_n', TColor($C000C0), 1, psDot);
+
+  TS := FPlotPages.AddTabSheet;
   TS.Caption := 'Rapport';
   memoReport := TMemo.Create(Self);
   memoReport.Parent := TS;
@@ -547,7 +616,8 @@ begin
   Result := False;
   Msg := '';
   Eds := [edFc, edF0, edBW, edRipple, edStop, edGain, edC, edR, edGBW, edAol, edSR, edVpk,
-    edRTol, edCTol, edFStart, edFStop, edFs];
+    edRTol, edCTol, edFStart, edFStop, edFs, edVPos, edVNeg, edVRefOwn, edOHLo, edOHHi,
+    edCMLo, edCMHi, edEn, edIn, edFcEn, edFcIn, edTemp, edNF1, edNF2, edRBias, edFLow];
   for i := 0 to High(Eds) do
     if not Eds[i].Valid then
     begin
@@ -583,6 +653,25 @@ begin
   S.MCGaussian := chkGauss.Checked;
   S.SampleRate := edFs.Value;
   S.NPoints := 400;
+  S.SupplyMode := TSupplyMode(Max(0, cbSupply.ItemIndex));
+  S.VPos := edVPos.Value;
+  if S.SupplyMode = smSingle then S.VNeg := 0 else S.VNeg := edVNeg.Value;
+  S.VRefMode := TVRefMode(Max(0, cbVRef.ItemIndex));
+  S.VRefOwn := edVRefOwn.Value;
+  S.OutHeadLo := edOHLo.Value;
+  S.OutHeadHi := edOHHi.Value;
+  S.CMHeadLo := edCMLo.Value;
+  S.CMHeadHi := edCMHi.Value;
+  S.EnV := edEn.Value;
+  S.InA := edIn.Value;
+  S.FcEn := edFcEn.Value;
+  S.FcIn := edFcIn.Value;
+  S.TempC := edTemp.Value;
+  S.NoiseAuto := chkNoiseAuto.Checked;
+  S.NoiseF1 := edNF1.Value;
+  S.NoiseF2 := edNF2.Value;
+  S.RBias := edRBias.Value;
+  S.FLow := edFLow.Value;
   if chkAutoRange.Checked then
   begin
     if S.Response in [frLowPass, frHighPass] then Fr := S.Fc else Fr := S.F0;
@@ -629,6 +718,26 @@ begin
     edFStart.SetValue(S.FStart);
     edFStop.SetValue(S.FStop);
     edFs.SetValue(S.SampleRate);
+    cbSupply.ItemIndex := Ord(S.SupplyMode);
+    edVPos.SetValue(S.VPos);
+    if S.SupplyMode = smDual then edVNeg.SetValue(S.VNeg)
+    else if edVNeg.Value >= 0 then edVNeg.SetValue(-S.VPos);
+    cbVRef.ItemIndex := Ord(S.VRefMode);
+    edVRefOwn.SetValue(S.VRefOwn);
+    edOHLo.SetValue(S.OutHeadLo);
+    edOHHi.SetValue(S.OutHeadHi);
+    edCMLo.SetValue(S.CMHeadLo);
+    edCMHi.SetValue(S.CMHeadHi);
+    edEn.SetValue(S.EnV);
+    edIn.SetValue(S.InA);
+    edFcEn.SetValue(S.FcEn);
+    edFcIn.SetValue(S.FcIn);
+    edTemp.SetValue(S.TempC);
+    chkNoiseAuto.Checked := S.NoiseAuto;
+    edNF1.SetValue(S.NoiseF1);
+    edNF2.SetValue(S.NoiseF2);
+    edRBias.SetValue(S.RBias);
+    edFLow.SetValue(S.FLow);
     FLastRsp := S.Response;
   finally
     FUpdating := False;
@@ -925,6 +1034,13 @@ begin
   edKFs2.Parent.Visible := Rsp in [frBandPass, frBandStop];
   edStop.Parent.Visible := Apx in [faInvChebyshev, faElliptic];
   cbNotch.Parent.Visible := Rsp = frBandStop;
+  edVNeg.Parent.Visible := cbSupply.ItemIndex = Ord(smDual);
+  cbVRef.Parent.Visible := cbSupply.ItemIndex = Ord(smSingle);
+  edVRefOwn.Parent.Visible := (cbSupply.ItemIndex = Ord(smSingle)) and (cbVRef.ItemIndex = Ord(vrOwn));
+  edRBias.Parent.Visible := cbSupply.ItemIndex = Ord(smSingle);
+  edFLow.Parent.Visible := cbSupply.ItemIndex = Ord(smSingle);
+  edNF1.Enabled := not chkNoiseAuto.Checked;
+  edNF2.Enabled := not chkNoiseAuto.Checked;
   edFStart.Enabled := not chkAutoRange.Checked;
   edFStop.Enabled := not chkAutoRange.Checked;
   if Rsp in [frBandPass, frBandStop] then
@@ -938,6 +1054,7 @@ begin
     ESeriesNames[FGlobalSeries] + '.';
   RestackGroups(FGrpSpec);
   RestackGroups(FGrpKrav);
+  RestackGroups(FGrpSupply);
 end;
 
 { ----------------------------------------------------------- beregning -- }
@@ -1051,11 +1168,15 @@ begin
     end;
     UpdatePlots;
     UpdateGrids;
+    FRobust := AnalyzeFilterRobust(FDesign);
+    UpdateRobust;
     if FOrderValid then
       memoReport.Text := FilterSummaryText(FDesign) + LineEnding +
+        FilterRobustText(FDesign, FRobust) + LineEnding +
         OrderReportText(FOrderReq, FOrderRes)
     else
-      memoReport.Text := FilterSummaryText(FDesign);
+      memoReport.Text := FilterSummaryText(FDesign) + LineEnding +
+        FilterRobustText(FDesign, FRobust);
     if WithMC then
       Status(Format('Modul 1: Monte Carlo færdig – gain σ = %s dB, f σ = %s %%',
         [FloatToStrDot(FDesign.MCStats.RefGainStd, 3),
@@ -1231,6 +1352,88 @@ begin
       end;
       Inc(r);
     end;
+end;
+
+procedure TMod1Frame.UpdateRobust;
+var
+  R: TFilterRobust;
+  r_, i: Integer;
+
+  procedure K(const C, V: string);
+  begin
+    if r_ >= gridRobK.RowCount then gridRobK.RowCount := r_ + 1;
+    gridRobK.Cells[0, r_] := C;
+    gridRobK.Cells[1, r_] := V;
+    Inc(r_);
+  end;
+
+  function dBs(const X: Double): string;
+  begin
+    if IsNan(X) or IsInfinite(X) then Result := '—' else Result := FloatToFixDot(X, 1) + ' dB';
+  end;
+
+  function Vp(const X: Double): string;
+  begin
+    if IsNan(X) or IsInfinite(X) then Result := '—' else Result := FormatEng(X, 'Vpk', 3);
+  end;
+
+begin
+  R := FRobust;
+  gridRobK.RowCount := 2;
+  gridRobK.Cells[0, 1] := '';
+  gridRobK.Cells[1, 1] := '';
+  gridRobN.RowCount := 2;
+  for i := 0 to gridRobN.ColCount - 1 do gridRobN.Cells[i, 1] := '';
+  sNTot.Clear; sNR.Clear; sNEn.Clear; sNIn.Clear;
+  r_ := 1;
+  if not R.Valid then
+  begin
+    K('Ingen analyse', R.Msg);
+    Exit;
+  end;
+  K('V_ref (signalreference)', FloatToFixDot(R.VRef, 3) + ' V');
+  K('Udgangssving', FloatToFixDot(R.OutLo, 2) + ' … ' + FloatToFixDot(R.OutHi, 2) + ' V');
+  K('Indgangens CM-område', FloatToFixDot(R.CMLo, 2) + ' … ' + FloatToFixDot(R.CMHi, 2) + ' V');
+  K('Maks. indgangsamplitude', Vp(R.MaxInVpk));
+  if R.LimitIdx >= 0 then
+    K('Begrænses af', Format('%s %s (trin %d)', [R.Nodes[R.LimitIdx].Ref,
+      R.Nodes[R.LimitIdx].What, R.Nodes[R.LimitIdx].Sec + 1]));
+  K('Maks. udgang i pasbåndet', Vp(R.MaxOutVpk));
+  K('Udgangsstøj i alt', FormatEng(R.NoiseRms, 'Vrms', 3));
+  K('  modstande / e_n / i_n', FormatEng(R.NoiseRmsR, 'V', 2) + ' / ' +
+    FormatEng(R.NoiseRmsEn, 'V', 2) + ' / ' + FormatEng(R.NoiseRmsIn, 'V', 2));
+  K('Støjbånd', FormatEng(R.F1, 'Hz', 3) + ' … ' + FormatEng(R.F2, 'Hz', 3));
+  K('SNR ved signalamplituden', dBs(R.SNRdB));
+  K('Dynamisk område (fuldt sving)', dBs(R.DRdB));
+  if FDesign.Spec.SupplyMode = smSingle then
+  begin
+    K('V_ref-afkobling (deler 2×R_bias)', FormatEng(R.CDecE, 'F', 3) + ' (≥ ' + FormatEng(R.CDec, 'F', 3) + ')');
+    if R.InputDCCoupled then
+      K('C_in (AC-kobling, R_bias til V_ref)', FormatEng(R.CInE, 'F', 3) + ' (≥ ' + FormatEng(R.CIn, 'F', 3) + ')')
+    else
+      K('Indgang', 'ingen DC-vej – ingen C_in nødvendig');
+  end;
+  for i := 0 to Min(4, High(R.Contribs)) do
+    K(Format('Bidrag %d: %s %s', [i + 1, R.Contribs[i].Ref, R.Contribs[i].Kind]),
+      FormatEng(R.Contribs[i].Rms, 'Vrms', 3));
+  for i := 0 to High(R.Warnings) do
+    K('Advarsel', R.Warnings[i]);
+
+  gridRobN.RowCount := Length(R.Nodes) + 1;
+  for i := 0 to High(R.Nodes) do
+  begin
+    gridRobN.Cells[0, i + 1] := IntToStr(R.Nodes[i].Sec + 1);
+    gridRobN.Cells[1, i + 1] := R.Nodes[i].Ref;
+    gridRobN.Cells[2, i + 1] := R.Nodes[i].What;
+    gridRobN.Cells[3, i + 1] := FloatToFixDot(20 * Log10(Max(R.Nodes[i].MaxGain, 1e-12)), 2) + ' dB';
+    gridRobN.Cells[4, i + 1] := FormatEng(R.Nodes[i].FMax, 'Hz', 3);
+    gridRobN.Cells[5, i + 1] := FloatToStrDot(R.Nodes[i].DCGain, 3);
+    gridRobN.Cells[6, i + 1] := Vp(R.Nodes[i].LimitVpk);
+  end;
+  SetSeriesData(sNTot, R.PSDFreq, R.PSDTot);
+  SetSeriesData(sNR, R.PSDFreq, R.PSDR);
+  SetSeriesData(sNEn, R.PSDFreq, R.PSDEn);
+  SetSeriesData(sNIn, R.PSDFreq, R.PSDIn);
 end;
 
 { -------------------------------------------------------- op-amp biblio -- }

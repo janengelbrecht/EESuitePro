@@ -23,11 +23,12 @@
 unit uEngine_Tools;
 
 {$mode objfpc}{$H+}
+{$modeswitch nestedprocvars}
 
 interface
 
 uses
-  SysUtils, Math, Types, uComplex, uCore_ESeries;
+  SysUtils, Math, Types, uComplex, uCore_ESeries, uCore_WorstCase;
 
 const
   { resistivitet ved 20 °C [Ω·m] og temperaturkoefficient [1/K] }
@@ -327,6 +328,10 @@ function DesignPad(const I: TPadInput): TPadResult;
 function DefaultPad: TPadInput;
 { 4/5 }
 function AnalyzeVDiv(const I: TVDivInput): TVDivResult;
+{ worst-case for knudespændingen V[Node] (1..n-1): V_in (forsyningstolerance),
+  R_1..R_n og de belastende R_L (tolerance + TK) over T_min..T_max }
+function VDivWorstCase(const I: TVDivInput; Node: Integer; const S: TWCSettings;
+  out Vars: TWCVarArray): TWCResult;
 function OptimizeDivider(const Ratio, RTot: Double; S: TESeries; MaxResults: Integer): TDivPairArray;
 function AnalyzeIDiv(const I: TIDivInput): TIDivResult;
 { 6 }
@@ -2325,6 +2330,53 @@ begin
     if not IsNan(Result.RTolMaxPct) and (Result.RTolMaxPct <= 0) then
       Result.RTolMaxPct := NaN;
   end;
+end;
+
+{ ------------------------------------------------- worst-case: spændingsdeler }
+
+function VDivWorstCase(const I: TVDivInput; Node: Integer; const S: TWCSettings;
+  out Vars: TWCVarArray): TWCResult;
+var
+  N, k: Integer;
+
+  { X = (V_in, R1..Rn, de belastede R_L i rækkefølge) }
+  function FV(const X: TDoubleDynArray; TempC: Double): Double;
+  var
+    J: TVDivInput;
+    RR: TVDivResult;
+    q, p: Integer;
+  begin
+    J.Vin := X[0];
+    SetLength(J.R, N);
+    SetLength(J.RL, Length(I.RL));
+    for q := 0 to N - 1 do J.R[q] := X[1 + q];
+    p := 1 + N;
+    for q := 0 to High(I.RL) do
+      if I.RL[q] > 0 then
+      begin
+        J.RL[q] := X[p];
+        Inc(p);
+      end
+      else
+        J.RL[q] := 0;
+    RR := AnalyzeVDiv(J);
+    if RR.OK then Result := RR.V[Node] else Result := NaN;
+  end;
+
+begin
+  Vars := nil;
+  Result := Default(TWCResult);
+  N := Length(I.R);
+  if (Node < 1) or (Node >= N) or (Length(I.RL) > N) then
+  begin
+    Result.Msg := 'Ugyldig knude.';
+    Exit;
+  end;
+  WCAdd(Vars, WCSupply('V_in', I.Vin, S));
+  for k := 0 to N - 1 do WCAdd(Vars, WCRes(Format('R%d', [k + 1]), I.R[k], S));
+  for k := 0 to High(I.RL) do
+    if I.RL[k] > 0 then WCAdd(Vars, WCRes(Format('R_L%d', [k + 1]), I.RL[k], S));
+  Result := WCAnalyze(Vars, S, @FV);
 end;
 
 end.

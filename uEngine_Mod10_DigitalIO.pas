@@ -50,11 +50,12 @@
 unit uEngine_Mod10_DigitalIO;
 
 {$mode objfpc}{$H+}
+{$modeswitch nestedprocvars}
 
 interface
 
 uses
-  SysUtils, Math, Types, uCore_ESeries;
+  SysUtils, Math, Types, uCore_ESeries, uCore_WorstCase;
 
 const
   I2CRiseK = 0.8473;
@@ -245,6 +246,10 @@ const
 function DefaultI2C: TI2CInput;
 function AnalyzeI2C(const I: TI2CInput): TI2CResult;
 function I2CVOLDefault(VDD: Double): Double;
+{ worst-case af stigetiden 0,8473·R_p·C_b og strømmen i lav (V_DD - V_OL)/R_p med
+  V_DD (forsyning), R_p (tolerance + TK) og C_b (kondensator-tolerance som usikkerhed) }
+procedure I2CWorstCase(const I: TI2CInput; const R: TI2CResult; const S: TWCSettings;
+  out Vars: TWCVarArray; out WRise, WLow: TWCResult);
 function DefaultBus: TBusInput;
 function AnalyzeBus(const I: TBusInput): TBusResult;
 function BusVAB(VCC, TwoRb, RT1, RT2, RRx: Double): Double;
@@ -846,6 +851,34 @@ begin
   end;
   R.OK := True;
   Result := R;
+end;
+
+{ ---------------------------------------------------------- worst-case: I²C }
+
+procedure I2CWorstCase(const I: TI2CInput; const R: TI2CResult; const S: TWCSettings;
+  out Vars: TWCVarArray; out WRise, WLow: TWCResult);
+
+  { X = (V_DD, R_p, C_b) }
+  function FRise(const X: TDoubleDynArray; TempC: Double): Double;
+  begin
+    Result := I2CRiseK * X[1] * X[2];
+  end;
+
+  function FLow(const X: TDoubleDynArray; TempC: Double): Double;
+  begin
+    Result := (X[0] - R.VOL) / X[1];
+  end;
+
+begin
+  Vars := nil;
+  WRise := Default(TWCResult);
+  WLow := Default(TWCResult);
+  if not (R.OK and (R.Rp > 0)) then Exit;
+  WCAdd(Vars, WCSupply('V_DD', I.VDD, S));
+  WCAdd(Vars, WCRes('R_p', R.Rp, S));
+  WCAdd(Vars, WCCap('C_b', I.CBus, S));
+  WRise := WCAnalyze(Vars, S, @FRise);
+  WLow := WCAnalyze(Vars, S, @FLow);
 end;
 
 end.

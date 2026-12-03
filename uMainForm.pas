@@ -23,7 +23,7 @@ interface
 uses
   Classes, SysUtils, Math, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls, Menus,
   Dialogs, Graphics, LCLType, fpjson,
-  uCore_UnitParser, uCore_ESeries, uCore_Export,
+  uCore_UnitParser, uCore_ESeries, uCore_Export, uCore_WorstCase,
   uUI_ModuleBase, uUI_Mod1_FilterOpAmp, uUI_Mod2_PCBSI, uUI_Mod3_PDNSMPS, uUI_Mod4_EMC,
   uUI_Mod5_HV, uUI_Mod6_RF, uUI_Mod7_MixedSignal, uUI_Mod8_Sensors, uUI_Mod9_Discrete,
   uUI_Mod10_DigitalIO, uUI_Mod11_Battery,
@@ -51,6 +51,8 @@ type
     FMod12: TMod12Frame;
     FTools: TToolsFrame;
     cbSeries: TComboBox;
+    btnWC: TButton;
+    FWC: TWCSettings;
     FProjectFile: string;
     FModified: Boolean;
     procedure BuildMenu;
@@ -77,6 +79,8 @@ type
     procedure HelpClick(Sender: TObject);
     procedure HelpTOCClick(Sender: TObject);
     procedure SeriesChanged(Sender: TObject);
+    procedure WorstCaseClick(Sender: TObject);
+    procedure ApplyWorstCase;
     procedure SaveProject(const FileName: string);
     procedure LoadProject(const FileName: string);
     function CollectBOM: TBOMList;
@@ -99,6 +103,7 @@ begin
   Position := poScreenCenter;
   Constraints.MinWidth := Px(900);
   Constraints.MinHeight := Px(600);
+  FWC := DefaultWCSettings;
   BuildMenu;
   BuildToolbar;
   FStatus := TStatusBar.Create(Self);
@@ -144,6 +149,8 @@ begin
   MTools.Caption := '&Værktøjer';
   FMenu.Items.Add(MTools);
   Add(MTools, 'Hurtigberegnere (enheder, dB, delere, filtre ...)', @ToolsClick, ShortCut(VK_F2, []));
+  Add(MTools, 'Worst-case-indstillinger (tolerancer, TK, temperatur)...', @WorstCaseClick,
+    ShortCut(VK_W, [ssCtrl]));
   MHelp := TMenuItem.Create(FMenu);
   MHelp.Caption := '&Hjælp';
   FMenu.Items.Add(MHelp);
@@ -231,6 +238,9 @@ begin
   cbSeries.OnChange := @SeriesChanged;
   cbSeries.Hint := 'Global E-serie for modstande i alle moduler';
   cbSeries.ShowHint := True;
+  btnWC := Btn('Worst-case...', '', @WorstCaseClick);
+  btnWC.Hint := 'Fælles tolerancer, TK og temperaturområde (Ctrl+W):' + LineEnding +
+    WCSettingsSummary(FWC);
   Sep;
   Btn('SPICE .cir', 'Eksportér simuleringsklar netliste for aktivt modul (Ctrl+E)', @ExportSpiceClick);
   Btn('BOM CSV', 'Eksportér samlet stykliste som CSV', @ExportBOMCSVClick);
@@ -251,6 +261,7 @@ begin
   M.OnStatus := @SetStatus;
   M.OnSend := @ModuleSend;
   M.SetGlobalESeries(TESeries(cbSeries.ItemIndex));
+  M.SetGlobalWorstCase(FWC);
   SetLength(FModules, Length(FModules) + 1);
   FModules[High(FModules)] := M;
 end;
@@ -385,6 +396,7 @@ begin
     Settings := TJSONObject.Create;
     Settings.Add('rSeries', ESeriesNames[TESeries(cbSeries.ItemIndex)]);
     Settings.Add('activeTab', FPages.ActivePageIndex);
+    Settings.Add('worstCase', WCSettingsToJSON(FWC));
     Root.Add('settings', Settings);
     Mods := JSONGetObject(Root, 'modules');
     for i := 0 to High(FModules) do
@@ -415,6 +427,9 @@ begin
       cbSeries.ItemIndex := Ord(ESeriesFromName(JSONGetStr(Settings, 'rSeries', 'E96'), esE96));
       SeriesChanged(nil);
     end;
+    { worst-case-indstillinger (mangler i filer før Etape 14 -> standard) }
+    FWC := WCSettingsFromJSON(JSONGetObject(Settings, 'worstCase'));
+    ApplyWorstCase;
     Mods := JSONGetObject(Root, 'modules');
     { Bagudkompatibilitet: hvert modul nulstilles først, så nøgler (eller
       hele modulsektioner, f.eks. Modul 7-8 i en Etape 5-fil), der mangler i
@@ -594,7 +609,7 @@ end;
 procedure TMainForm.AboutClick(Sender: TObject);
 begin
   MessageDlg('Om ' + EESuiteAppName,
-    EESuiteAppName + ' ' + EESuiteVersion + ' (Etape 12 – feedback-deler, anti-aliasing og anti-windup)' + LineEnding +
+    EESuiteAppName + ' ' + EESuiteVersion + ' (Etape 14 – fælles worst-case: min/typ/max)' + LineEnding +
     'Hardware, Analog, RF & PCB Engineering Suite' + LineEnding + LineEnding +
     'Free Pascal / Lazarus (LCL, FCL, TAChart) – ingen tredjepartspakker.' + LineEnding +
     'Moduler:' + LineEnding +
@@ -637,6 +652,146 @@ begin
   for i := 0 to High(FModules) do
     FModules[i].SetGlobalESeries(S);
   SetStatus('Global E-serie for modstande: ' + ESeriesNames[S]);
+end;
+
+procedure TMainForm.ApplyWorstCase;
+var
+  i: Integer;
+begin
+  btnWC.Hint := 'Fælles tolerancer, TK og temperaturområde (Ctrl+W):' + LineEnding +
+    WCSettingsSummary(FWC);
+  for i := 0 to High(FModules) do
+    FModules[i].SetGlobalWorstCase(FWC);
+end;
+
+{ Dialog til de fælles worst-case-indstillinger (bygget i kode) }
+procedure TMainForm.WorstCaseClick(Sender: TObject);
+var
+  F: TForm;
+  Col: TPanel;
+  G: TGroupBox;
+  edRT, edRTC, edCT, edCTC, edVT, edRefT, edRefTC, edTMin, edTMax: TEngEdit;
+  lblErr: TLabel;
+  BP: TPanel;
+  bOK, bCancel, bDef: TButton;
+  S: TWCSettings;
+  Msg: string;
+  Done: Boolean;
+
+  procedure Fill(const X: TWCSettings);
+  begin
+    edRT.SetValue(X.RTolPct); edRTC.SetValue(X.RTCppm);
+    edCT.SetValue(X.CTolPct); edCTC.SetValue(X.CTCppm);
+    edVT.SetValue(X.VTolPct);
+    edRefT.SetValue(X.RefTolPct); edRefTC.SetValue(X.RefTCppm);
+    edTMin.SetValue(X.TMin); edTMax.SetValue(X.TMax);
+  end;
+
+  function Edit(AParent: TWinControl; const ACap, AUnit: string): TEngEdit;
+  var
+    j: Integer;
+  begin
+    Result := MakeEngEdit(AParent, ACap, AUnit, 0, nil);
+    Result.Plain := True;
+    { plads til "ppm/K" i enhedsfeltet }
+    for j := 0 to Result.Parent.ControlCount - 1 do
+      if (Result.Parent.Controls[j] is TLabel) and (Result.Parent.Controls[j].Align = alRight) then
+        Result.Parent.Controls[j].Width := Px(64);
+  end;
+
+begin
+  F := TForm.CreateNew(Self, 1);
+  try
+    F.Caption := 'Fælles worst-case-indstillinger';
+    F.BorderStyle := bsDialog;
+    F.Position := poMainFormCenter;
+    F.Width := Px(520);
+    F.Height := Px(560);
+    BP := TPanel.Create(F);
+    BP.Parent := F;
+    BP.Align := alBottom;
+    BP.Height := Px(44);
+    BP.BevelOuter := bvNone;
+    bCancel := TButton.Create(F);
+    bCancel.Caption := 'Annullér';
+    bCancel.ModalResult := mrCancel;
+    bCancel.Cancel := True;
+    bCancel.Width := Px(100);
+    bCancel.Align := alRight;
+    bCancel.BorderSpacing.Around := Px(6);
+    bCancel.Parent := BP;
+    bOK := TButton.Create(F);
+    bOK.Caption := 'OK';
+    bOK.ModalResult := mrOK;
+    bOK.Default := True;
+    bOK.Width := Px(100);
+    bOK.Align := alRight;
+    bOK.BorderSpacing.Around := Px(6);
+    bOK.Parent := BP;
+    bDef := TButton.Create(F);
+    bDef.Caption := 'Standardværdier';
+    bDef.ModalResult := mrRetry;
+    bDef.AutoSize := True;
+    bDef.Align := alLeft;
+    bDef.BorderSpacing.Around := Px(6);
+    bDef.Parent := BP;
+    Col := TPanel.Create(F);
+    Col.Parent := F;
+    Col.Align := alClient;
+    Col.BevelOuter := bvNone;
+    Col.BorderSpacing.Around := Px(6);
+    G := MakeGroup(Col, 'Modstande');
+    edRT := Edit(G, 'Tolerance ±', '%');
+    edRTC := Edit(G, 'TK ±', 'ppm/K');
+    G := MakeGroup(Col, 'Kondensatorer (timing og bus)');
+    edCT := Edit(G, 'Tolerance ±', '%');
+    edCTC := Edit(G, 'TK ±', 'ppm/K');
+    G := MakeGroup(Col, 'Forsyning og referencer');
+    edVT := Edit(G, 'Forsyning ±', '%');
+    edRefT := Edit(G, 'Reference/tærskel ±', '%');
+    edRefTC := Edit(G, 'Reference-TK ±', 'ppm/K');
+    G := MakeGroup(Col, 'Omgivelsestemperatur');
+    edTMin := Edit(G, 'T_min', '°C');
+    edTMax := Edit(G, 'T_max', '°C');
+    MakeInfoLabel(Col, 'Afvigelse ved T: d = tol + |TK|·|T - 25 °C|. Alle hjørner af ' +
+      'tolerancerne gennemregnes ved T_min, 25 °C og T_max. Bruges af spændingsdeleren ' +
+      '(Værktøjer), I²C (Modul 10), 555 og zener (Modul 9), NTC (Modul 8) og UVLO ' +
+      '(Modul 11). Felter med egen tolerance i et modul har forrang for tolerancen; ' +
+      'TK og temperatur kommer altid herfra.');
+    lblErr := MakeInfoLabel(Col, '');
+    lblErr.Font.Color := clRed;
+    Fill(FWC);
+    Done := False;
+    repeat
+      case F.ShowModal of
+        mrRetry: Fill(DefaultWCSettings);
+        mrOK:
+          begin
+            S.RTolPct := edRT.Value; S.RTCppm := edRTC.Value;
+            S.CTolPct := edCT.Value; S.CTCppm := edCTC.Value;
+            S.VTolPct := edVT.Value;
+            S.RefTolPct := edRefT.Value; S.RefTCppm := edRefTC.Value;
+            S.TMin := edTMin.Value; S.TMax := edTMax.Value;
+            if not (edRT.Valid and edRTC.Valid and edCT.Valid and edCTC.Valid and edVT.Valid and
+              edRefT.Valid and edRefTC.Valid and edTMin.Valid and edTMax.Valid) then
+              lblErr.Caption := 'Et felt indeholder et ugyldigt tal (markeret med rødt).'
+            else if ValidateWCSettings(S, Msg) then
+            begin
+              FWC := S;
+              ApplyWorstCase;
+              SetStatus('Worst-case: ' + WCSettingsSummary(FWC));
+              Done := True;
+            end
+            else
+              lblErr.Caption := Msg;
+          end;
+      else
+        Done := True;
+      end;
+    until Done;
+  finally
+    F.Free;
+  end;
 end;
 
 end.

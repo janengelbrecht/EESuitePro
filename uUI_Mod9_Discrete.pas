@@ -22,7 +22,7 @@ uses
   Classes, SysUtils, Math, Types, Controls, StdCtrls, ExtCtrls, ComCtrls, Graphics,
   Forms, Grids, Spin, fpjson,
   TAGraph, TASeries, TATypes,
-  uCore_UnitParser, uCore_ESeries, uCore_Export, uUI_ModuleBase,
+  uCore_UnitParser, uCore_ESeries, uCore_Export, uCore_WorstCase, uUI_ModuleBase,
   uEngine_Mod9_Discrete;
 
 type
@@ -46,6 +46,15 @@ type
     sMVgs, sMVds, sMId, sMTj, sMTjMax, sMNow: TLineSeries;
     FMIn: TMOSInput;
     FM: TMOSResult;
+    { SOA og inrush }
+    cbSCtrl, cbSLoad: TComboBox;
+    edSVin, edSC, edSTr, edSIlim, edSRds, edSRp, edSIg, edSRl, edSIl, edSPl, edSUvlo,
+      edSVds, edSI0, edSI1, edSI2, edSI3, edSI4, edSTjMax, edSTc, edSTimer: TEngEdit;
+    gridS: TStringGrid;
+    chS, chSP, chST, chSZ: TChart;
+    sSV, sSI, sSP, sSTj, sSTjMax, sSZ, sSZPts: TLineSeries;
+    FSIn: TSOAInput;
+    FS: TSOAResult;
     { BJT }
     edBVmin, edBVmax, edBIc, edBBmin, edBBf, edBVbe, edBVce, edBRbe: TEngEdit;
     cbBSer: TComboBox;
@@ -81,6 +90,7 @@ type
     FTIn: T555Input;
     FT: T555Result;
     { Zener }
+    edZTC,
     edZVmin, edZVmax, edZVz, edZTol, edZIzt, edZRz, edZIzMin, edZILmin, edZILmax,
       edZPmax: TEngEdit;
     cbZSer: TComboBox;
@@ -108,6 +118,8 @@ type
       LogX: Boolean; AHeight: Integer): TChart;
     procedure BuildMOSTab(Tab: TTabSheet);
     procedure BuildBJTTab(Tab: TTabSheet);
+    procedure BuildSOATab(Tab: TTabSheet);
+    procedure CalcSOA;
     procedure BuildMagTab(Tab: TTabSheet);
     procedure BuildPierceTab(Tab: TTabSheet);
     procedure Build555Tab(Tab: TTabSheet);
@@ -140,6 +152,7 @@ type
     procedure SaveState(Obj: TJSONObject); override;
     procedure LoadState(Obj: TJSONObject); override;
     procedure ResetToDefaults; override;
+    procedure SetGlobalWorstCase(const S: TWCSettings); override;
     procedure BuildSpice(N: TSpiceNetlist); override;
     procedure BuildBOM(var L: TBOMList); override;
     procedure BuildCHeader(H: TCHeaderWriter); override;
@@ -147,6 +160,10 @@ type
   end;
 
 implementation
+
+const
+  { zenerens temperaturkoefficient (standard: 5,1 V-klassen, BZX55/BZX84 ca. ±2 mV/K) }
+  ZenerTCDefault = 2.0;
 
 const
   clA = TColor($00C06000);
@@ -306,6 +323,9 @@ begin
   Inner(T[0], 'MOSFET', 'BJT', FSemiPages);
   BuildMOSTab(S[0]);
   BuildBJTTab(S[1]);
+  S[0] := FSemiPages.AddTabSheet;
+  S[0].Caption := 'SOA && inrush';
+  BuildSOATab(S[0]);
   BuildMagTab(T[1]);
   Inner(T[2], 'Pierce-oscillator', '555-timer', FOscPages);
   BuildPierceTab(S[0]);
@@ -314,7 +334,7 @@ begin
   BuildZenerTab(S[0]);
   BuildLDOTab(S[1]);
   MakePlain([edMD, edMAlpha, edMTa, edMTjMax, edBBmin, edBBf, edLMu, edLBfrac, edLAe, edLle,
-    edLG, edLAw, edLMLT, edLJ, edLT, edPRatio, edTD, edZTol, edDTa, edDTjMax]);
+    edLG, edLAw, edLMLT, edLJ, edLT, edPRatio, edTD, edZTol, edZTC, edDTa, edDTjMax]);
   FPages.ActivePageIndex := 0;
   FSemiPages.ActivePageIndex := 0;
   FOscPages.ActivePageIndex := 0;
@@ -480,6 +500,83 @@ end;
 
 { ------------------------------------------------------------------- BJT }
 
+procedure TMod9Frame.BuildSOATab(Tab: TTabSheet);
+var
+  SB, Right, P2: TPanel;
+  G: TGroupBox;
+  D: TSOAInput;
+  CI: array of string;
+  C: TInrushCtrl;
+  L: TInrushLoad;
+begin
+  D := DefaultSOA;
+  SB := MakeLeft(Tab);
+  G := MakeGroup(SB, 'Indkobling');
+  edSVin := MakeEngEdit(G, 'Forsyning V_in', 'V', D.VIn, @InputChanged);
+  edSC := MakeEngEdit(G, 'Kapacitiv last C', 'F', D.CLoad, @InputChanged);
+  CI := nil;
+  SetLength(CI, Ord(High(TInrushCtrl)) + 1);
+  for C := Low(TInrushCtrl) to High(TInrushCtrl) do CI[Ord(C)] := InrushCtrlNames[C];
+  cbSCtrl := MakeCombo(G, 'Styring', CI, Ord(D.Ctrl), @InputChanged);
+  edSTr := MakeEngEdit(G, 'Rampetid 0 → V_in', 's', D.TRamp, @InputChanged);
+  edSIg := MakeEngEdit(G, 'Gate-ladestrøm I_G', 'A', D.IGate, @InputChanged);
+  edSIlim := MakeEngEdit(G, 'Strømgrænse I_lim', 'A', D.ILimit, @InputChanged);
+  edSTimer := MakeEngEdit(G, 'Fejltimer (0 = ingen)', 's', D.TTimer, @InputChanged);
+  edSRds := MakeEngEdit(G, 'R_DS(on) (varm)', 'Ω', D.RDSon, @InputChanged);
+  edSRp := MakeEngEdit(G, 'Serie-R (kilde, ESR)', 'Ω', D.RPath, @InputChanged);
+  Reg('s_vin', edSVin); Reg('s_c', edSC); Reg('s_ctrl', cbSCtrl); Reg('s_tr', edSTr);
+  Reg('s_ig', edSIg); Reg('s_ilim', edSIlim); Reg('s_timer', edSTimer); Reg('s_rds', edSRds);
+  Reg('s_rp', edSRp);
+  G := MakeGroup(SB, 'Last under opstart');
+  SetLength(CI, Ord(High(TInrushLoad)) + 1);
+  for L := Low(TInrushLoad) to High(TInrushLoad) do CI[Ord(L)] := InrushLoadNames[L];
+  cbSLoad := MakeCombo(G, 'Lasttype', CI, Ord(D.Load), @InputChanged);
+  edSRl := MakeEngEdit(G, 'R_last', 'Ω', D.RLoad, @InputChanged);
+  edSIl := MakeEngEdit(G, 'I_last', 'A', D.ILoad, @InputChanged);
+  edSPl := MakeEngEdit(G, 'P_last', 'W', D.PLoad, @InputChanged);
+  edSUvlo := MakeEngEdit(G, 'Last starter ved V_UVLO', 'V', D.VUVLO, @InputChanged);
+  Reg('s_load', cbSLoad); Reg('s_rl', edSRl); Reg('s_il', edSIl); Reg('s_pl', edSPl);
+  Reg('s_uvlo', edSUvlo);
+  G := MakeGroup(SB, 'MOSFET-SOA (datablad, T_C = 25 °C)');
+  edSVds := MakeEngEdit(G, 'Aflæst ved V_DS', 'V', D.SOAVds, @InputChanged);
+  edSI0 := MakeEngEdit(G, 'I_D ved 100 µs', 'A', D.SOAI[0], @InputChanged);
+  edSI1 := MakeEngEdit(G, 'I_D ved 1 ms', 'A', D.SOAI[1], @InputChanged);
+  edSI2 := MakeEngEdit(G, 'I_D ved 10 ms', 'A', D.SOAI[2], @InputChanged);
+  edSI3 := MakeEngEdit(G, 'I_D ved 100 ms', 'A', D.SOAI[3], @InputChanged);
+  edSI4 := MakeEngEdit(G, 'I_D ved DC', 'A', D.SOAI[4], @InputChanged);
+  edSTjMax := MakeEngEdit(G, 'T_j,max', '°C', D.TjMax, @InputChanged);
+  edSTc := MakeEngEdit(G, 'T_C før indkobling', '°C', D.TCase, @InputChanged);
+  MakeInfoLabel(G, 'Aflæs SOA-kurverne lodret ved én V_DS (helst den faktiske V_in). ' +
+    'Ukendte punkter sættes til 0. Programmet afleder Z_th(t) af kurverne og regner ' +
+    'T_j ved superposition af det faktiske effektforløb – ikke kun en rektangulær puls.');
+  Reg('s_vds', edSVds); Reg('s_i0', edSI0); Reg('s_i1', edSI1); Reg('s_i2', edSI2);
+  Reg('s_i3', edSI3); Reg('s_i4', edSI4); Reg('s_tjmax', edSTjMax); Reg('s_tc', edSTc);
+  MakeButton(SB, 'Nulstil modul', @ResetClick);
+
+  Right := RightPanel(Tab);
+  gridS := MakeResGrid(Right, Px(240));
+  chS := TopChart(Right, gridS, 'Indkobling: V_out og I_D', 'Tid', 'V / A', False, Px(170));
+  sSV := AddLine(chS, 'V_out [V]', clA, 2);
+  sSI := AddLine(chS, 'I_D [A]', clB, 2);
+  chSP := TopChart(Right, chS, 'Effekt i MOSFET', 'Tid', 'P_D [W]', False, Px(130));
+  sSP := AddLine(chSP, 'P_D', clE, 2);
+  P2 := TPanel.Create(Self);
+  P2.BevelOuter := bvNone;
+  AddSplitTop(Right, chSP);
+  P2.Parent := Right;
+  P2.Align := alClient;
+  chSZ := MakeChart(Self, P2, 'Z_th(t) afledt af SOA', 'Pulsbredde', 'Z_th [K/W]', True);
+  chSZ.Align := alRight;
+  chSZ.Width := Px(360);
+  SetLogXLabels(chSZ, 's', False);
+  MakeLogY(chSZ, 'K/W');
+  sSZ := AddLine(chSZ, 'Z_th', clA, 2);
+  sSZPts := AddPoints(chSZ, 'SOA-punkter', clB, psCircle);
+  chST := MakeChart(Self, P2, 'Junction-temperatur', 'Tid', 'T_j [°C]', False);
+  sSTj := AddLine(chST, 'T_j', clB, 2);
+  sSTjMax := AddLine(chST, 'T_j,max', clD, 1, psDash);
+end;
+
 procedure TMod9Frame.BuildBJTTab(Tab: TTabSheet);
 var
   SB, Right: TPanel;
@@ -636,7 +733,7 @@ begin
   MakeButton(SB, 'Nulstil modul', @ResetClick);
 
   Right := RightPanel(Tab);
-  gridT := MakeResGrid(Right, Px(300));
+  gridT := MakeResGrid(Right, Px(330));
   chT := TopChart(Right, gridT, 'Kondensatorspænding og udgang', 't', 'V', False, 0);
   sTHi := AddLine(chT, '2/3 V_CC', clD, 1, psDot);
   sTLo := AddLine(chT, '1/3 V_CC', clD, 1, psDot);
@@ -664,17 +761,18 @@ begin
   G := MakeGroup(SB, 'Zenerdiode (datablad)');
   edZVz := MakeEngEdit(G, 'V_Z (nominel ved I_ZT)', 'V', D.VZ, @InputChanged);
   edZTol := MakeEngEdit(G, 'Tolerance', '%', D.TolPct, @InputChanged);
+  edZTC := MakeEngEdit(G, 'TK for V_Z (±, maks.)', 'mV/K', ZenerTCDefault, @InputChanged);
   edZIzt := MakeEngEdit(G, 'I_ZT', 'A', D.IZT, @InputChanged);
   edZRz := MakeEngEdit(G, 'r_z (dynamisk ved I_ZT)', 'Ω', D.RZ, @InputChanged);
   edZIzMin := MakeEngEdit(G, 'I_Z,min (knæ)', 'A', D.IZMin, @InputChanged);
   edZPmax := MakeEngEdit(G, 'P_Z,max (derated)', 'W', D.PZMax, @InputChanged);
   cbZSer := MakeCombo(G, 'E-serie (R907)', ESeriesItems(False), Ord(D.Series), @InputChanged);
-  Reg('z_vz', edZVz); Reg('z_tol', edZTol); Reg('z_izt', edZIzt); Reg('z_rz', edZRz);
+  Reg('z_vz', edZVz); Reg('z_tol', edZTol); Reg('z_tc', edZTC); Reg('z_izt', edZIzt); Reg('z_rz', edZRz);
   Reg('z_izmin', edZIzMin); Reg('z_pmax', edZPmax); Reg('z_ser', cbZSer);
   MakeButton(SB, 'Nulstil modul', @ResetClick);
 
   Right := RightPanel(Tab);
-  gridZ := MakeResGrid(Right, Px(300));
+  gridZ := MakeResGrid(Right, Px(370));
   chZ := TopChart(Right, gridZ, 'Zenerstrøm vs. V_in (nominel V_Z)', 'V_in [V]', 'I_Z [mA]',
     False, 0);
   sZImax := AddLine(chZ, 'I_Z ved P_Z,max', clB, 1, psDash);
@@ -734,6 +832,14 @@ begin
   edTVf.Enabled := Astable and chkTDiode.Checked;
   edTT.Enabled := not Astable;
   edLAL.Enabled := cbLMethod.ItemIndex = 1;
+  edSTr.Parent.Visible := cbSCtrl.ItemIndex = Ord(icSlew);
+  edSIg.Parent.Visible := cbSCtrl.ItemIndex = Ord(icSlew);
+  edSIlim.Parent.Visible := cbSCtrl.ItemIndex = Ord(icCurrentLimit);
+  edSTimer.Parent.Visible := cbSCtrl.ItemIndex = Ord(icCurrentLimit);
+  edSRl.Parent.Visible := cbSLoad.ItemIndex = Ord(ilRes);
+  edSIl.Parent.Visible := cbSLoad.ItemIndex = Ord(ilConstI);
+  edSPl.Parent.Visible := cbSLoad.ItemIndex = Ord(ilConstP);
+  edSUvlo.Parent.Visible := cbSLoad.ItemIndex in [Ord(ilConstI), Ord(ilConstP)];
   edLle.Enabled := cbLMethod.ItemIndex = 0;
   edLMu.Enabled := cbLMethod.ItemIndex = 0;
   edLG.Enabled := cbLMethod.ItemIndex = 0;
@@ -743,7 +849,8 @@ end;
 procedure TMod9Frame.InputChanged(Sender: TObject);
 begin
   if FUpdating then Exit;
-  if (Sender = cbTMode) or (Sender = chkTDiode) or (Sender = cbLMethod) then UpdateVisibility;
+  if (Sender = cbTMode) or (Sender = chkTDiode) or (Sender = cbLMethod) or (Sender = cbSCtrl) or
+    (Sender = cbSLoad) then UpdateVisibility;
   FTimer.Enabled := False;
   FTimer.Enabled := True;
 end;
@@ -778,6 +885,7 @@ end;
 
 procedure TMod9Frame.Recalculate;
 begin
+  CalcSOA;
   CalcMOS;
   CalcBJT;
   CalcMag;
@@ -788,6 +896,98 @@ begin
 end;
 
 { ============================================================ beregning }
+
+procedure TMod9Frame.CalcSOA;
+var
+  I: TSOAInput;
+  R: TSOAResult;
+  Fac, TMx: Double;
+  U, Verdict: string;
+  k: Integer;
+  X: TDoubleDynArray;
+begin
+  GridClear(gridS);
+  sSV.Clear; sSI.Clear; sSP.Clear; sSTj.Clear; sSTjMax.Clear; sSZ.Clear; sSZPts.Clear;
+  I := DefaultSOA;
+  I.VIn := edSVin.Value; I.CLoad := edSC.Value; I.Ctrl := TInrushCtrl(Max(0, cbSCtrl.ItemIndex));
+  I.TRamp := edSTr.Value; I.IGate := edSIg.Value; I.ILimit := edSIlim.Value;
+  I.TTimer := edSTimer.Value; I.RDSon := edSRds.Value; I.RPath := edSRp.Value;
+  I.Load := TInrushLoad(Max(0, cbSLoad.ItemIndex)); I.RLoad := edSRl.Value;
+  I.ILoad := edSIl.Value; I.PLoad := edSPl.Value; I.VUVLO := edSUvlo.Value;
+  I.SOAVds := edSVds.Value;
+  I.SOAI[0] := edSI0.Value; I.SOAI[1] := edSI1.Value; I.SOAI[2] := edSI2.Value;
+  I.SOAI[3] := edSI3.Value; I.SOAI[4] := edSI4.Value;
+  I.TjMax := edSTjMax.Value; I.TCase := edSTc.Value;
+  FSIn := I;
+  R := AnalyzeSOA(I);
+  FS := R;
+  if not R.OK then
+  begin
+    GridRow(gridS, ['Fejl', R.Msg]);
+    Exit;
+  end;
+  if R.TjPeak > I.TjMax then Verdict := '  UDEN FOR SOA'
+  else if R.TjMargin < 10 then Verdict := '  LILLE MARGIN'
+  else Verdict := '  OK';
+  GridRow(gridS, ['T_j,peak (superposition) / T_j,max', F2(R.TjPeak, '0.0') + ' °C / ' +
+    F2(I.TjMax, '0') + ' °C' + Verdict]);
+  if R.Stalled then
+    GridRow(gridS, ['Opladning', 'NÅR IKKE OP – lasten trækker mere end strømgrænsen'])
+  else
+    GridRow(gridS, ['Opladningstid (99 % af slutværdi)', Eng(R.TCharge, 's')]);
+  GridRow(gridS, ['I_D,peak / P_D,peak', Eng(R.IPeak, 'A') + ' / ' + Eng(R.PPeak, 'W')]);
+  GridRow(gridS, ['Energi i MOSFET / ½·C·V²', Eng(R.EMos, 'J') + ' / ' + Eng(R.ECap, 'J')]);
+  if not IsNan(R.PAvg) then
+    GridRow(gridS, ['Rektangulær ækvivalent: P_middel / tilladt', Eng(R.PAvg, 'W') + ' / ' +
+      Eng(R.PAllowed, 'W') + OkTxt(R.PAvg <= R.PAllowed, '  OK', '  FOR HØJ')]);
+  GridRow(gridS, ['I²t under opladning (stik, sikring)', Eng(R.I2t, 'A²s')]);
+  case I.Ctrl of
+    icSlew:
+      begin
+        GridRow(gridS, ['C_gate for rampen (I_G·t_ramp/V_in)', Eng(R.CGate, 'F')]);
+        case R.SafeKind of
+          1: GridRow(gridS, ['Sikker rampe (T_j ≤ T_j,max - 10 °C)', '≥ ' + Eng(R.SafeParam, 's')]);
+          2: GridRow(gridS, ['Sikker rampe (T_j ≤ T_j,max - 10 °C)', 'alle (≥ 1 µs)']);
+        else
+          GridRow(gridS, ['Sikker rampe (T_j ≤ T_j,max - 10 °C)', 'ingen op til 100 s']);
+        end;
+      end;
+    icCurrentLimit:
+      begin
+        if I.TTimer > 0 then
+          GridRow(gridS, ['Fejltimer / opladningstid', Eng(I.TTimer, 's') + ' / ' +
+            Eng(R.TCharge, 's') + OkTxt(R.TimerOK, '  OK', '  TIMER UDLØBER')]);
+        case R.SafeKind of
+          1: GridRow(gridS, ['Sikkert I_lim-vindue (T_j ≤ T_j,max - 10 °C)', Eng(R.SafeMin, 'A') +
+               ' … ' + Eng(R.SafeParam, 'A')]);
+          2: GridRow(gridS, ['Sikkert I_lim-vindue (T_j ≤ T_j,max - 10 °C)', Eng(R.SafeMin, 'A') +
+               ' … ≥ 10 kA']);
+        else
+          GridRow(gridS, ['Sikkert I_lim-vindue (T_j ≤ T_j,max - 10 °C)', 'intet mellem 1 mA og 10 kA']);
+        end;
+      end;
+  end;
+  GridRow(gridS, ['R_th,JC (DC-punktet)', F2(R.RthDC, '0.000') + ' K/W']);
+  for k := 0 to High(R.Warnings) do GridRow(gridS, ['Advarsel', R.Warnings[k]]);
+
+  TMx := R.T[High(R.T)];
+  TimeScale(TMx, Fac, U);
+  chS.BottomAxis.Title.Caption := 'Tid [' + U + ']';
+  chSP.BottomAxis.Title.Caption := 'Tid [' + U + ']';
+  chST.BottomAxis.Title.Caption := 'Tid [' + U + ']';
+  SetScaled(sSV, R.T, R.VOut, Fac);
+  SetScaled(sSI, R.T, R.ID, Fac);
+  SetScaled(sSP, R.T, R.PD, Fac);
+  X := nil;
+  SetLength(X, Length(R.Tj));
+  for k := 0 to High(X) do X[k] := k * TMx / High(R.Tj);
+  SetScaled(sSTj, X, R.Tj, Fac);
+  HLine(sSTjMax, 0, TMx * Fac, I.TjMax);
+  SetSeriesData(sSZ, R.ZT, R.ZV);
+  for k := 0 to 3 do
+    if I.SOAI[k] > 0 then
+      sSZPts.AddXY(SOATimes[k], (I.TjMax - 25) / (I.SOAVds * I.SOAI[k]));
+end;
 
 procedure TMod9Frame.CalcMOS;
 var
@@ -996,6 +1196,8 @@ var
   R: T555Result;
   Fac: Double;
   U: string;
+  WV: TWCVarArray;
+  WF, WD, WT: TWCResult;
 begin
   GridClear(gridT);
   sTVc.Clear; sTVo.Clear; sTHi.Clear; sTLo.Clear;
@@ -1032,6 +1234,29 @@ begin
   end;
   GridRow(gridT, ['Maks. R (tærskelstrøm)', Eng(R.RMaxTotal, 'Ω')]);
   if R.Warn <> '' then GridRow(gridT, ['Advarsel', R.Warn]);
+  { fælles worst-case: R og C (tolerance + TK), 555'ens egen tidsfejl, evt. V_CC og V_f }
+  T555WorstCase(I, R, FGlobalWC, WV, WF, WD, WT);
+  if I.Mode = tmAstable then
+  begin
+    if WF.OK then
+    begin
+      GridRow(gridT, ['Worst-case frekvens (min … max)', WCMinMaxText(WF, 'Hz') + '  (' +
+        WCSpreadPct(WF) + ')']);
+      GridRow(gridT, ['Worst-case duty (min … max)', F2(WD.Min * 100, '0.00') + ' … ' +
+        F2(WD.Max * 100, '0.00') + ' %']);
+      GridRow(gridT, ['Største bidrag til f', WCContribText(WV, WF)]);
+    end
+    else
+      GridRow(gridT, ['Worst-case', WF.Msg]);
+  end
+  else if WT.OK then
+  begin
+    GridRow(gridT, ['Worst-case pulsbredde (min … max)', WCMinMaxText(WT, 's') + '  (' +
+      WCSpreadPct(WT) + ')']);
+    GridRow(gridT, ['Største bidrag til T', WCContribText(WV, WT)]);
+  end
+  else
+    GridRow(gridT, ['Worst-case', WT.Msg]);
   TimeScale(R.T[High(R.T)], Fac, U);
   chT.BottomAxis.Title.Caption := 't [' + U + ']';
   SetScaled(sTVc, R.T, R.VCap, Fac);
@@ -1047,6 +1272,8 @@ var
   Y: TDoubleDynArray;
   k: Integer;
   IzP: Double;
+  WV: TWCVarArray;
+  WIz, WPz, WVo: TWCResult;
 begin
   GridClear(gridZ);
   sZLmin.Clear; sZLmax.Clear; sZImin.Clear; sZImax.Clear;
@@ -1074,6 +1301,19 @@ begin
   GridRow(gridZ, ['V_out (min - maks.)', Eng(R.VOutMin, 'V') + ' - ' + Eng(R.VOutMax, 'V')]);
   GridRow(gridZ, ['Linjeregulering ΔV_out/ΔV_in', F2(R.LineReg * 100, '0.00') + ' %']);
   GridRow(gridZ, ['Udgangsimpedans r_z ∥ R_s', Eng(R.ROut, 'Ω')]);
+  { fælles worst-case: også R_s-tolerance + TK og zenerens TK over T_min..T_max }
+  ZenerWorstCase(I, R, edZTC.Value, FGlobalWC, WV, WIz, WPz, WVo);
+  if WIz.OK and WPz.OK and WVo.OK then
+  begin
+    GridRow(gridZ, ['Worst-case I_Z,min (+ R_s, TK) / krav', Eng(WIz.Min, 'A') + ' / ' +
+      Eng(I.IZMin, 'A') + OkTxt(WIz.Min >= I.IZMin * 0.999, '  OK', '  FOR LAV')]);
+    GridRow(gridZ, ['Worst-case P_Z,max (+ R_s, TK) / rating', Eng(WPz.Max, 'W') + ' / ' +
+      Eng(I.PZMax, 'W') + OkTxt(WPz.Max <= I.PZMax, '  OK', '  FOR HØJ')]);
+    GridRow(gridZ, ['Worst-case V_out (min … max)', WCMinMaxText(WVo, 'V')]);
+    GridRow(gridZ, ['Største bidrag til I_Z,min', WCContribText(WV, WIz)]);
+  end
+  else
+    GridRow(gridZ, ['Worst-case', 'kan ikke beregnes (tjek TK for V_Z)']);
   SetLength(Y, Length(R.VIn));
   for k := 0 to High(Y) do Y[k] := R.IZLmin[k] * 1e3;
   SetSeriesData(sZLmin, R.VIn, Y);
@@ -1534,6 +1774,7 @@ var
   T: T555Input;
   Z: TZenerInput;
   D: TLDOInput;
+  SA: TSOAInput;
 
   function Ser(Def: TESeries): Integer;
   begin
@@ -1542,9 +1783,17 @@ var
 
 begin
   M := DefaultMOS; B := DefaultBJT; L := DefaultMag; P := DefaultPierce; T := Default555;
-  Z := DefaultZener; D := DefaultLDO;
+  Z := DefaultZener; D := DefaultLDO; SA := DefaultSOA;
   FUpdating := True;
   try
+    edSVin.SetValue(SA.VIn); edSC.SetValue(SA.CLoad); cbSCtrl.ItemIndex := Ord(SA.Ctrl);
+    edSTr.SetValue(SA.TRamp); edSIg.SetValue(SA.IGate); edSIlim.SetValue(SA.ILimit);
+    edSTimer.SetValue(SA.TTimer); edSRds.SetValue(SA.RDSon); edSRp.SetValue(SA.RPath);
+    cbSLoad.ItemIndex := Ord(SA.Load); edSRl.SetValue(SA.RLoad); edSIl.SetValue(SA.ILoad);
+    edSPl.SetValue(SA.PLoad); edSUvlo.SetValue(SA.VUVLO); edSVds.SetValue(SA.SOAVds);
+    edSI0.SetValue(SA.SOAI[0]); edSI1.SetValue(SA.SOAI[1]); edSI2.SetValue(SA.SOAI[2]);
+    edSI3.SetValue(SA.SOAI[3]); edSI4.SetValue(SA.SOAI[4]); edSTjMax.SetValue(SA.TjMax);
+    edSTc.SetValue(SA.TCase);
     edMVds.SetValue(M.VDS); edMId.SetValue(M.ID); edMD.SetValue(M.Duty); edMFsw.SetValue(M.FSw);
     edMVdrv.SetValue(M.VDrv); edMRdrv.SetValue(M.RDrv); edMRgx.SetValue(M.RGExt);
     edMTsw.SetValue(M.TSwTarget); edMVth.SetValue(M.Vth); edMVgp.SetValue(M.Vgp);
@@ -1568,7 +1817,7 @@ begin
     edTC.SetValue(T.C); chkTDiode.Checked := T.UseDiode; edTVf.SetValue(T.VF);
     cbTSer.ItemIndex := Ord(T.Series);
     edZVmin.SetValue(Z.VInMin); edZVmax.SetValue(Z.VInMax); edZVz.SetValue(Z.VZ);
-    edZTol.SetValue(Z.TolPct); edZIzt.SetValue(Z.IZT); edZRz.SetValue(Z.RZ);
+    edZTol.SetValue(Z.TolPct); edZTC.SetValue(ZenerTCDefault); edZIzt.SetValue(Z.IZT); edZRz.SetValue(Z.RZ);
     edZIzMin.SetValue(Z.IZMin); edZILmin.SetValue(Z.ILMin); edZILmax.SetValue(Z.ILMax);
     edZPmax.SetValue(Z.PZMax); cbZSer.ItemIndex := Ser(Z.Series);
     edDVmin.SetValue(D.VInMin); edDVmax.SetValue(D.VInMax); edDVout.SetValue(D.VOut);
@@ -1580,6 +1829,19 @@ begin
   end;
   UpdateVisibility;
   Recalculate;
+end;
+
+procedure TMod9Frame.SetGlobalWorstCase(const S: TWCSettings);
+var
+  WCChanged: Boolean;
+begin
+  WCChanged := not CompareMem(@S, @FGlobalWC, SizeOf(TWCSettings));
+  inherited SetGlobalWorstCase(S);
+  if WCChanged and (FTimer <> nil) then
+  begin
+    FTimer.Enabled := False;
+    FTimer.Enabled := True;
+  end;
 end;
 
 end.

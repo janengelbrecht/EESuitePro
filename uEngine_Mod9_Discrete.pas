@@ -73,11 +73,12 @@
 unit uEngine_Mod9_Discrete;
 
 {$mode objfpc}{$H+}
+{$modeswitch nestedprocvars}
 
 interface
 
 uses
-  SysUtils, Math, Types, uCore_ESeries;
+  SysUtils, Math, Types, uCore_ESeries, uCore_WorstCase;
 
 const
   Mu0 = 4e-7 * Pi;
@@ -345,6 +346,65 @@ type
     IOutSweep, TJSweep, TJSweepR: TDoubleDynArray;
   end;
 
+type
+  { ---- SOA og inrush (Etape 13) ---- }
+  TInrushCtrl = (icSlew, icCurrentLimit, icHard);
+  TInrushLoad = (ilNone, ilRes, ilConstI, ilConstP);
+
+  TSOAInput = record
+    VIn: Double;            { forsyning [V] }
+    CLoad: Double;          { kapacitiv last [F] }
+    Ctrl: TInrushCtrl;
+    TRamp: Double;          { dV/dt-styring: rampetid 0 → V_in [s] }
+    ILimit: Double;         { strømbegrænsning (hot-swap) [A] }
+    RDSon: Double;          { MOSFET R_DS(on) ved driftstemperatur [ohm] }
+    RPath: Double;          { øvrig serie-R: kilde, sikring, ESR [ohm] }
+    IGate: Double;          { controllerens gate-ladestrøm [A] }
+    Load: TInrushLoad;
+    RLoad, ILoad, PLoad: Double;
+    VUVLO: Double;          { I- og P-last starter over V_UVLO [V] }
+    SOAVds: Double;         { V_DS hvor SOA-kurverne aflæses [V] }
+    SOAI: array[0..4] of Double; { I_D ved 100 µs, 1 ms, 10 ms, 100 ms, DC (0 = ukendt) }
+    TjMax: Double;          { [°C] (SOA er angivet ved T_C = 25 °C) }
+    TCase: Double;          { kapslingstemperatur før indkobling [°C] }
+    TTimer: Double;         { controllerens fejltimer [s], 0 = ingen }
+  end;
+
+  TSOAResult = record
+    OK: Boolean;
+    Msg: string;
+    Stalled: Boolean;       { lasten trækker mere end I_lim: V_out når ikke op }
+    TCharge: Double;        { tid til V_out = 99 % [s] }
+    IPeak, PPeak: Double;
+    EMos: Double;           { energi i MOSFET [J] }
+    ECap: Double;           { ½·C·V² }
+    I2t: Double;            { [A²s] }
+    TjPeak: Double;         { superposition med Z_th(t) fra SOA [°C] }
+    TjMargin: Double;
+    PAvg, PAllowed: Double; { rektangulær ækvivalent: E/t mod (T_jmax-T_C)/Z_th(t) }
+    CGate: Double;          { dV/dt-styring: C_gate = I_g·t_ramp/V_in }
+    TimerOK: Boolean;
+    SafeParam: Double;      { min. rampetid / maks. I_lim for T_j ≤ T_jmax-10 °C }
+    SafeKind: Integer;      { 0 = intet sikkert valg i området, 1 = SafeParam gælder, 2 = alle sikre }
+    SafeMin: Double;        { strømbegrænsning: mindste I_lim der hverken stopper eller overopheder }
+    RthDC: Double;
+    T, VOut, ID, PD, Tj, VDS: TDoubleDynArray;
+    ZT, ZV: TDoubleDynArray;   { Z_th-kurve til plot }
+    Warnings: TStringDynArray;
+  end;
+
+const
+  SOATimes: array[0..3] of Double = (100e-6, 1e-3, 10e-3, 100e-3);
+  SOATimeNames: array[0..4] of string = ('100 µs', '1 ms', '10 ms', '100 ms', 'DC');
+  InrushCtrlNames: array[TInrushCtrl] of string =
+    ('dV/dt-styring (gate-kondensator)', 'Strømbegrænsning (hot-swap)', 'Hård indkobling (ingen styring)');
+  InrushLoadNames: array[TInrushLoad] of string =
+    ('Ingen (kun C)', 'Modstand', 'Konstant strøm over UVLO', 'Konstant effekt over UVLO');
+
+function DefaultSOA: TSOAInput;
+function SOAZth(const I: TSOAInput; T: Double): Double;
+function AnalyzeSOA(const I: TSOAInput): TSOAResult;
+
 function DefaultMOS: TMOSInput;
 function AnalyzeMOS(const I: TMOSInput): TMOSResult;
 function DefaultBJT: TBJTInput;
@@ -353,10 +413,29 @@ function DefaultMag: TMagInput;
 function AnalyzeMag(const I: TMagInput): TMagResult;
 function DefaultPierce: TPierceInput;
 function AnalyzePierce(const I: TPierceInput): TPierceResult;
+const
+  { 555'ens egen tidsfejl (typiske databladsværdier, TI NE555/TLC555):
+    begyndelsesfejl [%] og temperaturdrift [ppm/K] for astabil/monostabil }
+  T555IntTol: array[T555Type, T555Mode] of Double = ((2.25, 1.0), (1.0, 1.0));
+  T555IntTC: array[T555Type, T555Mode] of Double = ((150, 50), (100, 75));
+  { diodens V_f: tolerance [%] og temperaturkoefficient [V/K] }
+  T555VfTol = 10.0;
+  T555VfTC = -2e-3;
+
 function Default555: T555Input;
 function Analyze555(const I: T555Input): T555Result;
 function DefaultZener: TZenerInput;
 function AnalyzeZener(const I: TZenerInput): TZenerResult;
+{ 555-worst-case: R_A, R_B (tolerance + TK), C (tolerance + TK), 555'ens egen
+  tidsfejl (T555IntTol/TC) og ved diode V_CC og V_f (±10 %, -2 mV/K).
+  WF/WD = frekvens og duty (astabil), WT = pulsbredde (monostabil). }
+procedure T555WorstCase(const I: T555Input; const R: T555Result; const S: TWCSettings;
+  out Vars: TWCVarArray; out WF, WD, WT: TWCResult);
+{ zener-worst-case: V_in og I_L over deres intervaller, V_Z (modulets tolerance) med
+  TK [mV/K] over T_min..T_max og R_s (tolerance + TK). Giver I_Z (min), P_Z (maks.)
+  og V_out (min/maks.). }
+procedure ZenerWorstCase(const I: TZenerInput; const R: TZenerResult; TCmVK: Double;
+  const S: TWCSettings; out Vars: TWCVarArray; out WIz, WPz, WVout: TWCResult);
 function DefaultLDO: TLDOInput;
 function AnalyzeLDO(const I: TLDOInput): TLDOResult;
 
@@ -1384,6 +1463,605 @@ begin
   end;
   R.OK := True;
   Result := R;
+end;
+
+{ ============================================================ SOA/inrush }
+
+function DefaultSOA: TSOAInput;
+begin
+  Result := Default(TSOAInput);
+  Result.VIn := 12;
+  Result.CLoad := 2200e-6;
+  Result.Ctrl := icSlew;
+  Result.TRamp := 5e-3;
+  Result.ILimit := 6;
+  Result.RDSon := 10e-3;
+  Result.RPath := 50e-3;
+  Result.IGate := 20e-6;
+  Result.Load := ilConstP;
+  Result.RLoad := 10;
+  Result.ILoad := 1;
+  Result.PLoad := 30;
+  Result.VUVLO := 10;
+  Result.SOAVds := 12;
+  Result.SOAI[0] := 60;
+  Result.SOAI[1] := 20;
+  Result.SOAI[2] := 6;
+  Result.SOAI[3] := 2.5;
+  Result.SOAI[4] := 1.6;
+  Result.TjMax := 175;
+  Result.TCase := 50;
+  Result.TTimer := 20e-3;
+end;
+
+{ Transient termisk impedans afledt af SOA-kurverne (T_C = 25 °C):
+  Z_th(t) = (T_jmax - 25) / (V_DS·I_SOA(t)).  Log-log interpolation mellem
+  punkterne, Z ∝ √t under korteste punkt (halvuendeligt legeme) og R_th(DC)
+  fra t_DC = max(10 s, 10·t_sidste). }
+procedure SOAPoints(const I: TSOAInput; out PT, PZ: TDoubleDynArray);
+var
+  k, n: Integer;
+  dT, Z, TLast: Double;
+begin
+  PT := nil; PZ := nil;
+  dT := I.TjMax - 25;
+  n := 0;
+  TLast := 0;
+  for k := 0 to 4 do
+    if I.SOAI[k] > 0 then
+    begin
+      SetLength(PT, n + 1);
+      SetLength(PZ, n + 1);
+      Z := dT / (I.SOAVds * I.SOAI[k]);
+      if k < 4 then
+      begin
+        PT[n] := SOATimes[k];
+        TLast := SOATimes[k];
+      end
+      else
+        PT[n] := Max(10.0, 10 * TLast);
+      if (n > 0) and (Z < PZ[n - 1]) then Z := PZ[n - 1];   { Z_th er monoton }
+      PZ[n] := Z;
+      Inc(n);
+    end;
+end;
+
+function ZthFromPoints(const PT, PZ: TDoubleDynArray; T: Double): Double;
+var
+  k: Integer;
+  w: Double;
+begin
+  if (Length(PT) = 0) or (T <= 0) then Exit(0);
+  if T <= PT[0] then Exit(PZ[0] * Sqrt(T / PT[0]));
+  if T >= PT[High(PT)] then Exit(PZ[High(PZ)]);
+  k := 0;
+  while (k < High(PT) - 1) and (T > PT[k + 1]) do Inc(k);
+  w := Ln(T / PT[k]) / Ln(PT[k + 1] / PT[k]);
+  Result := Exp(Ln(PZ[k]) + w * (Ln(PZ[k + 1]) - Ln(PZ[k])));
+end;
+
+function SOAZth(const I: TSOAInput; T: Double): Double;
+var
+  PT, PZ: TDoubleDynArray;
+begin
+  SOAPoints(I, PT, PZ);
+  Result := ZthFromPoints(PT, PZ, T);
+end;
+
+function LoadCurrent(const I: TSOAInput; V: Double): Double;
+begin
+  case I.Load of
+    ilRes: Result := V / I.RLoad;
+    ilConstI: if V > I.VUVLO then Result := I.ILoad else Result := 0;
+    ilConstP: if V > I.VUVLO then Result := I.PLoad / V else Result := 0;
+  else
+    Result := 0;
+  end;
+end;
+
+type
+  TInrushSim = record
+    Stalled: Boolean;
+    TCharge: Double;
+    T, VOut, ID, PD, VDS: TDoubleDynArray;
+  end;
+
+{ Tidssimulering af indkoblingen. Generelt: V_DS = V_in - V_out - I_D·R_path,
+  P_D = I_D·V_DS, C·dV_out/dt = I_D - I_last(V_out). }
+function SimInrush(const I: TSOAInput): TInrushSim;
+const
+  NStep = 4000;
+var
+  RTot, TEst, TEnd, dt, V, Id, SR, t, k1, k2, k3, k4, VFin, Tau, VLo, VHi, VM: Double;
+  j, it: Integer;
+  Done, Stiff: Boolean;
+
+  function IDrain(Vo: Double): Double;
+  var
+    IMax: Double;
+  begin
+    IMax := Max(0, (I.VIn - Vo) / RTot);
+    case I.Ctrl of
+      icSlew:
+        if Vo < I.VIn * 0.9999 then Result := Min(I.CLoad * SR + LoadCurrent(I, Vo), IMax)
+        else Result := Min(LoadCurrent(I, Vo), IMax);
+      icCurrentLimit: Result := Min(I.ILimit, IMax);
+    else
+      Result := IMax;
+    end;
+  end;
+
+  function Deriv(Vo: Double): Double;
+  begin
+    Result := (IDrain(Vo) - LoadCurrent(I, Vo)) / I.CLoad;
+  end;
+
+begin
+  Result := Default(TInrushSim);
+  RTot := I.RDSon + I.RPath;
+  SR := I.VIn / Max(I.TRamp, 1e-12);
+  { slutspænding med lasten tilsluttet: V = V_in - I_last(V)·R_tot }
+  VFin := I.VIn;
+  for j := 1 to 60 do
+    VFin := Max(0, I.VIn - LoadCurrent(I, VFin) * RTot);
+  case I.Ctrl of
+    icSlew: TEst := I.TRamp;
+    icCurrentLimit: TEst := I.CLoad * I.VIn / I.ILimit;
+  else
+    TEst := 5 * RTot * I.CLoad;
+  end;
+  TEnd := 2 * TEst;
+  if I.Ctrl = icCurrentLimit then TEnd := Max(4 * TEst, 1.2 * I.TTimer);
+  dt := TEnd / NStep;
+  { korteste tidskonstant: C·R_tot og C·R_last }
+  Tau := I.CLoad * RTot;
+  if I.Load = ilRes then Tau := Min(Tau, I.CLoad * I.RLoad * RTot / (I.RLoad + RTot));
+  Stiff := dt > 0.2 * Tau;
+  SetLength(Result.T, NStep + 1);
+  SetLength(Result.VOut, NStep + 1);
+  SetLength(Result.ID, NStep + 1);
+  SetLength(Result.PD, NStep + 1);
+  SetLength(Result.VDS, NStep + 1);
+  V := 0;
+  t := 0;
+  Done := False;
+  Result.TCharge := NaN;
+  for j := 0 to NStep do
+  begin
+    if I.Ctrl = icSlew then
+    begin
+      { styret rampe: V_out følger gate-rampen, til MOSFET er fuldt tændt }
+      V := Min(SR * t, I.VIn - LoadCurrent(I, I.VIn) * RTot);
+      if V < 0 then V := 0;
+      Id := IDrain(V);
+    end
+    else
+      Id := IDrain(V);
+    Result.T[j] := t;
+    Result.VOut[j] := V;
+    Result.ID[j] := Id;
+    Result.VDS[j] := Max(0, I.VIn - V - Id * I.RPath);
+    Result.PD[j] := Id * Result.VDS[j];
+    if (not Done) and (V >= VFin - 0.01 * I.VIn) then
+    begin
+      Done := True;
+      Result.TCharge := t;
+    end;
+    if j = NStep then Break;
+    if I.Ctrl <> icSlew then
+    begin
+      if not Stiff then
+      begin
+        k1 := Deriv(V);
+        k2 := Deriv(V + 0.5 * dt * k1);
+        k3 := Deriv(V + 0.5 * dt * k2);
+        k4 := Deriv(V + dt * k3);
+        V := V + dt * (k1 + 2 * k2 + 2 * k3 + k4) / 6;
+      end
+      else
+      begin
+        { stift system (R·C << dt): implicit Euler, V_n+1 - V_n - dt·f(V_n+1) = 0
+          løst med bisektion på [0, V_in] (g(0) ≤ 0 ≤ g(V_in)) }
+        VLo := 0;
+        VHi := I.VIn;
+        for it := 1 to 60 do
+        begin
+          VM := 0.5 * (VLo + VHi);
+          if VM - V - dt * Deriv(VM) > 0 then VHi := VM else VLo := VM;
+        end;
+        V := 0.5 * (VLo + VHi);
+      end;
+      if V > I.VIn then V := I.VIn;
+      if V < 0 then V := 0;
+    end;
+    t := t + dt;
+  end;
+  Result.Stalled := not Done;
+end;
+
+{ Junction-temperatur ved superposition: ΔT_j(t) = Σ ΔP_k·Z_th(t - t_k).
+  Effekten resamples til NTh punkter (trappefunktion). }
+procedure ThermalResponse(const I: TSOAInput; const S: TInrushSim; out TT, TJ: TDoubleDynArray);
+const
+  NTh = 800;
+var
+  PT, PZ, Pk, ZTab: TDoubleDynArray;
+  Cnt: array of Integer;
+  dt, tEnd, Sum, PPrev: Double;
+  k, j, src: Integer;
+begin
+  SOAPoints(I, PT, PZ);
+  tEnd := S.T[High(S.T)];
+  dt := tEnd / NTh;
+  TT := nil; TJ := nil;
+  SetLength(TT, NTh + 1);
+  SetLength(TJ, NTh + 1);
+  Pk := nil;
+  Cnt := nil;
+  SetLength(Pk, NTh);
+  SetLength(Cnt, NTh);
+  for k := 0 to NTh - 1 do
+  begin
+    Pk[k] := 0;
+    Cnt[k] := 0;
+  end;
+  { gennemsnitseffekt i hvert interval }
+  for src := 0 to High(S.T) do
+  begin
+    k := Min(NTh - 1, Trunc(S.T[src] / dt));
+    Pk[k] := Pk[k] + S.PD[src];
+    Inc(Cnt[k]);
+  end;
+  for k := 0 to NTh - 1 do
+    if Cnt[k] > 0 then Pk[k] := Pk[k] / Cnt[k]
+    else if k > 0 then Pk[k] := Pk[k - 1]
+    else Pk[k] := S.PD[0];
+  ZTab := nil;
+  SetLength(ZTab, NTh + 1);
+  for j := 0 to NTh do ZTab[j] := ZthFromPoints(PT, PZ, j * dt);
+  TT[0] := 0;
+  TJ[0] := I.TCase;
+  for j := 1 to NTh do
+  begin
+    Sum := 0;
+    PPrev := 0;
+    for k := 0 to j - 1 do
+    begin
+      Sum := Sum + (Pk[k] - PPrev) * ZTab[j - k];
+      PPrev := Pk[k];
+    end;
+    TT[j] := j * dt;
+    TJ[j] := I.TCase + Sum;
+  end;
+end;
+
+function PeakTj(const I: TSOAInput): Double;
+var
+  S: TInrushSim;
+  TT, TJ: TDoubleDynArray;
+  j: Integer;
+begin
+  S := SimInrush(I);
+  ThermalResponse(I, S, TT, TJ);
+  Result := -1e9;
+  for j := 0 to High(TJ) do Result := Max(Result, TJ[j]);
+  if S.Stalled then Result := Max(Result, 1e6);
+  { med fejltimer skal opladningen også nås, før timeren udløber }
+  if (I.Ctrl = icCurrentLimit) and (I.TTimer > 0) and
+    (S.Stalled or (S.TCharge >= I.TTimer)) then Result := Max(Result, 1e6);
+end;
+
+function AnalyzeSOA(const I: TSOAInput): TSOAResult;
+var
+  S: TInrushSim;
+  PT, PZ, TT, TJ: TDoubleDynArray;
+  j, nv: Integer;
+  Lo, Hi, Mid, Target, E, I2, A1, A2: Double;
+  J2: TSOAInput;
+  Grid: TDoubleDynArray;
+  Safe: array of Boolean;
+  k, m: Integer;
+const
+  NScan = 48;
+
+  procedure Warn(const W: string);
+  begin
+    SetLength(Result.Warnings, Length(Result.Warnings) + 1);
+    Result.Warnings[High(Result.Warnings)] := W;
+  end;
+
+begin
+  Result := Default(TSOAResult);
+  Result.OK := False;
+  Result.SafeParam := NaN;
+  Result.SafeMin := NaN;
+  if (I.VIn <= 0) or (I.CLoad <= 0) then begin Result.Msg := 'V_in og C skal være > 0'; Exit; end;
+  if (I.RDSon <= 0) or (I.RPath < 0) then begin Result.Msg := 'R_DS(on) skal være > 0 og R_path ≥ 0'; Exit; end;
+  if (I.Ctrl = icSlew) and (I.TRamp <= 0) then begin Result.Msg := 'Rampetiden skal være > 0'; Exit; end;
+  if (I.Ctrl = icCurrentLimit) and (I.ILimit <= 0) then begin Result.Msg := 'I_lim skal være > 0'; Exit; end;
+  if (I.Load = ilRes) and (I.RLoad <= 0) then begin Result.Msg := 'R_last skal være > 0'; Exit; end;
+  if (I.Load in [ilConstI, ilConstP]) and ((I.VUVLO <= 0) or (I.VUVLO >= I.VIn)) then
+  begin Result.Msg := 'V_UVLO skal ligge mellem 0 og V_in'; Exit; end;
+  if (I.SOAVds <= 0) then begin Result.Msg := 'SOA-aflæsningsspænding skal være > 0'; Exit; end;
+  if I.TjMax <= Max(25, I.TCase) then begin Result.Msg := 'T_j,max skal være over 25 °C og T_C'; Exit; end;
+  nv := 0;
+  for j := 0 to 4 do if I.SOAI[j] > 0 then Inc(nv);
+  if nv < 2 then begin Result.Msg := 'Angiv mindst to SOA-punkter'; Exit; end;
+  SOAPoints(I, PT, PZ);
+  for j := 1 to 4 do
+    if (I.SOAI[j] > 0) and (I.SOAI[j - 1] > 0) and (I.SOAI[j] > I.SOAI[j - 1]) then
+      Warn('SOA-strømmen skal falde med pulsbredden – kontrollér aflæsningen.');
+
+  S := SimInrush(I);
+  ThermalResponse(I, S, TT, TJ);
+  Result.T := S.T;
+  Result.VOut := S.VOut;
+  Result.ID := S.ID;
+  Result.PD := S.PD;
+  Result.VDS := S.VDS;
+  Result.Stalled := S.Stalled;
+  Result.TCharge := S.TCharge;
+  Result.ECap := 0.5 * I.CLoad * Sqr(I.VIn);
+  E := 0; I2 := 0;
+  for j := 0 to High(S.T) - 1 do
+  begin
+    E := E + 0.5 * (S.PD[j] + S.PD[j + 1]) * (S.T[j + 1] - S.T[j]);
+    if IsNan(S.TCharge) or (S.T[j] <= S.TCharge) then
+      I2 := I2 + 0.5 * (Sqr(S.ID[j]) + Sqr(S.ID[j + 1])) * (S.T[j + 1] - S.T[j]);
+    Result.IPeak := Max(Result.IPeak, S.ID[j]);
+    Result.PPeak := Max(Result.PPeak, S.PD[j]);
+  end;
+  Result.EMos := E;
+  Result.I2t := I2;
+  { T_j-kurve interpoleres til simulationsgitteret for plot }
+  Result.Tj := TJ;
+  Result.TjPeak := -1e9;
+  for j := 0 to High(TJ) do Result.TjPeak := Max(Result.TjPeak, TJ[j]);
+  Result.TjMargin := I.TjMax - Result.TjPeak;
+  if not IsNan(S.TCharge) and (S.TCharge > 0) then
+  begin
+    E := 0;
+    for j := 0 to High(S.T) - 1 do
+      if S.T[j] < S.TCharge then
+        E := E + 0.5 * (S.PD[j] + S.PD[j + 1]) * (S.T[j + 1] - S.T[j]);
+    Result.PAvg := E / S.TCharge;
+    Result.PAllowed := (I.TjMax - I.TCase) / ZthFromPoints(PT, PZ, S.TCharge);
+  end
+  else
+  begin
+    Result.PAvg := NaN;
+    Result.PAllowed := NaN;
+  end;
+  Result.RthDC := PZ[High(PZ)];
+  if I.Ctrl = icSlew then Result.CGate := I.IGate * I.TRamp / I.VIn else Result.CGate := NaN;
+  Result.TimerOK := (I.TTimer <= 0) or ((not S.Stalled) and (S.TCharge < I.TTimer));
+
+  { Z_th-kurve til plot (10 µs .. 100 s) }
+  SetLength(Result.ZT, 121);
+  SetLength(Result.ZV, 121);
+  for j := 0 to 120 do
+  begin
+    Result.ZT[j] := 1e-5 * Power(10, j / 20);
+    Result.ZV[j] := ZthFromPoints(PT, PZ, Result.ZT[j]);
+  end;
+
+  { sikker grænse: T_j ≤ T_jmax - 10 °C (og opladet før fejltimeren).
+    Skan logaritmisk og forfin grænsen med bisektion (lav I_lim kan give
+    stop, så forløbet er ikke monotont). }
+  Target := I.TjMax - 10;
+  J2 := I;
+  if I.Ctrl in [icSlew, icCurrentLimit] then
+  begin
+    if I.Ctrl = icSlew then begin Lo := 1e-6; Hi := 100; end
+    else begin Lo := 1e-3; Hi := 1e4; end;
+    SetLength(Grid, NScan + 1);
+    SetLength(Safe, NScan + 1);
+    for j := 0 to NScan do
+    begin
+      Grid[j] := Lo * Power(Hi / Lo, j / NScan);
+      if I.Ctrl = icSlew then J2.TRamp := Grid[j] else J2.ILimit := Grid[j];
+      Safe[j] := PeakTj(J2) <= Target;
+    end;
+    if I.Ctrl = icSlew then
+    begin
+      { korteste rampe hvorfra alle langsommere ramper er sikre.  Meget korte
+        ramper kan se sikre ud, fordi strømmen så kun begrænses af R_DS(on)
+        + R_path (hård indkobling) – de tælles ikke med. }
+      k := -1;
+      for j := NScan downto 0 do if not Safe[j] then begin k := j; Break; end;
+      if k < 0 then begin Result.SafeParam := Lo; Result.SafeKind := 2; end
+      else if k < NScan then
+      begin
+        A1 := Grid[k]; A2 := Grid[k + 1];
+        for j := 1 to 40 do
+        begin
+          Mid := Sqrt(A1 * A2);
+          J2.TRamp := Mid;
+          if PeakTj(J2) <= Target then A2 := Mid else A1 := Mid;
+          if A2 / A1 < 1.002 then Break;
+        end;
+        Result.SafeParam := A2;
+        Result.SafeKind := 1;
+      end;
+    end
+    else
+    begin
+      { laveste sikre I_lim-vindue [SafeMin, SafeParam] (meget høj I_lim
+        nærmer sig hård indkobling og tælles ikke med) }
+      m := -1;
+      for j := 0 to NScan do if Safe[j] then begin m := j; Break; end;
+      if m >= 0 then
+      begin
+        k := m;
+        while (k < NScan) and Safe[k + 1] do Inc(k);
+        if m = 0 then Result.SafeMin := Lo
+        else
+        begin
+          A1 := Grid[m - 1]; A2 := Grid[m];
+          for j := 1 to 40 do
+          begin
+            Mid := Sqrt(A1 * A2);
+            J2.ILimit := Mid;
+            if PeakTj(J2) <= Target then A2 := Mid else A1 := Mid;
+            if A2 / A1 < 1.002 then Break;
+          end;
+          Result.SafeMin := A2;
+        end;
+        if k = NScan then begin Result.SafeParam := Hi; Result.SafeKind := 2; end
+        else
+        begin
+          A1 := Grid[k]; A2 := Grid[k + 1];
+          for j := 1 to 40 do
+          begin
+            Mid := Sqrt(A1 * A2);
+            J2.ILimit := Mid;
+            if PeakTj(J2) <= Target then A1 := Mid else A2 := Mid;
+            if A2 / A1 < 1.002 then Break;
+          end;
+          Result.SafeParam := A1;
+          Result.SafeKind := 1;
+        end;
+      end;
+    end;
+  end;
+
+  if S.Stalled then
+    Warn('V_out når ikke 99 % af V_in: lasten trækker mere end I_lim (typisk konstant ' +
+      'effekt-last der starter for tidligt). MOSFET står i lineær drift til timeren slår fra.');
+  if Result.TjPeak > I.TjMax then
+    Warn(Format('T_j når %.0f °C > T_j,max %.0f °C – MOSFET''en er uden for SOA.',
+      [Result.TjPeak, I.TjMax]));
+  if not Result.TimerOK then
+    Warn('Controllerens fejltimer udløber før V_out er oppe – forlæng timeren eller ' +
+      'øg strømmen.');
+  if (I.Ctrl = icHard) then
+    Warn('Hård indkobling: strømmen begrænses kun af R_DS(on) + R_path. Tjek stik, ' +
+      'sikring og kondensatorens rippelstrøm (I²t).');
+  Result.OK := True;
+end;
+
+{ ----------------------------------------------------------- worst-case: 555 }
+
+procedure T555WorstCase(const I: T555Input; const R: T555Result; const S: TWCSettings;
+  out Vars: TWCVarArray; out WF, WD, WT: TWCResult);
+var
+  Diode: Boolean;
+
+  { X = (k_int, R_A, C [, R_B] [, V_CC, V_f]) }
+  procedure Times(const X: TDoubleDynArray; TempC: Double; out TH, TL: Double);
+  var
+    VC, VCC: Double;
+  begin
+    VCC := I.VCC;
+    VC := VCC;
+    if Diode then
+    begin
+      VCC := X[4];
+      VC := VCC - (X[5] + T555VfTC * (TempC - WCTRef));
+      TH := X[0] * ChargeTime(X[1], X[2], VC, VCC);
+    end
+    else
+      TH := X[0] * ChargeTime(X[1] + X[3], X[2], VC, VCC);
+    TL := X[0] * X[3] * X[2] * Ln(2);
+  end;
+
+  function FFreq(const X: TDoubleDynArray; TempC: Double): Double;
+  var
+    TH, TL: Double;
+  begin
+    Times(X, TempC, TH, TL);
+    if Fin(TH) and (TH + TL > 0) then Result := 1 / (TH + TL) else Result := NaN;
+  end;
+
+  function FDuty(const X: TDoubleDynArray; TempC: Double): Double;
+  var
+    TH, TL: Double;
+  begin
+    Times(X, TempC, TH, TL);
+    if Fin(TH) and (TH + TL > 0) then Result := TH / (TH + TL) else Result := NaN;
+  end;
+
+  function FPulse(const X: TDoubleDynArray; TempC: Double): Double;
+  begin
+    Result := X[0] * X[1] * X[2] * Ln(3);
+  end;
+
+begin
+  Vars := nil;
+  WF := Default(TWCResult);
+  WD := Default(TWCResult);
+  WT := Default(TWCResult);
+  if not R.OK then Exit;
+  Diode := (I.Mode = tmAstable) and I.UseDiode;
+  WCAdd(Vars, WCVar('555 intern', 1, T555IntTol[I.Kind, I.Mode], T555IntTC[I.Kind, I.Mode]));
+  WCAdd(Vars, WCRes('R_A', R.RA, S));
+  WCAdd(Vars, WCCap('C', R.CE, S));
+  if I.Mode = tmAstable then
+  begin
+    WCAdd(Vars, WCRes('R_B', R.RB, S));
+    if Diode then
+    begin
+      WCAdd(Vars, WCSupply('V_CC', I.VCC, S));
+      WCAdd(Vars, WCVar('V_f', I.VF, T555VfTol, 0));
+    end;
+    WF := WCAnalyze(Vars, S, @FFreq);
+    WD := WCAnalyze(Vars, S, @FDuty);
+  end
+  else
+    WT := WCAnalyze(Vars, S, @FPulse);
+end;
+
+{ --------------------------------------------------------- worst-case: zener }
+
+procedure ZenerWorstCase(const I: TZenerInput; const R: TZenerResult; TCmVK: Double;
+  const S: TWCSettings; out Vars: TWCVarArray; out WIz, WPz, WVout: TWCResult);
+
+  { X = (V_in, I_L, V_Z, R_s); V_Z(T) = V_Z + TK·(T - 25 °C) }
+  function Iz(const X: TDoubleDynArray; TempC: Double; out VZ0: Double): Double;
+  begin
+    VZ0 := X[2] + TCmVK * 1e-3 * (TempC - WCTRef) - I.RZ * I.IZT;
+    Result := ZenerIZ(X[0], VZ0, I.RZ, X[3], X[1]);
+  end;
+
+  function FIz(const X: TDoubleDynArray; TempC: Double): Double;
+  var
+    V0: Double;
+  begin
+    Result := Iz(X, TempC, V0);
+  end;
+
+  function FPz(const X: TDoubleDynArray; TempC: Double): Double;
+  var
+    V0, Izv: Double;
+  begin
+    Izv := Iz(X, TempC, V0);
+    if Izv < 0 then Izv := 0;   { Max(0, x) ville vælge Single-varianten }
+    Result := Izv * (V0 + I.RZ * Izv);
+  end;
+
+  function FVout(const X: TDoubleDynArray; TempC: Double): Double;
+  var
+    V0, Izv: Double;
+  begin
+    Izv := Iz(X, TempC, V0);
+    { zeneren leder ikke: V_out = V_in - R_s·I_L }
+    if Izv <= 0 then Result := X[0] - X[3] * X[1]
+    else Result := V0 + I.RZ * Izv;
+  end;
+
+begin
+  Vars := nil;
+  WIz := Default(TWCResult);
+  WPz := Default(TWCResult);
+  WVout := Default(TWCResult);
+  if not (R.OK and (R.Rs > 0) and Fin(TCmVK)) then Exit;
+  WCAdd(Vars, WCRange('V_in', I.VInMin, I.VInMax));
+  WCAdd(Vars, WCRange('I_L', I.ILMin, I.ILMax));
+  WCAdd(Vars, WCVar('V_Z', I.VZ, I.TolPct, 0));
+  WCAdd(Vars, WCRes('R_s', R.Rs, S));
+  WIz := WCAnalyze(Vars, S, @FIz);
+  WPz := WCAnalyze(Vars, S, @FPz);
+  WVout := WCAnalyze(Vars, S, @FVout);
 end;
 
 end.

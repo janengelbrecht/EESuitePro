@@ -50,11 +50,12 @@
 unit uEngine_Mod11_Battery;
 
 {$mode objfpc}{$H+}
+{$modeswitch nestedprocvars}
 
 interface
 
 uses
-  SysUtils, Math, Types, uCore_ESeries;
+  SysUtils, Math, Types, uCore_ESeries, uCore_WorstCase;
 
 const
   MaxProfileModes = 10;
@@ -183,6 +184,8 @@ type
     R1Target: Double;        { komparator: ønsket R1 [Ω] }
     RTolPct: Double;
     VRefTolPct: Double;
+    IHystTolPct: Double;     { EN-benets hysteresestrøm [%] }
+    WC: TWCSettings;         { fælles TK og temperaturområde }
   end;
 
   TChargeResult = record
@@ -204,6 +207,8 @@ type
     VStartAct, VStopAct: Double;
     VStartMin, VStartMax, VStopMin, VStopMax: Double;
     IDiv: Double;                   { delerstrøm ved V_start }
+    UVVars: TWCVarArray;            { worst-case-variabler (R, V_ref, I_hys) }
+    UVWStart, UVWStop: TWCResult;
     TSweep, KSweep: TDoubleDynArray;
   end;
 
@@ -678,6 +683,8 @@ begin
   Result.R1Target := 1e6;
   Result.RTolPct := 1;
   Result.VRefTolPct := 1;
+  Result.IHystTolPct := 10;
+  Result.WC := DefaultWCSettings;
 end;
 
 { UVLO-tærskler for givne modstande og reference }
@@ -708,12 +715,50 @@ begin
   end;
 end;
 
+{ UVLO-worst-case: R1, R2, (R3) med modulets tolerance og den fælles TK, V_ref med
+  modulets tolerance og reference-TK'en, I_hys (EN-metoderne) med sin tolerance }
+procedure UVLOWorstCase(const I: TChargeInput; R1, R2, R3: Double; out Vars: TWCVarArray;
+  out WStart, WStop: TWCResult);
+var
+  Comp: Boolean;
+
+  procedure Th(const X: TDoubleDynArray; out Vs, Vp: Double);
+  begin
+    if Comp then UVLOThresholds(I.Method, X[0], X[1], X[3], X[2], I.VOH, I.IHyst, Vs, Vp)
+    else UVLOThresholds(I.Method, X[0], X[1], NaN, X[2], I.VOH, X[3], Vs, Vp);
+  end;
+
+  function FStart(const X: TDoubleDynArray; TempC: Double): Double;
+  var
+    Vp: Double;
+  begin
+    Th(X, Result, Vp);
+  end;
+
+  function FStop(const X: TDoubleDynArray; TempC: Double): Double;
+  var
+    Vs: Double;
+  begin
+    Th(X, Vs, Result);
+  end;
+
+begin
+  Vars := nil;
+  Comp := I.Method = umComparator;
+  WCAdd(Vars, WCVar('R1', R1, I.RTolPct, I.WC.RTCppm));
+  WCAdd(Vars, WCVar('R2', R2, I.RTolPct, I.WC.RTCppm));
+  WCAdd(Vars, WCVar('V_ref', I.VRef, I.VRefTolPct, I.WC.RefTCppm));
+  if Comp then WCAdd(Vars, WCVar('R3', R3, I.RTolPct, I.WC.RTCppm))
+  else WCAdd(Vars, WCVar('I_hys', I.IHyst, I.IHystTolPct, 0));
+  WStart := WCAnalyze(Vars, I.WC, @FStart);
+  WStop := WCAnalyze(Vars, I.WC, @FStop);
+end;
+
 function AnalyzeCharge(const I: TChargeInput): TChargeResult;
 var
   R: TChargeResult;
-  k, c, NC: Integer;
-  ac, ah, Rc, Rh, G1, G2, G3, Rlow, tR, tV, s1, s2, s3, sv, a, b, Rn: Double;
-  Vs, Vp: Double;
+  k: Integer;
+  ac, ah, Rc, Rh, G1, G2, G3, Rlow, Rn: Double;
 begin
   R := Default(TChargeResult);
   R.OK := False;
@@ -815,8 +860,10 @@ begin
   R.R3Ideal := NaN;
   R.R3 := NaN;
   if (I.VStart <= I.VStop) or (I.VStop <= I.VRef) or (I.VRef <= 0) or (I.RTolPct < 0) or
-    (I.RTolPct > 20) or (I.VRefTolPct < 0) or (I.VRefTolPct > 20) then
-    R.UVMsg := 'UVLO: kræver V_start > V_stop > V_ref > 0 og tolerancer 0-20 %.'
+    (I.RTolPct > 20) or (I.VRefTolPct < 0) or (I.VRefTolPct > 20) or IsNan(I.IHystTolPct) or
+    (I.IHystTolPct < 0) or (I.IHystTolPct > 50) then
+    R.UVMsg := 'UVLO: kræver V_start > V_stop > V_ref > 0, R- og V_ref-tolerance 0-20 % og ' +
+      'I_hys-tolerance 0-50 %.'
   else if (I.Method = umComparator) and ((I.VOH <= I.VRef) or (I.R1Target <= 0)) then
     R.UVMsg := 'UVLO: komparatoren kræver V_OH > V_ref og R1 > 0.'
   else if (I.Method <> umComparator) and (I.IHyst <= 0) then
@@ -858,27 +905,10 @@ begin
       begin
         UVLOThresholds(I.Method, R.R1, R.R2, R.R3, I.VRef, I.VOH, I.IHyst, R.VStartAct,
           R.VStopAct);
-        { worst case: alle hjørner af R1, R2, (R3) og V_ref }
-        R.VStartMin := Infinity; R.VStartMax := -Infinity;
-        R.VStopMin := Infinity; R.VStopMax := -Infinity;
-        if I.Method = umComparator then NC := 16 else NC := 8;
-        for c := 0 to NC - 1 do
-        begin
-          if Odd(c) then s1 := 1 else s1 := -1;
-          if Odd(c shr 1) then s2 := 1 else s2 := -1;
-          if Odd(c shr 2) then sv := 1 else sv := -1;
-          if Odd(c shr 3) then s3 := 1 else s3 := -1;
-          a := R.R1 * (1 + s1 * I.RTolPct / 100);
-          b := R.R2 * (1 + s2 * I.RTolPct / 100);
-          tR := R.R3;
-          if I.Method = umComparator then tR := R.R3 * (1 + s3 * I.RTolPct / 100);
-          tV := I.VRef * (1 + sv * I.VRefTolPct / 100);
-          UVLOThresholds(I.Method, a, b, tR, tV, I.VOH, I.IHyst, Vs, Vp);
-          R.VStartMin := Min(R.VStartMin, Vs);
-          R.VStartMax := Max(R.VStartMax, Vs);
-          R.VStopMin := Min(R.VStopMin, Vp);
-          R.VStopMax := Max(R.VStopMax, Vp);
-        end;
+        { worst case: alle hjørner af R1, R2, (R3), V_ref og I_hys ved T_min, 25 °C og T_max }
+        UVLOWorstCase(I, R.R1, R.R2, R.R3, R.UVVars, R.UVWStart, R.UVWStop);
+        R.VStartMin := R.UVWStart.Min; R.VStartMax := R.UVWStart.Max;
+        R.VStopMin := R.UVWStop.Min; R.VStopMax := R.UVWStop.Max;
         R.IDiv := R.VStartAct / (R.R1 + R.R2);
         R.UVOK := True;
       end;
