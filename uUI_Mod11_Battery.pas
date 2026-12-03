@@ -21,7 +21,7 @@ uses
   Classes, SysUtils, Math, Controls, StdCtrls, ExtCtrls, ComCtrls, Graphics,
   Forms, Grids, Spin, fpjson,
   TAGraph, TASeries, TATypes, TASources, TAChartUtils,
-  uCore_UnitParser, uCore_ESeries, uCore_Export, uCore_WorstCase, uUI_ModuleBase,
+  uCore_UnitParser, uCore_ESeries, uCore_Export, uCore_WorstCase, uUI_ModuleBase, uCore_CompDB, uUI_CompDB,
   uEngine_Mod11_Battery;
 
 type
@@ -397,6 +397,10 @@ begin
     'Temperaturfaktoren er typiske databladsværdier ved lav belastning (C/20-C/5).');
   Reg('p_chem', cbPChem); Reg('p_cap', edPCap); Reg('p_ns', spPNs); Reg('p_np', spPNp);
   Reg('p_temp', edPTemp); Reg('p_self', edPSelf); Reg('p_res', edPRes);
+  with MakeCompButtons(Self, G, ccBattery, @InputChanged) do
+  begin
+    Bind('chem', cbPChem); Bind('cap', edPCap); Bind('self', edPSelf);
+  end;
   G := MakeGroup(SB, 'Regulator mellem batteri og last');
   cbPReg := MakeCombo(G, 'Type', RegItems, Ord(D.Reg), @InputChanged);
   edPVLoad := MakeEngEdit(G, 'Lastens spænding', 'V', D.VLoad, @InputChanged);
@@ -555,6 +559,8 @@ begin
     'levetiden. En Li-SOCl2-bobbincelle har ofte 10-30 Ω og kan ikke levere radio-pulser alene.');
   Reg('u_voc', edUVoc); Reg('u_rint', edURint); Reg('u_ibase', edUIbase); Reg('u_ipk', edUIpk);
   Reg('u_tp', edUTp); Reg('u_per', edUPer); Reg('u_vbo', edUVbo);
+  with MakeCompButtons(Self, G, ccBattery, @InputChanged) do
+    Bind('rint', edURint);
   G := MakeGroup(SB, 'Kondensator (C1101)');
   cbUType := MakeCombo(G, 'Type', CapTypeItems, 2, @InputChanged);
   edUEsr := MakeEngEdit(G, 'ESR', 'Ω', D.ESR, @InputChanged);

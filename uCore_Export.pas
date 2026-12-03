@@ -19,6 +19,7 @@ uses
 const
   EESuiteAppName = 'EE-Suite Pro';
   EESuiteVersion = '1.0.0';
+  EESuiteStage = 'Etape 17 – komponentdatabase og designrapport';
   EESuiteProjectFormat = 1;
 
 type

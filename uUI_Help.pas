@@ -2001,6 +2001,10 @@ begin
     #10 +
     'Ctrl+W | Fælles worst-case-indstillinger (tolerancer, TK og temperaturområde)' +
     #10 +
+    'Ctrl+K | Komponentdatabase (op-amps, MOSFET''er, ADC''er, TVS-dioder, krystaller og batterier)' +
+    #10 +
+    'Ctrl+R | Designrapport (HTML) for det aktive modul, udvalgte moduler eller hele projektet' +
+    #10 +
     'Ctrl+Q | Afslut' +
     #10 +
     'Alt+← / Alt+→ | Tilbage og frem i manualen' +
@@ -2130,6 +2134,95 @@ begin
     'Filterets f_c findes med fortegnsmetoden på et frekvensgitter. For Chebyshev og' +
     ' elliptiske filtre kan rippel i pasbåndet give spring, som metoden ikke fanger; rapporten' +
     ' skriver det.');
+  M.Section('1.5', 'Komponentdatabase', 'komponentdatabase database komponent bibliotek op-amp mosfet adc tvs krystal batteri' + ' datablad vælg gem import eksport json ee_components');
+  M.Para(
+    'Komponentdatabasen samler databladsværdier for op-amps, MOSFET''er, ADC''er, TVS-dioder,' +
+    ' krystaller og batterier. Den åbnes med knappen Komponenter i værktøjslinjen, med Ctrl+K' +
+    ' eller fra menuen Værktøjer. Listen viser én kategori ad gangen med søgning i navn,' +
+    ' producent og note, og under listen står alle felter for den valgte komponent.');
+  M.Para(
+    'Databasen har to slags komponenter. Indbyggede komponenter er eksempler med typiske' +
+    ' databladsværdier og kan ikke ændres; brug Kopiér som ny for at lave en egen version.' +
+    ' Egne komponenter oprettes med Ny..., kan redigeres og slettes og gemmes automatisk i' +
+    ' ee_components.json i brugerens konfigurationsmappe (stien står nederst i vinduet).');
+  M.Sub('Vælg en komponent i et modul');
+  M.Para('Grupperne med databladsværdier har knapperne Vælg fra database... og Gem i database...:');
+  M.Table(
+    'Modul og fane | Gruppe | Felter, der udfyldes' +
+    #10 +
+    'Modul 1, Aktiv filtersyntese | Op-amp | GBW, A_OL, slew rate, e_n, i_n, 1/f-hjørner og' +
+    ' udgangens og CM-områdets afstand til skinnerne' +
+    #10 +
+    'Modul 4, ESD | TVS-diode | V_BR, R_dyn, C_TVS og bidirektionel (TVS slås til)' +
+    #10 +
+    'Modul 7, ENOB-budget / S&H / Oversampling | ADC | Opløsning, V_FS, f_s, INL, DNL, SFDR,' +
+    ' C_SH og R_switch' +
+    #10 +
+    'Modul 9, MOSFET | MOSFET (datablad) | V_th, V_gp, Q_g, Q_gs, Q_gd, R_g,int, C_oss,' +
+    ' R_DS(on), α og T_J,max' +
+    #10 +
+    'Modul 9, Pierce | Krystal (datablad) | f, C_L, C0, C_m, ESR og drive level' +
+    #10 +
+    'Modul 11, Strømprofil / Pulslast | Batteri / Batteri og last | Kemi, kapacitet og' +
+    ' selvafladning / R_int');
+  M.Para(
+    'Felter, som er ukendte i databasen (tomme), ændres ikke, og statuslinjen skriver hvor' +
+    ' mange. Kontrollér dem. Gem i database... gemmer modulets aktuelle værdier som en egen' +
+    ' komponent, så den kan genbruges i andre projekter.');
+  M.Sub('Deling og projektmappe');
+  M.Para(
+    'Importér JSON... og Eksportér JSON... flytter egne komponenter mellem computere eller' +
+    ' lægger en kopi i projektmappen. En import erstatter egne komponenter med samme navn og' +
+    ' springer navne over, som allerede bruges af en indbygget komponent.');
+  M.Warning(
+    'De indbyggede værdier er typiske eller maksimale værdier fra producenternes datablade og' +
+    ' er kun ment som udgangspunkt. Kontrollér altid mod det aktuelle datablad, især ved den' +
+    ' driftsspænding, strøm og temperatur, du bruger (fx R_DS(on) ved din V_GS og C_TVS ved' +
+    ' din spænding).');
+  M.Section('1.6', 'Designrapport (HTML/PDF)', 'rapport designrapport dokumentation html pdf udskriv projektmappe advarsler grafer stykliste');
+  M.Para(
+    'Fil → Designrapport (HTML)... (Ctrl+R) eller knappen Rapport i værktøjslinjen laver en' +
+    ' rapport, der dokumenterer beregningen. Vælg det aktive modul, alle moduler eller' +
+    ' udvalgte moduler, og skriv titel, forfatter og en note om formål og revision. Titel,' +
+    ' forfatter og note gemmes i projektfilen.');
+  M.Para(
+    'Rapporten er én selvstændig HTML-fil, som foreslås gemt i projektmappen ved siden af' +
+    ' projektfilen. Den indeholder:');
+  M.Bullets(
+    'forside med projekt, dato, programversion og de fælles indstillinger (E-serie og worst-case)' +
+    #10 +
+    'et sammendrag af alle advarsler i de valgte moduler' +
+    #10 +
+    'for hver fane: indtastningerne pr. gruppe, resultattabellerne og graferne (som billeder i filen)' +
+    #10 +
+    'modulets stykliste');
+  M.Para(
+    'Rapporten viser præcis det, der står i programmet, så beregn og kontrollér først. Felter,' +
+    ' der er låst (fx af de fælles worst-case-indstillinger), står med grå tekst. Gem som PDF' +
+    ' ved at åbne rapporten i browseren og vælge Udskriv → Gem som PDF; hvert modul starter på' +
+    ' en ny side.');
+  M.Section('1.7', 'Forbindelser mellem moduler', 'send til modul overfør forbindelse modul 2 modul 3 modul 4 modul 7 modul 1 modul 9' + ' crosstalk ledningsbåren emi mosfet anti-aliasing');
+  M.Para(
+    'Knapperne Send til Modul X overfører resultater, så du ikke skal taste dem igen.' +
+    ' Målmodulet åbnes, og statuslinjen fortæller, hvad der blev overført.');
+  M.Table(
+    'Fra | Til | Hvad' +
+    #10 +
+    'Modul 7, Anti-aliasing & S/H | Modul 1, Krav | Anti-aliasing-krav (pasbånd, stopbånd og' +
+    ' dæmpning) til ordensberegningen' +
+    #10 +
+    'Modul 3, SMPS-effekttrin | Modul 4, Ledningsbåren EMI | Indgangsstrømmens bølgeform,' +
+    ' f_sw, D, dal- og topstrøm, V_in,min, P_out og η' +
+    #10 +
+    'Modul 2, Impedans | Modul 4, Crosstalk | Kantkoblet microstrip eller stripline: W, S, H,' +
+    ' H2, kobbertykkelse, ε_r og linjelængden fra fanen Tab & S-parametre' +
+    #10 +
+    'Modul 9, MOSFET | Modul 3, SMPS-effekttrin | R_DS(on) ved den beregnede T_J og en' +
+    ' ækvivalent skiftetid (gennemsnit af tænd- og sluk-overlap)');
+  M.Note(
+    'Modul 9 regner skiftetiden ved sit eget arbejdspunkt (V_DS, I_D, gate-driver). Brug samme' +
+    ' arbejdspunkt som i Modul 3, ellers passer skiftetiden ikke. Løber MOSFET''en termisk' +
+    ' løbsk, sendes intet.');
 end;
 
 procedure AddHelpChapter2(M: THelpManual);
@@ -2799,7 +2892,9 @@ begin
   M.Para(
     'Modul 2 har seks under-faner: Impedans, Tab & S-parametre, Timing & skew, Strøm' +
     ' (IPC-2152), Vias og Spiralspole. Modulet regner med lukkede formler, som er kalibreret' +
-    ' mod en indbygget 2D-feltløser, og kan altid kontrollere resultatet med feltløseren.');
+    ' mod en indbygget 2D-feltløser, og kan altid kontrollere resultatet med feltløseren.' +
+    ' Knappen Send til Modul 4 (crosstalk) under Impedans sender en kantkoblet geometri til' +
+    ' crosstalk-fanen i Modul 4 (se [[1.7|afsnit 1.7]]).');
   M.Section('4.1', 'Kontrolleret impedans og breddesyntese', 'microstrip stripline differentialpar broadside gcpw z0 zdiff impedans syntese solder mask' + ' ruhed εeff');
   M.Para(
     'Strukturerne er microstrip, embedded microstrip, stripline, asymmetrisk stripline,' +
@@ -2930,9 +3025,10 @@ begin
   M.Para(
     'Modul 3 har fem under-faner: PDN, SMPS-effekttrin, Kompensation, RC-snubber og Termik.' +
     ' Knappen Send til Modul 4 under SMPS-effekttrin sender indgangsstrømmen ved V_in,min til' +
-    ' fanen Ledningsbåren EMI i Modul 4 (se [[6.5|afsnit 6.5]]). Modulet dækker hele vejen fra' +
-    ' strømforsyningens effekttrin og regulering til forsyningsnettet på printet og den' +
-    ' termiske dimensionering.');
+    ' fanen Ledningsbåren EMI i Modul 4 (se [[6.5|afsnit 6.5]]). Knappen Send til Modul 3 i' +
+    ' Modul 9''s MOSFET-fane udfylder R_DS(on) kontakt og skiftetiden (se [[1.7|afsnit 1.7]]).' +
+    ' Modulet dækker hele vejen fra strømforsyningens effekttrin og regulering til' +
+    ' forsyningsnettet på printet og den termiske dimensionering.');
   M.Section('5.1', 'PDN-målimpedans, kondensatorbanker og kavitetsmodel', 'pdn ztarget målimpedans afkobling kondensator esr esl srf antiresonans kavitet okoshi lei plan vrm');
   M.Para(
     'Et forsyningsnet (PDN) skal holde spændingen inden for tolerancen, mens lasten skifter' +
@@ -3687,6 +3783,12 @@ begin
     ' løbskhed. Programmet viser også den gate-strøm, der skal til for en ønsket koblingstid,' +
     ' og den største R_g,ext, der overholder den.');
   M.Para('Kontrol mod ngspice (48 V, 10 A): Miller-fald 8,77 ns og stigning 10,30 ns mod 8,87 ns og 10,43 ns.');
+  M.Para(
+    'Knappen Vælg fra database... i gruppen MOSFET (datablad) udfylder databladsfelterne fra' +
+    ' komponentdatabasen ([[1.5|afsnit 1.5]]). Knappen Send til Modul 3 sender R_DS(on) ved' +
+    ' den beregnede T_J og den ækvivalente skiftetid ½·((t_ri + t_fv) + (t_rv + t_fi)) til' +
+    ' SMPS-effekttrinnet i Modul 3, så Modul 3''s koblingstab svarer til dette arbejdspunkt' +
+    ' ([[1.7|afsnit 1.7]]).');
   M.Note(
     'Netlisten bruger konstante kapaciteter. Plateauet og koblingstiderne passer, men den' +
     ' fulde 0–100 %-kurve afviger i triode-halen.');
@@ -4226,8 +4328,10 @@ begin
     'Projektet gemmes som JSON med filendelsen .eeproj.json. Filen har felterne application,' +
     ' version, format, saved, modules og settings. Under modules har hvert modul sin egen' +
     ' sektion navngivet efter modulets ID (fx mod1_filter_opamp, mod12_controlpll og' +
-    ' tools_eseries for Værktøjer). Under settings gemmes den globale E-serie (rSeries) og den' +
-    ' aktive fane (activeTab).');
+    ' tools_eseries for Værktøjer). Under settings gemmes den globale E-serie (rSeries), den' +
+    ' aktive fane (activeTab), worst-case-indstillingerne (worstCase) og designrapportens' +
+    ' titel, forfatter og note (report). Komponentdatabasen gemmes ikke i projektfilen, men i' +
+    ' ee_components.json ([[1.5|afsnit 1.5]]).');
   M.Para(
     'Når en fil indlæses, nulstilles hvert modul først til standardværdier, og derefter' +
     ' indlæses de nøgler, filen har. Det gør formatet bagudkompatibelt: en fil fra en' +
@@ -4274,6 +4378,10 @@ begin
     'Fælles worst-case | Alle værktøjer og moduler mod uafhængig Python-hjørneberegning;' +
     ' nominelle værdier mod modulernes analyser (26 kontroller); Modul 1 mod Monte Carlo; fuzz' +
     ' 43 500 + 9 280 tilfælde | Under 10⁻¹³ relativt; 0 afvigelser; 0 undtagelser' +
+    #10 +
+    'Komponentdatabase og rapport | Alle indbyggede komponenter sat ind i alle bundne felter' +
+    ' og læst tilbage; designrapport for alle 13 faner; Send-knapperne Modul 2 → 4 og Modul 9' +
+    ' → 3 | 0 afvigelser; 0 undtagelser' +
     #10 +
     'Værktøjer | Håndregning og lærebogsformler; feedback-deler mod uafhængig hjørneberegning' +
     ' (1800 par) | Alle viste cifre; 0 afvigelser');

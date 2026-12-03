@@ -1,18 +1,18 @@
 # EE-Suite Pro – Brugermanual
 
 **Hardware, Analog, RF & PCB Engineering Suite i Free Pascal / Lazarus**
-Komplet brugermanual for version 1.0.0, Etape 16
+Komplet brugermanual for version 1.0.0, Etape 17
 
 | Felt | Værdi |
 |---|---|
 | Produkt | EE-Suite Pro – Hardware, Analog, RF & PCB Engineering Suite |
-| Version | 1.0.0, Etape 16 (Modul 1–12, Værktøjer med 12 hurtigberegnere, interaktiv brugermanual, ordensberegning i Modul 1, feedback-deler, anti-aliasing-krav, anti-windup, R_par, støj og sving i aktive filtre, MOSFET-SOA og inrush, fælles worst-case i alle moduler, peak current mode og ledningsbåren EMI) |
+| Version | 1.0.0, Etape 17 (Modul 1–12, Værktøjer med 12 hurtigberegnere, interaktiv brugermanual, ordensberegning i Modul 1, feedback-deler, anti-aliasing-krav, anti-windup, R_par, støj og sving i aktive filtre, MOSFET-SOA og inrush, fælles worst-case i alle moduler, peak current mode, ledningsbåren EMI, komponentdatabase, designrapport og modulforbindelser) |
 | Platforme | Windows (Win32/Win64), Linux (GTK2, testet), macOS (Cocoa, ikke testet) |
 | Netværk | Ingen. Programmet kører 100 % offline |
 | Eksport | SPICE-netliste (`.cir`), stykliste (`.csv`, `.md`), C99-header (`.h`), JSON-projektfil (`.eeproj.json`) og offline HTML-manual |
 | Denne manual | `manual.md` (Markdown) og `readme.html` (selvstændig HTML-udgave med samme indhold) |
 
-> **BEMÆRK:** Manualen beskriver programmet, som det ser ud i Etape 16. Alle tal i eksemplerne er enten programmets egne verificerede resultater eller håndregninger med programmets formler. Håndregnede tal er markeret som *håndregning*, og programmet kan vise flere decimaler eller vælge en anden, lige så god E-serie-kombination.
+> **BEMÆRK:** Manualen beskriver programmet, som det ser ud i Etape 17. Alle tal i eksemplerne er enten programmets egne verificerede resultater eller håndregninger med programmets formler. Håndregnede tal er markeret som *håndregning*, og programmet kan vise flere decimaler eller vælge en anden, lige så god E-serie-kombination.
 
 <a id="toc"></a>
 ## Indholdsfortegnelse
@@ -377,6 +377,8 @@ Hovedvinduet har fra oven: menulinje, værktøjslinje, fanerne for modulerne og 
 | SPICE .cir | Netliste for den aktive fane (`Ctrl+E`) |
 | BOM CSV / BOM MD | Samlet stykliste fra alle moduler som CSV eller Markdown |
 | C-header | Samlet C99-header fra alle moduler (`Ctrl+H`) |
+| Rapport | Designrapport (HTML) for aktivt modul, udvalgte eller alle moduler (`Ctrl+R`), se [5.6](#s5-6) |
+| Komponenter | Komponentdatabasen (`Ctrl+K`), se [5.5](#s5-5) |
 | Hjælp | Brugermanualen ved kapitlet for den aktive fane (`F1`) |
 
 **Menuer**
@@ -398,6 +400,8 @@ Hovedvinduet har fra oven: menulinje, værktøjslinje, fanerne for modulerne og 
 | `Ctrl+E` | Eksportér SPICE-netliste for den aktive fane |
 | `Ctrl+H` | Eksportér C99-header for alle moduler |
 | `Ctrl+W` | Fælles worst-case-indstillinger |
+| `Ctrl+K` | Komponentdatabase |
+| `Ctrl+R` | Designrapport (HTML) |
 | `Ctrl+Q` | Afslut |
 | `Alt+←` / `Alt+→` | Tilbage og frem i manualen |
 | `Ctrl+F` | Gå til søgefeltet i manualen |
@@ -624,7 +628,7 @@ Pos;Antal;Reference;Type;Værdi;Værdi_SI;Tolerance;Pakke;Beskrivelse;Gruppe
 2;1;"R102";"Modstand";"12.4 kΩ";12400;"1% E96";"0603";"Tyndfilm, frekvens/Q-bestemmende (ideel 12.441 kΩ)";""
 3;1;"C101";"Kondensator";"12 nF";1.2E-8;"5% E12";"0805";"C0G/NP0, frekvens/Q-bestemmende (ideel 12 nF)";""
 4;2;"C102, C202";"Kondensator";"10 nF";1E-8;"5% E12";"0805";"C0G/NP0, frekvens/Q-bestemmende (ideel 10 nF)";""
-5;1;"U101";"Op-amp";"GBW >= 54.1 kHz";0;"-";"SOIC-8/SOT-23-5";"Op-amp, GBW valgt 10 MHz, SR 10 MV/s";""
+5;1;"U101";"Op-amp";"GBW >= 54.1 kHz";0;"-";"SOIC-8/SOT-23-5";"Op-amp, GBW valgt 10 MHz, SR 10 V/µs";""
 ```
 
 Kolonnen `Værdi_SI` har tallet i SI-enheder med punktum, så den kan bruges til sortering og opslag i et ERP- eller PLM-system.
@@ -1423,6 +1427,7 @@ Worst case regnes eksakt i alle 16 hjørner af V_ref (±), R1 (±), R2 (±) og I
 | Fælles worst-case (Etape 15) | Værktøjer (strømdeler, dæmpningsled, RC, 555, køleplade, kabel, filtre), bro, RS-485, RC-tider, Pierce og PID mod uafhængig Python; alle nominelle værdier mod modulernes analyser; Modul 1 mod Monte Carlo | Samme min/max; samme nominelle | Største afvigelse 6,5·10⁻¹⁴; 26 kontroller, 0 afvigelser |
 | Peak current mode (Etape 16) | Ridley-modellen (buck, boost, buck-boost, flyback) mod en cyklus-for-cyklus switch-simulering i Python (eksakt matrixeksponential, sweep af små signaler) | Samme $v_o/v_c$ | Under 0,1 dB og 0,3° op til $f_{sw}/10$; under 0,6 dB og 1° op til $f_{sw}/6$ |
 | Ledningsbåren EMI (Etape 16) | Harmoniske, filtre og LISN mod uafhængig Python (numerisk Fourier-integration) og ngspice (filter + LISN, .ac pr. harmonisk); Erickson-dæmpning mod numerisk søgning af $|Z_o|_{max}$; fuzz med 3 000 tilfælde | Samme dBµV; samme optimum | Afvigelse < 10⁻⁴ dB; $|Z_o|_{max}$ 0,8660 Ω begge; 0 undtagelser |
+| Komponentdatabase og rapport (Etape 17) | Alle 42 indbyggede komponenter sat ind i alle 9 bundne grupper og læst tilbage; import af 10 defekte/blandede JSON-filer; designrapport for alle 13 faner (GUI med FPU-undtagelser slået til); Send Modul 2 → 4 og 9 → 3 | Samme værdier | 0 afvigelser; defekte filer afvist med dansk besked; 0 undtagelser |
 | Fuzz-test, worst-case | 3000 runder med tilfældige indstillinger og indtastninger i alle seks beregninger (43 500 resultater), FPU-undtagelser slået til | Ingen undtagelser; min ≤ nominel ≤ max | 0 fejl |
 
 GUI'en er kørt med FPU-undtagelser slået til gennem alle 11 under-faner uden undtagelser (Etape 10); feedback-deleren er testet i GUI'en i Etape 12. Projektfil-rundturen er testet: en Etape 8-fil indlæses uændret for Modul 1–12, og ændrede værktøjsværdier (inkl. tabellerne for spændingsdeler, strømdeler og RC-attenuator) gemmes og indlæses identisk.
@@ -3329,6 +3334,7 @@ Programmets forfattere påtager sig intet ansvar for konstruktioner, der er base
 | Eksplicit R_par-formel (Modul 8) | **Tilføjet i Etape 12** | — | R_par ved midttemperatur, valgt T0 eller egen værdi med R-linearitetsfejl (se [kapitel 11](#kap11)) |
 | Forsyning, udgangssving og støj i aktive filtre (Modul 1) | **Tilføjet i Etape 13** | — | Fanen *Støj & sving* (se [kapitel 4](#kap4)) |
 | MOSFET-SOA og inrush (Modul 9) | **Tilføjet i Etape 13** | — | Under-fanen *SOA & inrush* (se [kapitel 12](#kap12)) |
+| Komponentdatabase og designrapport | **Tilføjet i Etape 17** | Databasens indbyggede dele er typiske eksempelværdier, ikke garanterede databladsværdier. Rapporten viser modulernes aktuelle tilstand, så en ændring efter sidste beregning slår først igennem ved næste beregning | Kontrollér altid værdierne mod det aktuelle datablad, og gem projektet sammen med rapporten (se [5.5](#s5-5) og [5.6](#s5-6)) |
 
 <a id="s16-3"></a>
 ### 16.3 Modelantagelser og kompromisser pr. modul
@@ -3424,7 +3430,7 @@ Programmets forfattere påtager sig intet ansvar for konstruktioner, der er base
 
 | Symptom | Årsag | Løsning |
 |---|---|---|
-| F1 eller **Hjælp** viser kun "Om EE-Suite Pro" uden manual | Du kører en eksekverbar fil fra en ældre etape | Kontrollér **Hjælp → Om**: der skal stå "Etape 16 – current mode og ledningsbåren EMI". Pak Etape 16 ud i en ny mappe, åbn netop den `.lpi`, byg med **Byg igen** og start den nye `.exe` (se [17.2](#s17-2) og [17.5](#s17-5)) |
+| F1 eller **Hjælp** viser kun "Om EE-Suite Pro" uden manual | Du kører en eksekverbar fil fra en ældre etape | Kontrollér **Hjælp → Om**: der skal stå "Etape 17 – komponentdatabase og designrapport". Pak Etape 17 ud i en ny mappe, åbn netop den `.lpi`, byg med **Byg igen** og start den nye `.exe` (se [17.2](#s17-2) og [17.5](#s17-5)) |
 | Et felt er rødt | Værdien kan ikke fortolkes eller er uden for området | Hold musen over feltet for at se fejlen. Husk `m` = milli og `M`/`Meg` = mega |
 | Resultattabellen viser `—` eller `∞` | Kombinationen giver ingen fysisk løsning (fx division med nul) | Ret indtastningen; FPU-undtagelser er maskeret, så programmet går ikke ned |
 | "Termisk løbskhed" | Tabet stiger hurtigere med temperaturen, end kølingen kan fjerne det | Større køleplade, lavere $R_{DS(on)}$ eller lavere strøm |
@@ -3485,7 +3491,7 @@ Windows er den primære målplatform for brugerne. Udvikleren har bygget og test
 
 **Trin 5 – Kør.** Tryk `F9`. Lazarus laver `EESuitePro.exe` i projektmappen.
 
-**Trin 6 – Kontrollér versionen.** Vælg **Hjælp → Om EE-Suite Pro**. Første linje skal være `EE-Suite Pro 1.0.0 (Etape 16 – current mode og ledningsbåren EMI)`.
+**Trin 6 – Kontrollér versionen.** Vælg **Hjælp → Om EE-Suite Pro**. Første linje skal være `EE-Suite Pro 1.0.0 (Etape 17 – komponentdatabase og designrapport)`.
 
 Bygning fra kommandolinjen:
 
@@ -3585,7 +3591,7 @@ Forventede forskelle på macOS: menuen ligger i skærmens menulinje, `Ctrl`-genv
 
 | Kontrol | Forventet i Etape 12 |
 |---|---|
-| **Hjælp → Om EE-Suite Pro**, første linje | `EE-Suite Pro 1.0.0 (Etape 16 – current mode og ledningsbåren EMI)` |
+| **Hjælp → Om EE-Suite Pro**, første linje | `EE-Suite Pro 1.0.0 (Etape 17 – komponentdatabase og designrapport)` |
 | **Hjælp → Om**, sidste linje | `Brugermanual: Hjælp → Brugermanual eller F1.` |
 | Menuen **Hjælp** | Brugermanual (F1), Indholdsfortegnelse, Om EE-Suite Pro |
 | Værktøjslinjen | Knappen **Hjælp** yderst til højre |
@@ -3701,4 +3707,4 @@ Gem begge som `.eeproj.json` og brug `git diff` eller et andet tekstsammenlignin
 
 ---
 
-*EE-Suite Pro 1.0.0 – Etape 16. Bygget og testet på Linux (FPC 3.2.2, Lazarus 3.0, GTK2). Programmet er et beregningsværktøj og erstatter ikke datablade, målinger eller godkendelse efter en standard.*
+*EE-Suite Pro 1.0.0 – Etape 17. Bygget og testet på Linux (FPC 3.2.2, Lazarus 3.0, GTK2). Programmet er et beregningsværktøj og erstatter ikke datablade, målinger eller godkendelse efter en standard.*

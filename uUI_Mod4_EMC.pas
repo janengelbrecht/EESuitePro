@@ -23,7 +23,7 @@ uses
   Classes, SysUtils, Math, Types, Controls, StdCtrls, ExtCtrls, ComCtrls, Graphics,
   Forms, Grids, Spin, fpjson,
   TAGraph, TASeries, TATypes,
-  uCore_UnitParser, uCore_ESeries, uCore_Export, uCore_WorstCase, uUI_ModuleBase,
+  uCore_UnitParser, uCore_ESeries, uCore_Export, uCore_WorstCase, uUI_ModuleBase, uCore_CompDB, uUI_CompDB,
   uEngine_Mod2_PCBSI, uEngine_Mod4_EMC, uEngine_Mod4_ESD, uEngine_Mod4_CondEMI;
 
 type
@@ -126,6 +126,7 @@ type
     procedure BuildCEMITab(Tab: TTabSheet);
     procedure UpdateVisibility;
     procedure InputChanged(Sender: TObject);
+    procedure TVSApplied(Sender: TObject);
     procedure LevelChanged(Sender: TObject);
     procedure TimerFired(Sender: TObject);
     procedure ResetClick(Sender: TObject);
@@ -787,6 +788,10 @@ begin
     'over TVS''en: 1 nH ved 8 kV ≈ 38 V ekstra.');
   Reg('e_tvs', chkETvs); Reg('e_bi', chkEBi); Reg('e_vbr', edEVbr); Reg('e_rd', edERd);
   Reg('e_ct', edECt); Reg('e_lt', edELt); Reg('e_rt', edERt);
+  with MakeCompButtons(Self, G, ccTVS, @TVSApplied) do
+  begin
+    Bind('vbr', edEVbr); Bind('rdyn', edERd); Bind('ctvs', edECt); Bind('bidir', chkEBi);
+  end;
   G := MakeGroup(SB, 'Spor og IC');
   edELtr := MakeEngEdit(G, 'Spor-induktans L_trace', 'H', D.LTrace, @InputChanged);
   edERs := MakeEngEdit(G, 'Seriemodstand R_s', 'Ω', D.RS, @InputChanged);
@@ -890,6 +895,14 @@ begin
     UpdateVisibility;
   FTimer.Enabled := False;
   FTimer.Enabled := True;
+end;
+
+{ en TVS fra komponentdatabasen: slå TVS til og regn igen }
+procedure TMod4Frame.TVSApplied(Sender: TObject);
+begin
+  chkETvs.Checked := True;
+  UpdateVisibility;
+  InputChanged(chkETvs);
 end;
 
 procedure TMod4Frame.TimerFired(Sender: TObject);
@@ -1300,7 +1313,33 @@ end;
 function TMod4Frame.ReceiveData(Data: TJSONObject): Boolean;
 begin
   Result := False;
-  if (Data = nil) or (JSONGetStr(Data, 'kind', '') <> 'cond_emi') then Exit;
+  if Data = nil then Exit;
+  if JSONGetStr(Data, 'kind', '') = 'xtalk' then
+  begin
+    { koblet geometri fra Modul 2 (SI-enheder) }
+    FUpdating := True;
+    try
+      cbXS.ItemIndex := EnsureRange(JSONGetInt(Data, 'struct', 0), 0, 1);
+      edXW.SetValue(JSONGetFloat(Data, 'w', edXW.Value * 1e-3) * 1e3);
+      edXS.SetValue(JSONGetFloat(Data, 's', edXS.Value * 1e-3) * 1e3);
+      edXH.SetValue(JSONGetFloat(Data, 'h', edXH.Value * 1e-3) * 1e3);
+      if JSONGetFloat(Data, 'h2', 0) > 0 then
+        edXH2.SetValue(JSONGetFloat(Data, 'h2', 0) * 1e3);
+      edXT.SetValue(JSONGetFloat(Data, 't', edXT.Value * 1e-6) * 1e6);
+      edXEr.SetValue(JSONGetFloat(Data, 'er', edXEr.Value));
+      if JSONGetFloat(Data, 'len', 0) > 0 then
+        edXLen.SetValue(JSONGetFloat(Data, 'len', 0) * 1e3);
+    finally
+      FUpdating := False;
+    end;
+    FPages.ActivePageIndex := 2;
+    UpdateVisibility;
+    Recalculate;
+    Status('Modul 4: koblet geometri fra Modul 2 indsat i Crosstalk. Aggressor-sving og ' +
+      'stigetid er uændrede.');
+    Exit(True);
+  end;
+  if JSONGetStr(Data, 'kind', '') <> 'cond_emi' then Exit;
   FUpdating := True;
   try
     cbNWave.ItemIndex := EnsureRange(JSONGetInt(Data, 'wave', 0), 0, Ord(High(TEMIWave)));

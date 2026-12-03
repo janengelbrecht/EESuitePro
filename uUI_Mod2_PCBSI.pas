@@ -124,6 +124,7 @@ type
     procedure TimerFired(Sender: TObject);
     procedure SolverClick(Sender: TObject);
     procedure SynthClick(Sender: TObject);
+    procedure SendXtalkClick(Sender: TObject);
     procedure ResetClick(Sender: TObject);
     procedure CrossPaint(Sender: TObject);
     function ReadGeom(out G: TLineGeom; out Msg: string): Boolean;
@@ -456,6 +457,7 @@ begin
   MakeButton(G, 'Find banebredde for mål-Z', @SynthClick);
   Reg('target_z', edTargetZ);
 
+  MakeButton(SB, 'Send til Modul 4 (crosstalk)', @SendXtalkClick);
   BP := TPanel.Create(Self);
   BP.BevelOuter := bvNone;
   BP.AutoSize := True;
@@ -1369,6 +1371,51 @@ begin
   end;
   FillImpedanceGrid;
   Status('Modul 2: ' + FSolverRes.Msg);
+end;
+
+{ Koblet geometri til crosstalk-fanen i Modul 4. Modul 4 dækker kantkoblet
+  microstrip og stripline; længden tages fra fanen Tab & S-parametre. }
+procedure TMod2Frame.SendXtalkClick(Sender: TObject);
+var
+  G: TLineGeom;
+  Msg: string;
+  Data: TJSONObject;
+  St: Integer;
+begin
+  if not ReadGeom(G, Msg) then
+  begin
+    Status('Modul 2: ' + Msg);
+    Exit;
+  end;
+  case G.Structure of
+    lsEdgeMicrostrip: St := 0;
+    lsEdgeStripline: St := 1;
+  else
+    begin
+      Status('Modul 2: crosstalk i Modul 4 regner på to kantkoblede baner. Vælg strukturen ' +
+        '"Edge-coupled microstrip" eller "Edge-coupled stripline" og skriv afstanden i Gap S.');
+      Exit;
+    end;
+  end;
+  Data := TJSONObject.Create;
+  try
+    Data.Add('kind', 'xtalk');
+    Data.Add('struct', St);
+    Data.Add('w', G.W);
+    Data.Add('s', G.S);
+    Data.Add('h', G.H);
+    Data.Add('h2', G.H2);
+    Data.Add('t', G.T);
+    Data.Add('er', G.Er);
+    Data.Add('len', L(edLen));
+    if SendToModule('mod4_emc', Data) then
+      Status(Format('Geometri sendt til Modul 4 (crosstalk): W %s, S %s, H %s, længde %s',
+        [Eng(G.W, 'm'), Eng(G.S, 'm'), Eng(G.H, 'm'), Eng(L(edLen), 'm')]))
+    else
+      Status('Modul 4 blev ikke fundet');
+  finally
+    Data.Free;
+  end;
 end;
 
 procedure TMod2Frame.SynthClick(Sender: TObject);

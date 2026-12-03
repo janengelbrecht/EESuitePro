@@ -20,7 +20,7 @@ uses
   Classes, SysUtils, Math, Types, Controls, StdCtrls, ExtCtrls, ComCtrls, Graphics,
   Forms, Grids, Spin, fpjson,
   TAGraph, TASeries, TATypes,
-  uCore_UnitParser, uCore_ESeries, uCore_Export, uCore_WorstCase, uUI_ModuleBase,
+  uCore_UnitParser, uCore_ESeries, uCore_Export, uCore_WorstCase, uUI_ModuleBase, uCore_CompDB, uUI_CompDB,
   uEngine_Mod1_FilterOpAmp, uEngine_Mod7_MixedSignal;
 
 type
@@ -356,6 +356,11 @@ begin
     '(S/H-båndbredde, driver); f_k = 0 betyder konstant SFDR.');
   Reg('e_bits', spEBits); Reg('e_vfs', edEVfs); Reg('e_fs', edEFs); Reg('e_inl', edEINL);
   Reg('e_dnl', edEDNL); Reg('e_sfdr', edESFDR); Reg('e_fk', edEFk);
+  with MakeCompButtons(Self, G, ccADC, @InputChanged) do
+  begin
+    Bind('bits', spEBits); Bind('vfs', edEVfs); Bind('fs', edEFs); Bind('inl', edEINL);
+    Bind('dnl', edEDNL); Bind('sfdr', edESFDR); Bind('fk', edEFk);
+  end;
   G := MakeGroup(SB, 'Signal og støjkilder');
   edEFin := MakeEngEdit(G, 'Indgangsfrekvens f_in', 'Hz', D.FIn, @InputChanged);
   edELvl := MakeEngEdit(G, 'Signalniveau', 'dBFS', D.LeveldBFS, @InputChanged);
@@ -425,6 +430,10 @@ begin
     'med C_SH (dyk), hvorefter R1·C_filt og R_sw·C_SH svinger ind. C_filt ≥ 20·C_SH holder ' +
     'dykket under ca. 5 % af springet.');
   Reg('s_csh', edSCsh); Reg('s_rsw', edSRsw);
+  with MakeCompButtons(Self, G, ccADC, @InputChanged) do
+  begin
+    Bind('bits', spSBits); Bind('vfs', edSVfs); Bind('csh', edSCsh); Bind('rsw', edSRsw);
+  end;
   BuildAAGroup(SB);
   MakeButton(SB, 'Nulstil modul', @ResetClick);
 
@@ -681,6 +690,10 @@ begin
   edOFs := MakeEngEdit(G, 'Samplerate f_s', 'Hz', D.FS, @InputChanged);
   edONoise := MakeEngEdit(G, 'Eksisterende støj (RMS)', 'LSB', D.NoiseLSB, @InputChanged);
   Reg('o_bits', spOBits); Reg('o_vfs', edOVfs); Reg('o_fs', edOFs); Reg('o_noise', edONoise);
+  with MakeCompButtons(Self, G, ccADC, @InputChanged) do
+  begin
+    Bind('bits', spOBits); Bind('vfs', edOVfs); Bind('fs', edOFs);
+  end;
   G := MakeGroup(SB, 'Oversampling');
   spOW := MakeSpin(G, 'Ekstra bit w', 0, 12, D.ExtraBits, @InputChanged);
   MakeInfoLabel(G, 'Summér OSR = 4^w samples og skift resultatet w bit til højre. Kræver ' +

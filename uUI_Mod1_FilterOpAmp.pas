@@ -23,7 +23,7 @@ uses
   Forms, Grids, Spin, Dialogs, fpjson, uComplex,
   TAGraph, TASeries, TATypes,
   uCore_UnitParser, uCore_ESeries, uCore_DSP, uCore_Export, uCore_WorstCase,
-  uEngine_Mod1_FilterOpAmp, uUI_ModuleBase;
+  uEngine_Mod1_FilterOpAmp, uUI_ModuleBase, uCore_CompDB, uUI_CompDB;
 
 type
   TLineSeriesArray = array of TLineSeries;
@@ -63,6 +63,7 @@ type
     cbSupply, cbVRef: TComboBox;
     edVPos, edVNeg, edVRefOwn, edOHLo, edOHHi, edCMLo, edCMHi: TEngEdit;
     edEn, edIn, edFcEn, edFcIn, edTemp, edNF1, edNF2, edRBias, edFLow: TEngEdit;
+    FOpBinder: TCompBinder;
     chkNoiseAuto: TCheckBox;
     gridRobK, gridRobN: TStringGrid;
     chNoise: TChart;
@@ -372,6 +373,10 @@ begin
   edIn := MakeEngEdit(G, 'Strømstøj i_n', 'A/√Hz', D.InA, @InputChanged);
   edFcEn := MakeEngEdit(G, '1/f-hjørne for e_n', 'Hz', D.FcEn, @InputChanged);
   edFcIn := MakeEngEdit(G, '1/f-hjørne for i_n', 'Hz', D.FcIn, @InputChanged);
+  FOpBinder := MakeCompButtons(Self, G, ccOpAmp, @InputChanged);
+  FOpBinder.Bind('gbw', edGBW); FOpBinder.Bind('aol', edAol); FOpBinder.Bind('sr', edSR);
+  FOpBinder.Bind('en', edEn); FOpBinder.Bind('in', edIn); FOpBinder.Bind('fcen', edFcEn);
+  FOpBinder.Bind('fcin', edFcIn);
 
   G := MakeGroup(FCol, 'Forsyning og udgangssving');
   FGrpSupply := G;
@@ -386,6 +391,8 @@ begin
   edOHHi := MakeEngEdit(G, 'Ud: afstand til V+', 'V', D.OutHeadHi, @InputChanged);
   edCMLo := MakeEngEdit(G, 'CM: afstand til V-', 'V', D.CMHeadLo, @InputChanged);
   edCMHi := MakeEngEdit(G, 'CM: afstand til V+', 'V', D.CMHeadHi, @InputChanged);
+  FOpBinder.Bind('ohlo', edOHLo); FOpBinder.Bind('ohhi', edOHHi);
+  FOpBinder.Bind('cmlo', edCMLo); FOpBinder.Bind('cmhi', edCMHi);
   edRBias := MakeEngEdit(G, 'Bias-/deler-R', #$CE#$A9, D.RBias, @InputChanged);
   edFLow := MakeEngEdit(G, 'Laveste signalfrekvens', 'Hz', D.FLow, @InputChanged);
   MakeInfoLabel(G, 'Ud = udgangens afstand til skinnerne ved den aktuelle last (V_OH/V_OL). ' +

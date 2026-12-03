@@ -22,12 +22,12 @@ interface
 
 uses
   Classes, SysUtils, Math, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls, Menus,
-  Dialogs, Graphics, LCLType, fpjson,
+  Dialogs, Graphics, LCLType, LCLIntf, fpjson,
   uCore_UnitParser, uCore_ESeries, uCore_Export, uCore_WorstCase,
   uUI_ModuleBase, uUI_Mod1_FilterOpAmp, uUI_Mod2_PCBSI, uUI_Mod3_PDNSMPS, uUI_Mod4_EMC,
   uUI_Mod5_HV, uUI_Mod6_RF, uUI_Mod7_MixedSignal, uUI_Mod8_Sensors, uUI_Mod9_Discrete,
   uUI_Mod10_DigitalIO, uUI_Mod11_Battery,
-  uUI_Mod12_ControlPLL, uUI_Tools, uUI_Help;
+  uUI_Mod12_ControlPLL, uUI_Tools, uUI_Help, uCore_CompDB, uUI_CompDB, uUI_Report;
 
 type
   TMainForm = class(TForm)
@@ -55,6 +55,7 @@ type
     FWC: TWCSettings;
     FProjectFile: string;
     FModified: Boolean;
+    FReportOpt: TReportOptions;
     procedure BuildMenu;
     procedure BuildToolbar;
     procedure BuildPages;
@@ -80,6 +81,8 @@ type
     procedure HelpTOCClick(Sender: TObject);
     procedure SeriesChanged(Sender: TObject);
     procedure WorstCaseClick(Sender: TObject);
+    procedure CompDBClick(Sender: TObject);
+    procedure ReportClick(Sender: TObject);
     procedure ApplyWorstCase;
     procedure SaveProject(const FileName: string);
     procedure LoadProject(const FileName: string);
@@ -104,6 +107,7 @@ begin
   Constraints.MinWidth := Px(900);
   Constraints.MinHeight := Px(600);
   FWC := DefaultWCSettings;
+  FReportOpt := DefaultReportOptions;
   BuildMenu;
   BuildToolbar;
   FStatus := TStatusBar.Create(Self);
@@ -144,6 +148,8 @@ begin
   Add(MFile, 'Eksportér BOM som Markdown...', @ExportBOMMDClick);
   Add(MFile, 'Eksportér C99 header (.h)...', @ExportHeaderClick, ShortCut(VK_H, [ssCtrl]));
   Add(MFile, '-', nil);
+  Add(MFile, 'Designrapport (HTML)...', @ReportClick, ShortCut(VK_R, [ssCtrl]));
+  Add(MFile, '-', nil);
   Add(MFile, '&Afslut', @ExitClick, ShortCut(VK_Q, [ssCtrl]));
   MTools := TMenuItem.Create(FMenu);
   MTools.Caption := '&Værktøjer';
@@ -151,6 +157,8 @@ begin
   Add(MTools, 'Hurtigberegnere (enheder, dB, delere, filtre ...)', @ToolsClick, ShortCut(VK_F2, []));
   Add(MTools, 'Worst-case-indstillinger (tolerancer, TK, temperatur)...', @WorstCaseClick,
     ShortCut(VK_W, [ssCtrl]));
+  Add(MTools, 'Komponentdatabase (op-amps, MOSFET''er, ADC''er ...)...', @CompDBClick,
+    ShortCut(VK_K, [ssCtrl]));
   MHelp := TMenuItem.Create(FMenu);
   MHelp.Caption := '&Hjælp';
   FMenu.Items.Add(MHelp);
@@ -246,6 +254,10 @@ begin
   Btn('BOM CSV', 'Eksportér samlet stykliste som CSV', @ExportBOMCSVClick);
   Btn('BOM MD', 'Eksportér samlet stykliste som Markdown', @ExportBOMMDClick);
   Btn('C-header', 'Eksportér C99 header med konstanter og koefficienter (Ctrl+H)', @ExportHeaderClick);
+  Btn('Rapport', 'Designrapport (HTML) for aktivt modul eller hele projektet (Ctrl+R)', @ReportClick);
+  Sep;
+  Btn('Komponenter', 'Komponentdatabase: op-amps, MOSFET''er, ADC''er, TVS, krystaller, batterier (Ctrl+K)',
+    @CompDBClick);
   Sep;
   Btn('Hjælp', 'Brugermanual for den aktive fane (F1)', @HelpClick);
 end;
@@ -382,6 +394,7 @@ begin
   for i := 0 to High(FModules) do
     FModules[i].ResetToDefaults;
   FProjectFile := '';
+  FReportOpt := DefaultReportOptions;
   UpdateCaption;
   SetStatus('Nyt projekt oprettet.');
 end;
@@ -397,6 +410,11 @@ begin
     Settings.Add('rSeries', ESeriesNames[TESeries(cbSeries.ItemIndex)]);
     Settings.Add('activeTab', FPages.ActivePageIndex);
     Settings.Add('worstCase', WCSettingsToJSON(FWC));
+    Sub := TJSONObject.Create;
+    Sub.Add('title', FReportOpt.Title);
+    Sub.Add('author', FReportOpt.Author);
+    Sub.Add('notes', FReportOpt.Notes);
+    Settings.Add('report', Sub);
     Root.Add('settings', Settings);
     Mods := JSONGetObject(Root, 'modules');
     for i := 0 to High(FModules) do
@@ -429,6 +447,14 @@ begin
     end;
     { worst-case-indstillinger (mangler i filer før Etape 14 -> standard) }
     FWC := WCSettingsFromJSON(JSONGetObject(Settings, 'worstCase'));
+    { rapporttekster (findes fra Etape 17) }
+    FReportOpt := DefaultReportOptions;
+    if JSONGetObject(Settings, 'report') <> nil then
+    begin
+      FReportOpt.Title := JSONGetStr(JSONGetObject(Settings, 'report'), 'title', FReportOpt.Title);
+      FReportOpt.Author := JSONGetStr(JSONGetObject(Settings, 'report'), 'author', '');
+      FReportOpt.Notes := JSONGetStr(JSONGetObject(Settings, 'report'), 'notes', '');
+    end;
     ApplyWorstCase;
     Mods := JSONGetObject(Root, 'modules');
     { Bagudkompatibilitet: hvert modul nulstilles først, så nøgler (eller
@@ -609,7 +635,7 @@ end;
 procedure TMainForm.AboutClick(Sender: TObject);
 begin
   MessageDlg('Om ' + EESuiteAppName,
-    EESuiteAppName + ' ' + EESuiteVersion + ' (Etape 16 – current mode og ledningsbåren EMI)' + LineEnding +
+    EESuiteAppName + ' ' + EESuiteVersion + ' (' + EESuiteStage + ')' + LineEnding +
     'Hardware, Analog, RF & PCB Engineering Suite' + LineEnding + LineEnding +
     'Free Pascal / Lazarus (LCL, FCL, TAChart) – ingen tredjepartspakker.' + LineEnding +
     'Moduler:' + LineEnding +
@@ -665,6 +691,94 @@ begin
 end;
 
 { Dialog til de fælles worst-case-indstillinger (bygget i kode) }
+procedure TMainForm.CompDBClick(Sender: TObject);
+var
+  M: TEEModuleFrame;
+  Cat: TCompCategory;
+begin
+  { start i den kategori, der passer til det aktive modul }
+  M := ActiveModule;
+  Cat := ccOpAmp;
+  if M = FMod9 then Cat := ccMOSFET
+  else if M = FMod7 then Cat := ccADC
+  else if M = FMod4 then Cat := ccTVS
+  else if M = FMod11 then Cat := ccBattery;
+  ShowCompDBManager(Cat);
+end;
+
+procedure TMainForm.ReportClick(Sender: TObject);
+var
+  Chosen: TModuleArray;
+  All: TModuleArray;
+  FN, Base, Dir: string;
+  D: TSaveDialog;
+  i: Integer;
+begin
+  All := Copy(FModules, 0, Length(FModules));
+  if (FReportOpt.Title = '') or (FReportOpt.Title = 'Designrapport') then
+  begin
+    if FProjectFile <> '' then
+      FReportOpt.Title := 'Designrapport – ' + StringReplace(ExtractFileName(FProjectFile),
+        '.eeproj.json', '', [rfIgnoreCase])
+    else
+      FReportOpt.Title := 'Designrapport';
+  end;
+  if not ShowReportDialog(All, ActiveModule, FReportOpt, Chosen) then Exit;
+  FReportOpt.ProjectFile := FProjectFile;
+  FReportOpt.ESeriesName := ESeriesNames[TESeries(cbSeries.ItemIndex)];
+  FReportOpt.WCSummary := StringReplace(WCSettingsSummary(FWC), LineEnding, '; ', [rfReplaceAll]);
+  if FProjectFile <> '' then
+  begin
+    Dir := ExtractFilePath(FProjectFile);
+    Base := ExtractFileName(FProjectFile);
+    Base := StringReplace(Base, '.eeproj.json', '', [rfIgnoreCase]);
+    Base := ChangeFileExt(Base, '');
+  end
+  else
+  begin
+    Dir := '';
+    Base := 'EESuitePro';
+  end;
+  if Length(Chosen) = 1 then Base := Base + '_rapport_' + Chosen[0].ModuleID
+  else Base := Base + '_rapport';
+  D := TSaveDialog.Create(Self);
+  try
+    D.Title := 'Gem designrapport';
+    D.Filter := 'HTML-rapport (*.html)|*.html|Alle filer|*';
+    D.DefaultExt := 'html';
+    D.FileName := Base + '.html';
+    if Dir <> '' then D.InitialDir := Dir;
+    D.Options := D.Options + [ofOverwritePrompt];
+    if not D.Execute then Exit;
+    FN := D.FileName;
+  finally
+    D.Free;
+  end;
+  Screen.Cursor := crHourGlass;
+  try
+    try
+      SaveTextFile(FN, BuildReportHTML(Chosen, FReportOpt));
+    except
+      on E: Exception do
+      begin
+        Screen.Cursor := crDefault;
+        MessageDlg('Designrapport', 'Rapporten kunne ikke gemmes: ' + E.Message, mtError, [mbOK], 0);
+        Exit;
+      end;
+    end;
+  finally
+    Screen.Cursor := crDefault;
+  end;
+  if Length(Chosen) = 1 then
+    SetStatus('Designrapport for ' + Chosen[0].ModuleTitle + ' gemt: ' + FN)
+  else
+  begin
+    i := Length(Chosen);
+    SetStatus(Format('Designrapport for %d moduler gemt: %s', [i, FN]));
+  end;
+  if FReportOpt.OpenAfter then OpenDocument(FN);
+end;
+
 procedure TMainForm.WorstCaseClick(Sender: TObject);
 var
   F: TForm;

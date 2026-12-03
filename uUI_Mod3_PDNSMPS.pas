@@ -127,6 +127,7 @@ type
     procedure LoadState(Obj: TJSONObject); override;
     procedure ResetToDefaults; override;
     procedure SetGlobalWorstCase(const S: TWCSettings); override;
+    function ReceiveData(Data: TJSONObject): Boolean; override;
     procedure BuildSpice(N: TSpiceNetlist); override;
     procedure BuildBOM(var L: TBOMList); override;
     procedure BuildCHeader(H: TCHeaderWriter); override;
@@ -1182,6 +1183,34 @@ begin
 end;
 
 { Etape 16: indgangsstrømmen ved Vin min sendes til Modul 4 → Ledningsbåren EMI }
+{ MOSFET-data fra Modul 9 (kind = 'mosfet') }
+function TMod3Frame.ReceiveData(Data: TJSONObject): Boolean;
+var
+  Rds, Ttr: Double;
+  P: string;
+begin
+  Result := False;
+  if (Data = nil) or (JSONGetStr(Data, 'kind', '') <> 'mosfet') then Exit;
+  Rds := JSONGetFloat(Data, 'rds', NaN);
+  Ttr := JSONGetFloat(Data, 'ttr', NaN);
+  if IsNan(Rds) or IsNan(Ttr) or (Rds <= 0) or (Ttr <= 0) then Exit;
+  FUpdating := True;
+  try
+    edRdsH.SetValue(Rds);
+    edTTr.SetValue(Ttr);
+  finally
+    FUpdating := False;
+  end;
+  FPages.ActivePageIndex := 1;
+  Recalculate;
+  P := JSONGetStr(Data, 'part', '');
+  if P <> '' then P := P + ': ';
+  Status(Format('Modul 3: %sR_DS(on) kontakt = %s (ved T_J %s °C) og skiftetid = %s fra Modul 9. ' +
+    'Den synkrone kontakt er uændret.', [P, Eng(Rds, 'Ω'), Num(JSONGetFloat(Data, 'tj', 25), 3),
+    Eng(Ttr, 's')]));
+  Result := True;
+end;
+
 procedure TMod3Frame.SendEMIClick(Sender: TObject);
 var
   Data: TJSONObject;

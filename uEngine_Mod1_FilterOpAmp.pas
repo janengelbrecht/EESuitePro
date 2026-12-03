@@ -2344,7 +2344,7 @@ begin
           BOMAdd(L, GlobalRef(D, i, j), 'Op-amp', 'GBW >= ' +
             FormatEng(D.Sections[i].GBWRequired, 'Hz', 3), 0, '-', 'SOIC-8/SOT-23-5',
             'Op-amp, GBW valgt ' + FormatEng(D.Spec.GBW, 'Hz') + ', SR ' +
-            FormatEng(D.Spec.SlewRate, 'V/s'), Grp);
+            FloatToStrDot(D.Spec.SlewRate * 1e-6, 4) + ' V/µs', Grp);
       end;
     end;
   end;

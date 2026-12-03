@@ -22,7 +22,7 @@ uses
   Classes, SysUtils, Math, Types, Controls, StdCtrls, ExtCtrls, ComCtrls, Graphics,
   Forms, Grids, Spin, fpjson,
   TAGraph, TASeries, TATypes,
-  uCore_UnitParser, uCore_ESeries, uCore_Export, uCore_WorstCase, uUI_ModuleBase,
+  uCore_UnitParser, uCore_ESeries, uCore_Export, uCore_WorstCase, uUI_ModuleBase, uCore_CompDB, uUI_CompDB,
   uEngine_Mod9_Discrete;
 
 type
@@ -74,6 +74,7 @@ type
     FL: TMagResult;
     { Pierce }
     edPF, edPCL, edPCs, edPC0, edPCm, edPESR, edPGm, edPRatio, edPVpp, edPDL: TEngEdit;
+    FMosBinder: TCompBinder;
     cbPSer: TComboBox;
     gridP: TStringGrid;
     chP: TChart;
@@ -127,6 +128,7 @@ type
     procedure BuildLDOTab(Tab: TTabSheet);
     procedure UpdateVisibility;
     procedure InputChanged(Sender: TObject);
+    procedure SendMosClick(Sender: TObject);
     procedure TimerFired(Sender: TObject);
     procedure ResetClick(Sender: TObject);
     procedure Recalculate;
@@ -479,11 +481,18 @@ begin
   Reg('m_vth', edMVth); Reg('m_vgp', edMVgp); Reg('m_qg', edMQg); Reg('m_vgsq', edMVgsQ);
   Reg('m_qgs', edMQgs); Reg('m_qgd', edMQgd); Reg('m_rgi', edMRgi); Reg('m_coss', edMCoss);
   Reg('m_rds', edMRds); Reg('m_alpha', edMAlpha);
+  FMosBinder := MakeCompButtons(Self, G, ccMOSFET, @InputChanged);
+  FMosBinder.Bind('vth', edMVth); FMosBinder.Bind('vgp', edMVgp); FMosBinder.Bind('qg', edMQg);
+  FMosBinder.Bind('vgsq', edMVgsQ); FMosBinder.Bind('qgs', edMQgs); FMosBinder.Bind('qgd', edMQgd);
+  FMosBinder.Bind('rgi', edMRgi); FMosBinder.Bind('coss', edMCoss); FMosBinder.Bind('rds', edMRds);
+  FMosBinder.Bind('alpha', edMAlpha);
   G := MakeGroup(SB, 'Termik');
   edMRth := MakeEngEdit(G, 'R_thJA (inkl. køling)', 'K/W', D.RthJA, @InputChanged);
   edMTa := MakeEngEdit(G, 'T_a', '°C', D.TAmb, @InputChanged);
   edMTjMax := MakeEngEdit(G, 'T_J,max', '°C', D.TJMax, @InputChanged);
   Reg('m_rth', edMRth); Reg('m_ta', edMTa); Reg('m_tjmax', edMTjMax);
+  FMosBinder.Bind('tjmax', edMTjMax);
+  MakeButton(SB, 'Send til Modul 3 (SMPS-effekttrin)', @SendMosClick);
   MakeButton(SB, 'Nulstil modul', @ResetClick);
 
   Right := RightPanel(Tab);
@@ -680,6 +689,11 @@ begin
   edPDL := MakeEngEdit(G, 'Maks. drive level', 'W', D.DLMax, @InputChanged);
   Reg('p_f', edPF); Reg('p_cl', edPCL); Reg('p_c0', edPC0); Reg('p_cm', edPCm);
   Reg('p_esr', edPESR); Reg('p_dl', edPDL);
+  with MakeCompButtons(Self, G, ccCrystal, @InputChanged) do
+  begin
+    Bind('f', edPF); Bind('cl', edPCL); Bind('c0', edPC0); Bind('cm', edPCm);
+    Bind('esr', edPESR); Bind('dl', edPDL);
+  end;
   G := MakeGroup(SB, 'Oscillator og print');
   edPGm := MakeEngEdit(G, 'Inverterens g_m', 'A/V', D.Gm, @InputChanged);
   edPCs := MakeEngEdit(G, 'C_stray (ben + print)', 'F', D.CStray, @InputChanged);
@@ -995,6 +1009,46 @@ begin
   for k := 0 to 3 do
     if I.SOAI[k] > 0 then
       sSZPts.AddXY(SOATimes[k], (I.TjMax - 25) / (I.SOAVds * I.SOAI[k]));
+end;
+
+{ MOSFET-data til Modul 3: R_DS(on) ved driftstemperaturen og en
+  ækvivalent skiftetid (gennemsnit af tænd- og sluk-overlap), så Modul 3's
+  koblingstab ½·V·I·(t_r + t_f)·f_sw svarer til Modul 9's. }
+procedure TMod9Frame.SendMosClick(Sender: TObject);
+var
+  Data: TJSONObject;
+  TOnOv, TOffOv: Double;
+begin
+  CalcMOS;
+  if not FM.OK then
+  begin
+    Status('Modul 9: MOSFET-beregningen er ikke gyldig – ' + FM.Msg);
+    Exit;
+  end;
+  if FM.Runaway or IsNan(FM.RDSHot) or IsInfinite(FM.RDSHot) or (FM.RDSHot <= 0) then
+  begin
+    Status('Modul 9: MOSFET''en løber termisk løbsk ved dette arbejdspunkt (ingen ligevægt ' +
+      'for T_J). Sænk R_thJA eller strømmen; der er ikke sendt noget til Modul 3.');
+    Exit;
+  end;
+  TOnOv := FM.TRi + FM.TFv;
+  TOffOv := FM.TRv + FM.TFi;
+  Data := TJSONObject.Create;
+  try
+    Data.Add('kind', 'mosfet');
+    Data.Add('rds', FM.RDSHot);
+    Data.Add('ttr', 0.5 * (TOnOv + TOffOv));
+    Data.Add('tj', FM.TJ);
+    Data.Add('part', FMosBinder.LastPart);
+    if SendToModule('mod3_pdn_smps', Data) then
+      Status(Format('MOSFET sendt til Modul 3: R_DS(on) %s ved T_J %s °C, skiftetid %s ' +
+        '(tænd %s, sluk %s ved Modul 9''s arbejdspunkt)', [Eng(FM.RDSHot, 'Ω'), Num(FM.TJ, 3),
+        Eng(0.5 * (TOnOv + TOffOv), 's'), Eng(TOnOv, 's'), Eng(TOffOv, 's')]))
+    else
+      Status('Modul 3 blev ikke fundet');
+  finally
+    Data.Free;
+  end;
 end;
 
 procedure TMod9Frame.CalcMOS;

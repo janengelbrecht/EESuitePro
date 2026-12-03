@@ -17,6 +17,7 @@ uses
   uEngine_Mod2_FieldSolver, uEngine_Mod2_PCBSI, uEngine_Mod2_Thermal,
   uEngine_Mod3_PDN, uEngine_Mod3_SMPS, uEngine_Mod3_Power,
   uEngine_Mod4_EMC, uEngine_Mod4_ESD, uEngine_Mod4_CondEMI, uEngine_Mod5_HV,
+  uCore_CompDB, uUI_CompDB, uUI_Report,
   uEngine_Mod6_Match, uEngine_Mod6_Link,
   uEngine_Mod7_MixedSignal, uEngine_Mod8_Sensors, uEngine_Mod9_Discrete,
   uEngine_Mod10_DigitalIO, uEngine_Mod11_Battery,
