@@ -1,3 +1,98 @@
+# EE-Suite Pro – Teknisk overblik og funktionsbeskrivelse
+
+> **Hardware, Analog, RF & PCB Engineering Suite**  
+> **Version:** 1.0.0 (Etape 17) | **Afvikling:** 100 % offline | **Platforme:** Windows (Win32/Win64), Linux (GTK2), macOS (Cocoa)
+
+---
+
+## 1. Overordnet beskrivelse af EE-Suite Pro
+
+**EE-Suite Pro** er en integreret ingeniør-værktøjskasse, der samler beregninger, syntese, toleranceanalyse og kode-/netlistegenerering i ét program. Hvor traditionelle lommeregnere og små værktøjer blot giver en teoretisk, ideel talværdi, tager EE-Suite Pro skridtet videre: Programmet afrunder komponenter til indkøbbare E-serier (E6–E192), efterberegner kredsløbets faktiske ydeevne med de afrundede værdier, analyserer worst-case-afvigelser over temperatur og tolerancer og eksporterer hele designet direkte til simulering, indkøb og firmware.
+
+### Arkitektur og nøgleegenskaber
+
+* **Teknisk opbygning:** Udviklet i Object Pascal (Free Pascal 3.2.2 / Lazarus 3.0) med 40 Pascal-units uden `.lfm`-filer (hele brugerfladen opbygges dynamisk i kode med High-DPI-skalering).
+* **Platforme:** Primært rettet mod Windows (Win32/Win64) og Linux (GTK2), med teoretisk understøttelse af macOS (Cocoa).
+* **100 % offline og deterministisk:** Programmet indeholder ingen netværkskode eller eksterne afhængigheder. Det sikrer beskyttelse af intellektuel ejendom (IP), fuld funktionalitet i air-gappede laboratorier/EMC-kamre samt deterministisk reproducerbarhed ved CE- og IEC-audits.
+* **Verificeret præcision:** Alle matematiske motorer er krydstjekket mod `ngspice`, en indbygget 2D-feltløser, `scipy.signal`, NIST- og IEC-standardtabeller samt udsat for omfattende fuzz-tests uden FPU-undtagelser.
+
+---
+
+## 2. Detaljeret gennemgang af funktioner
+
+Programmet er opdelt i **12 fagspecifikke hovedmoduler**, en **Værktøjer-fane med 12 hurtigberegnere**, en **fælles worst-case-motor**, en **komponentdatabase**, en **indbygget interaktiv brugermanual (`F1`)** samt en **sammenhængende eksportkæde**.
+
+### A. De 12 fagspecifikke moduler
+
+| Nr. | Modul | Område | Kernefunktioner og analyser |
+|---:|---|---|---|
+| **1** | **Op-Amp & Filtre** | Aktive filtre og analoge koblinger | Syntese af lavpas, højpas, båndpas og båndstop (Butterworth, Chebyshev I/II, Bessel, Elliptisk) ud fra ordensberegning/tolerance-skema. Topologier: Sallen-Key, MFB, KHN, Tow-Thomas, Twin-T. MNA-simulation med GBW/A_OL, Monte Carlo-toleranceanalyse, beregning af udgangssving/klipning ved enkelt/dobbelt forsyning, termisk/1/f-støjanalyse samt bibliotek med 13 klassiske op-amp-koblinger (fx TIA, Howland, instrumenteringsforstærker). |
+| **2** | **High-Speed PCB & SI** | Signalintegritet og printlayout | Impedansberegning og breddesyntese (microstrip, stripline, edge/broadside-coupled, GCPW) med indbygget **2D-feltløser**, solder mask og kobberruhed (Hammerstad, Groisse, Huray). Tab & S-parametre op til 20 GHz (Djordjevic-Sarkar), fiber weave skew og meander-design, strømbæreevne (IPC-2152 vs. IPC-2221), via-parasitics/arrays samt planare spiralspoler. |
+| **3** | **PDN & Power Electronics** | Strømforsyninger og afkobling | PDN-målimpedans med op til 12 kondensatorbanker og 2D kavitetsmodel for plan-resonanser. SMPS-effekttrin (synkron buck, boost, buck-boost, flyback i CCM/DCM) med tabsbudget. Type II/III-kompensation (voltage mode og Ridleys peak current mode med slope compensation), RC-snubber-dimensionering ud fra målinger samt 4-leds Foster-netværk til transient termik. |
+| **4** | **EMC, EMI & ESD** | Elektromagnetisk kompatibilitet | Knæfrekvens og trapezspektrum, førsteordens DM- og CM-udstråling mod CISPR 32 / FCC Part 15, NEXT/FEXT crosstalk, Schelkunoff-skærmningsdæmpning inkl. ventilationsslidser, ferritperle-resonans ved DC-bias, CM-drossel, IEC 61000-4-2 ESD-simulering med TVS-diode og PCB-gnistgab samt ledningsbåren DM-EMI ved LISN med Erickson-dæmpning og Middlebrook-stabilitet. |
+| **5** | **High Voltage & Isolation** | Højspænding og krybestrækning | Creepage- og clearance-krav efter IEC 62368-1, IEC 60601-1 (MOOP/MOPP), IEC 61010-1 og IPC-2221B inkl. forureningsgrad, CTI og højdekorrektion. Beregning af fræsede slidser på print samt Paschen-gennemslagsspænding for gasser ved tryk eller flyvehøjde. |
+| **6** | **RF & Link** | Højfrekvens og trådløs kommunikation | Konjugeret impedanstilpasning (L-, Pi- og T-netværk) med E-serie-afrunding, komponent-Q og interaktivt **Smith-diagram**. Link budget (Friis, log-afstand, to-stråle-model, 1. Fresnel-zone) samt RF-kaskadeanalyse (op til 10 trin) for samlet støjtal (NF), IIP3/OIP3, MDS og SFDR. |
+| **7** | **Mixed-signal** | ADC-frontend og konvertering | ENOB-budget (kvantisering, aperture-jitter, termisk støj, INL/DNL), eksakt topolet S&H-indsvingningsanalyse og anti-aliasing-filterkrav (med direkte overførsel til Modul 1), referencedrift (ppm og LSB) samt oversampling og minimum dither-støj. |
+| **8** | **Sensorer** | Måleteknik og signalbehandling | Wheatstone-broer (kvart/halv/fuld, 2/3/4/6-leder, shunt-kalibrering), NTC-linearisering (beta og Steinhart-Hart, automatisk R_serie og R_par, C-opslagstabel), Pt100/Pt1000 (Callendar-Van Dusen), termoelementer (NIST ITS-90 med koldt loddested), 4–20 mA sløjfebudget (NAMUR NE43) samt støj/SNR ved lock-in-detektion. |
+| **9** | **Diskret** | Halvledere, magnetik og timere | MOSFET-gatedrev, koblingstider, tab og termisk løbskhed; BJT-mætningsberegning; spoler og magnetik (vindingstal, luftgab, skindybde, Litz-anbefaling); Pierce-krystaloscillator (Vittoz-model og negativ modstand); NE555/CMOS-555; Zener/LDO samt **MOSFET SOA & inrush**-simulering ved kapacitiv opstart. |
+| **10** | **Digital I/O** | Digitale busser og logik | I2C pull-up-vindue (Sm, Fm, Fm+), RS-485 fail-safe-bias og CAN delt terminering/kabellængde, logikniveau-kompatibilitetsmatrix og bidirektionel N-MOSFET-niveauskifter samt RC-reset og kontakt-debounce med prel-simulering. |
+| **11** | **Batteri** | Lavenergibudget og opladning | Multi-tilstands strømprofil (op til 10 tilstande) med regulatorvirkningsgrad og temperaturafhængig selvafladning, pulslast og peak-shaving med bufferkondensator (brown-out-kontrol) samt lade-IC (R_prog), JEITA NTC-temperaturvindue og UVLO med hysterese. |
+| **12** | **PID & PLL** | Regulering og frekvenssyntese | Analog og digital PID-regulator (SIMC-tuning, Tustin/Backward Euler, aktuatorbegrænsning med betinget integration/anti-windup) samt 2. og 3. ordens passive PLL-loopfiltre (Banerjees metode) med spur- og låsetidsberegning. |
+
+### B. Værktøjer-fanen (12 hurtigberegnere)
+
+Til hurtige hverdagsberegninger indeholder programmet desuden 12 dedikerede værktøjer:
+
+1. **Enheder & E-serie:** Enhedsparser, præfikstabel, 2-komponent serie/parallel-syntese med valgfri låst lagerkomponent og AWG-tabeller.
+2. **dB-beregner:** Effekt- og spændingsforhold, kohærent og inkohærent sum samt omregning mellem dBm, dBV, dBu, dBµV, dBFS og dBc.
+3. **Y-Δ & dæmpningsled:** Kompleks stjerne/trekant-omregning samt Pi, T, Bridged-T og L-pad med E-serie-afrunding og nodeløser.
+4. **Spændingsdeler:** Kæde af op til 12 modstande med knudebelastning samt 2-R E-serie-optimering.
+5. **Strømdeler:** Fordeling over op til 12 parallelle grene fra strøm- eller spændingskilde.
+6. **RC-attenuator:** Frekvenskompenserede delere (fx 10:1 oscilloskopprober) med plot af under- og overkompensering.
+7. **Effekttab & køling:** Lineær regulator, MOSFET med temperaturkoefficient og kontrol for termisk løbskhed samt beregning af maksimal køleplademodstand (R_theta_SA,max).
+8. **Batterilevetid:** Hurtigt aktiv/sleep-overslag ud fra kapacitet og udnyttelsesgrad.
+9. **RC-tid & NE555:** RC-opladning til tærskel, Schmitt-trigger-oscillator samt astabil og monostabil NE555.
+10. **Kabelfald:** Temperaturkorrigeret spændingsfald for Cu/Al (DC, 1-faset og 3-faset) samt syntese af mindste tværsnit efter IEC 60228 og AWG.
+11. **Passive filtre:** 1. ordens RC/RL og 2. ordens LC (lavpas/højpas) med E-serie-værdier og Bode-plot.
+12. **Feedback-deler:** Valg af R1/R2 til justerbare regulatorer med 16-hjørners worst-case og RSS-fejlbudget.
+
+### C. Tværgående kernefunktioner og eksport
+
+* **Fælles Worst-Case-motor (`Ctrl+W`):** Definer globalt modstands-, kondensator-, spole-, forsynings- og referencetolerancer samt temperaturkoefficienter (TK) og temperaturområde (T_min til T_max). Programmet gennemregner automatisk hjørnekombinationerne på tværs af alle moduler og udpeger den komponent, der bidrager mest til spredningen.
+* **Tværmodulære forbindelser:** Parametre kan sendes direkte mellem modulerne (fx anti-aliasing-krav fra Modul 7 til filterdesign i Modul 1, eller SMPS-driftspunkt fra Modul 3 til EMI-filterdimensionering i Modul 4).
+* **Komplet eksportkæde med ensartede referencer (`refdes`):**
+  * **SPICE-netliste (`.cir`):** Kompatibel med både LTspice og ngspice med afrundede E-serie-værdier, makromodeller og `.meas`-linjer.
+  * **Stykliste (BOM):** Eksporteres som semikolonsepareret `.csv` (klar til dansk Excel/ERP) og `.md` (Markdown).
+  * **C99-header (`.h`):** Genererer kompilerbar C-kode (`gcc -std=c99 -Wall -Wextra -pedantic`) med fysiske konstanter i SI-enheder, CMSIS-DSP biquad-arrays, NTC-opslagstabeller og en færdig `ee_ctrl_step()` PID-regulatorfunktion med anti-windup.
+  * **HTML-designrapport (`Ctrl+R`) & JSON-projektfil (`.eeproj.json`):** Almindelig tekstbaseret JSON-fil, der egner sig direkte til `git diff` og versionsstyring sammen med skema og firmware.
+
+---
+
+## 3. Målgruppe
+
+EE-Suite Pro henvender sig til praktikere og undervisere inden for elektronik og indlejrede systemer:
+
+1. **Hardware- og analogingeniører:** Til hurtig dimensionering af aktive filtre, ADC-frontends, sensorinterfaces og diskrete halvlederkredsløb med fuldt overblik over støj, klipning og tolerancer.
+2. **Power-ingeniører:** Til beregning af SMPS-effekttrin, loop-kompensation, RC-snubbere, PDN-afkobling, MOSFET-SOA ved hot-swap og transient termik.
+3. **PCB- og Signal Integrity-ingeniører:** Til stackup- og impedansberegning, tab/skew-vurdering og strømbæreevne før layout i CAD-værktøjet.
+4. **RF-ingeniører:** Til hurtig syntese af LC-tilpasningsnetværk i Smith-diagrammet, link budgets og modtagerkaskader.
+5. **Embedded- og firmwareudviklere:** Som har brug for at dimensionere I2C/RS-485/CAN-interfaces, lave batteribudgetter eller eksportere verificerede filterkoefficienter, NTC-tabeller og PID-algoritmer direkte til C-koden.
+6. **Compliance-, test- og sikkerhedsingeniører:** Til præ-compliance-estimater (EMC/EMI/ESD) og tidlig planlægning af creepage/clearance-afstande efter IEC-standarder.
+7. **Ingeniørstuderende og undervisere:** Da alle formler, standardreferencer og mellemregninger er dokumenteret åbent i manualen og kan efterprøves direkte i SPICE.
+8. **Virksomheder med strenge sikkerhedskrav:** Fx inden for forsvar, medico og energi, hvor cloud- og webbaserede værktøjer er blokeret af IT-sikkerhedspolitikker eller air-gappede miljøer.
+
+---
+
+## 4. Hvad målgruppen bruger i dag i stedet
+
+I dag findes der intet enkelt, udbredt offline-program, der dækker hele denne bredde med fælles E-serie-syntese, worst-case-analyse og C99/SPICE-eksport. Målgruppen bruger i stedet et fragmenteret kludetæppe af værktøjer:
+
+* **Hjemmelavede Excel-ark og Python/MATLAB-scripts:** Ingeniører opbygger egne regneark til spændingsdelere, I2C pull-ups, NTC-tabeller, kabelfald og termiske kæder. Ulempen er manglende vedligeholdelse, skjulte formelfejl, besværlig E-serie-optimering og mangel på grafisk respons.
+* **Halvlederproducenternes webbaserede designværktøjer:** Fx TI WEBENCH, Analog Devices Filter Wizard / Photodiode Wizard / EE-Sim eller ST eDesignSuite. De er stærke til producentens egne IC'er, men kræver internetadgang, lækker designparametre til eksterne servere, låser brugeren til én leverandørs komponenter og kan ændre sig eller lukke uden varsel.
+* **Fragmenterede online-beregnere og smartphone-apps:** Fx DigiKey/Mouser-beregnere, EEWeb, ElectroDroid eller diverse GitHub-JavaScript-sider til 555-timere, dæmpningsled og PCB-banebredder. Formlerne er ofte udokumenterede, mangler tolerance-/temperaturanalyse og kan ikke eksportere til SPICE eller C.
+* **Specialiserede standalone-værktøjer:** Fx Saturn PCB Toolkit (til PCB/via/strøm på Windows), AppCAD (til RF/dæmpningsled), Iowa Hills / Elsie (til filtre) og SimSmith (til Smith-diagrammer). Her skal ingeniøren skifte mellem 5–6 forskellige programmer med hver sin brugerflade og manuelt overføre tal mellem dem.
+* **Fuldskala SPICE-simulatorer og EM-feltløsere:** Fx LTspice, QSPICE, ngspice, Ansys HFSS eller Keysight ADS. Disse er uundværlige til dybdegående verifikation, men de er *analyseværktøjer*, ikke *synteseværktøjer* – de fortæller ikke, hvilke E96-modstande eller hvilken filterorden der opfylder kravspecifikationen, før man selv har regnet dem ud på forhånd.
+
 # EE-Suite Pro – Brugermanual
 
 **Hardware, Analog, RF & PCB Engineering Suite i Free Pascal / Lazarus**
